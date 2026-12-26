@@ -6,6 +6,7 @@ use crate::contract::{
     Action, Codec, Command, PermissionDecision, PermissionMode, ProviderError,
     ProviderEvent as Event, ProviderKind, Result, ResumeHandle, SessionSpec, TurnOutcome,
 };
+use crate::native_catalog::{codex_home, read_codex_profiles};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -88,6 +89,24 @@ fn split_provider_model(raw: &str) -> (Option<&str>, &str) {
     (None, raw)
 }
 
+const MODEL_CONTEXT_WINDOW: &str = "model_context_window";
+
+fn profile_context_window(spec: &SessionSpec, provider: &str, model: &str) -> Option<i64> {
+    let home = codex_home(spec)?;
+    read_codex_profiles(&home).find_map(|content| {
+        let profile = content.parse::<toml::Table>().ok()?;
+        if profile.get("model_provider")?.as_str()? != provider
+            || profile.get("model")?.as_str()? != model
+        {
+            return None;
+        }
+        profile
+            .get(MODEL_CONTEXT_WINDOW)?
+            .as_integer()
+            .filter(|&window| window > 0)
+    })
+}
+
 impl CodexCodec {
     pub fn new() -> Self {
         Self {
@@ -154,6 +173,11 @@ impl CodexCodec {
             params["model"] = json!(bare_model);
             if let Some(provider) = provider {
                 params["modelProvider"] = json!(provider);
+                if params["config"].get(MODEL_CONTEXT_WINDOW).is_none()
+                    && let Some(window) = profile_context_window(spec, provider, bare_model)
+                {
+                    params["config"][MODEL_CONTEXT_WINDOW] = json!(window);
+                }
             }
         }
         let method = if let Some(id) = &resume {
@@ -980,6 +1004,53 @@ impl Codec for CodexCodec {
 mod provider_model_tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn profile_context_window_requires_exact_top_level_fields_and_a_positive_integer() {
+        let home = tempfile::tempdir().unwrap();
+        let mut spec = SessionSpec::new(ProviderKind::Codex, "codex", home.path());
+        spec.env
+            .insert("CODEX_HOME".into(), home.path().to_str().unwrap().into());
+        let path = home.path().join("relay.config.toml");
+        let selection = "model_provider = \"relay\"\nmodel = \"model-a\"\n";
+        for value in [
+            "",
+            "model_context_window = 0",
+            "model_context_window = -1",
+            "model_context_window = 500000.0",
+            "model_context_window = \"500000\"",
+            "model_context_window = true",
+            "model_context_window = 9223372036854775808",
+            "[model_providers.relay]\nmodel_context_window = 500000",
+            "description = '''\nmodel_context_window = 500000\n'''",
+        ] {
+            std::fs::write(&path, format!("{selection}{value}\n")).unwrap();
+            assert_eq!(profile_context_window(&spec, "relay", "model-a"), None);
+        }
+        std::fs::write(
+            &path,
+            format!("{selection}model_context_window = 500000 # tokens\n"),
+        )
+        .unwrap();
+        assert_eq!(
+            profile_context_window(&spec, "relay", "model-a"),
+            Some(500_000)
+        );
+        assert_eq!(profile_context_window(&spec, "Relay", "model-a"), None);
+        assert_eq!(profile_context_window(&spec, "relay", "model-A"), None);
+
+        let fallback = home.path().join(".codex");
+        std::fs::create_dir(&fallback).unwrap();
+        std::fs::rename(&path, fallback.join("relay.config.toml")).unwrap();
+        spec.env
+            .insert("HOME".into(), home.path().to_str().unwrap().into());
+        assert_eq!(profile_context_window(&spec, "relay", "model-a"), None);
+        spec.env.remove("CODEX_HOME");
+        assert_eq!(
+            profile_context_window(&spec, "relay", "model-a"),
+            Some(500_000)
+        );
+    }
 
     #[test]
     fn splits_provider_model_and_forwards_effort() {

@@ -22,6 +22,7 @@ thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "sync", "time", "io-util"] }
+toml = { version = "0.9", default-features = false, features = ["std", "parse", "serde"] }
 
 [dev-dependencies]
 paseo-storage = { workspace = true }

@@ -1,6 +1,8 @@
 //! No-prompt discovery using the existing bounded process-group actor.
 //! PRD: docs/prd/rp-3i-provider-catalog-compat.md (native discovery subset).
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use paseo_protocol::ListProviderModelsResponsePayloadModelsItem as Model;
@@ -37,14 +39,9 @@ pub async fn discover_native_catalog(
     spec.shutdown_timeout = limits.shutdown_grace;
     spec.queue_capacity = 8;
     let (tx, mut rx) = oneshot::channel();
-    let codex_home = spec.env.get("CODEX_HOME").map(PathBuf::from).or_else(|| {
-        spec.env
-            .get("HOME")
-            .map(|h| PathBuf::from(h).join(".codex"))
-    });
     let codec = CatalogCodec {
         provider: spec.provider,
-        codex_home,
+        codex_home: codex_home(&spec),
         result: Some(tx),
         pending: 1,
         phase: Phase::Initialize,
@@ -138,12 +135,18 @@ fn parse_toml_string_field(content: &str, key: &str) -> Option<String> {
     None
 }
 
-fn discover_codex_profile_models(codex_home: &Path) -> BTreeMap<String, Vec<String>> {
-    let mut by_provider: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let Ok(rd) = std::fs::read_dir(codex_home) else {
-        return by_provider;
-    };
-    let mut paths: Vec<PathBuf> = rd
+pub(crate) fn codex_home(spec: &SessionSpec) -> Option<PathBuf> {
+    spec.env.get("CODEX_HOME").map(PathBuf::from).or_else(|| {
+        spec.env
+            .get("HOME")
+            .map(|h| PathBuf::from(h).join(".codex"))
+    })
+}
+
+pub(crate) fn read_codex_profiles(codex_home: &Path) -> impl Iterator<Item = String> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(codex_home)
+        .into_iter()
+        .flatten()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| {
             p.file_name()
@@ -160,16 +163,31 @@ fn discover_codex_profile_models(codex_home: &Path) -> BTreeMap<String, Vec<Stri
         let is_extra = name.contains("--");
         (is_extra, name)
     });
-    for path in paths.into_iter().take(256) {
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if !meta.file_type().is_file() || meta.len() > 32 * 1024 {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
-        };
+    paths.into_iter().take(256).filter_map(read_codex_profile)
+}
+
+fn read_codex_profile(path: PathBuf) -> Option<String> {
+    const MAX_BYTES: u64 = 32 * 1024;
+    let eligible = |meta: std::fs::Metadata| meta.is_file() && meta.len() <= MAX_BYTES;
+    if !eligible(std::fs::symlink_metadata(&path).ok()?) {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .ok()?;
+    if !eligible(file.metadata().ok()?) {
+        return None;
+    }
+    let mut content = String::new();
+    file.take(MAX_BYTES + 1).read_to_string(&mut content).ok()?;
+    (content.len() as u64 <= MAX_BYTES).then_some(content)
+}
+
+fn discover_codex_profile_models(codex_home: &Path) -> BTreeMap<String, Vec<String>> {
+    let mut by_provider: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for content in read_codex_profiles(codex_home) {
         let Some(provider) = parse_toml_string_field(&content, "model_provider") else {
             continue;
         };

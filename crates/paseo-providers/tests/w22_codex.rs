@@ -189,3 +189,127 @@ fn pre_response_buffer_has_a_byte_budget() {
     }
     panic!("pre-response bytes were not bounded");
 }
+
+fn profile(model: &str, fields: &str) -> String {
+    format!(
+        "model_provider = \"relay\"\nmodel = \"{model}\"\n{fields}\n[model_providers.relay]\nname = \"Relay\"\n"
+    )
+}
+
+async fn load_request(peer: &Peer) -> (ResumeHandle, serde_json::Value) {
+    let mut session = peer.spawn().await;
+    let handle = ready(&mut session).await;
+    assert_eq!(session.close().await.unwrap().pending_count, 0);
+    let request = std::fs::read_to_string(peer.file("wire.jsonl"))
+        .unwrap()
+        .lines()
+        .rev()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .find(|req| {
+            matches!(
+                req["method"].as_str(),
+                Some("thread/start" | "thread/resume")
+            )
+        })
+        .unwrap();
+    (handle, request)
+}
+
+#[tokio::test]
+async fn codex_profile_windows_are_forwarded_on_start_and_resume() {
+    use serde_json::{Value, json};
+    let mut peer = Peer::new(ProviderKind::Codex, "normal");
+    let fallback = peer.file(".codex");
+    std::fs::create_dir(&fallback).unwrap();
+    std::fs::write(
+        fallback.join("relay.config.toml"),
+        profile("model-a", "model_context_window = 42"),
+    )
+    .unwrap();
+    std::fs::write(
+        peer.file("relay.config.toml"),
+        profile("model-a", "model_context_window = 500000 # tokens"),
+    )
+    .unwrap();
+    peer.spec.model = Some("relay/model-a".into());
+    let (handle, start) = load_request(&peer).await;
+    assert_eq!(start["method"], "thread/start");
+    assert_eq!(start["params"]["modelProvider"], "relay");
+    assert_eq!(start["params"]["model"], "model-a");
+    assert_eq!(
+        start["params"]["config"],
+        json!({"model_context_window": 500000})
+    );
+
+    std::fs::write(
+        peer.file("relay--model-b.config.toml"),
+        profile("model-b", "model_context_window = 1000000"),
+    )
+    .unwrap();
+    peer.spec.resume = Some(handle);
+    peer.spec.model = Some("relay/model-b".into());
+    peer.spec.env.insert(
+        "CODEX_THREAD_CONFIG_JSON".into(),
+        json!({"model_auto_compact_token_limit": 850000}).to_string(),
+    );
+    let (_, resume) = load_request(&peer).await;
+    assert_eq!(resume["method"], "thread/resume");
+    assert_eq!(resume["params"]["modelProvider"], "relay");
+    assert_eq!(resume["params"]["model"], "model-b");
+    assert_eq!(
+        resume["params"]["config"],
+        json!({
+            "model_context_window": 1000000,
+            "model_auto_compact_token_limit": 850000,
+        })
+    );
+
+    for explicit in [json!(750000), Value::Null] {
+        let config =
+            json!({"model_context_window": explicit, "model_auto_compact_token_limit": 650000});
+        peer.spec
+            .env
+            .insert("CODEX_THREAD_CONFIG_JSON".into(), config.to_string());
+        let (_, resume) = load_request(&peer).await;
+        assert_eq!(resume["params"]["config"], config);
+    }
+}
+
+#[tokio::test]
+async fn codex_profile_windows_skip_ineligible_profiles_and_require_a_provider() {
+    let mut peer = Peer::new(ProviderKind::Codex, "normal");
+    let valid = profile("model-a", "model_context_window = 500000");
+    std::fs::write(peer.file("config.toml"), &valid).unwrap();
+    std::os::unix::fs::symlink(peer.file("config.toml"), peer.file("link.config.toml")).unwrap();
+    std::fs::write(
+        peer.file("oversized.config.toml"),
+        format!("{valid}#{}", "x".repeat(32 * 1024)),
+    )
+    .unwrap();
+    std::fs::create_dir(peer.file("directory.config.toml")).unwrap();
+    std::fs::write(peer.file("relay.config.toml"), profile("model-a", "")).unwrap();
+    std::fs::write(
+        peer.file("invalid.config.toml"),
+        profile("model-a", "model_context_window = -1"),
+    )
+    .unwrap();
+    std::fs::write(
+        peer.file("relay--model-b.config.toml"),
+        profile("model-b", "model_context_window = 1000000"),
+    )
+    .unwrap();
+    std::fs::write(
+        peer.file("other.config.toml"),
+        valid.replace("model_provider = \"relay\"", "model_provider = \"other\""),
+    )
+    .unwrap();
+    peer.spec.model = Some("relay/model-a".into());
+    let (_, start) = load_request(&peer).await;
+    assert!(start["params"].get("config").is_none());
+
+    std::fs::write(peer.file("relay.config.toml"), valid).unwrap();
+    peer.spec.model = Some("model-a".into());
+    let (_, start) = load_request(&peer).await;
+    assert!(start["params"].get("modelProvider").is_none());
+    assert!(start["params"].get("config").is_none());
+}
