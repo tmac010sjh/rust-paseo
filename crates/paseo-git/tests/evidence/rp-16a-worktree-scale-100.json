@@ -1,0 +1,163 @@
+{
+  "arch": "aarch64",
+  "debug_assertions": true,
+  "elapsed_us": 32901559,
+  "expected_locked_checkout_exit_code": 128,
+  "git_version": "git version 2.56.1",
+  "linked_worktrees": 100,
+  "native_worker_limit": 4,
+  "os": "linux",
+  "passed": true,
+  "phases": [
+    {
+      "elapsed_us": 173379,
+      "failed": 0,
+      "passed": 1,
+      "phase": "setup"
+    },
+    {
+      "elapsed_us": 5400783,
+      "failed": 0,
+      "passed": 100,
+      "phase": "create"
+    },
+    {
+      "elapsed_us": 30431,
+      "failed": 0,
+      "passed": 101,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 1214998,
+      "failed": 0,
+      "passed": 100,
+      "phase": "stage"
+    },
+    {
+      "elapsed_us": 1162950,
+      "failed": 0,
+      "passed": 100,
+      "phase": "check_staged"
+    },
+    {
+      "elapsed_us": 39975,
+      "failed": 0,
+      "passed": 101,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 4875006,
+      "failed": 0,
+      "passed": 100,
+      "phase": "commit"
+    },
+    {
+      "elapsed_us": 39308,
+      "failed": 0,
+      "passed": 100,
+      "phase": "verify_commit_tips"
+    },
+    {
+      "elapsed_us": 538625,
+      "failed": 0,
+      "passed": 100,
+      "phase": "check_commit"
+    },
+    {
+      "elapsed_us": 40462,
+      "failed": 0,
+      "passed": 101,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 616309,
+      "failed": 0,
+      "passed": 1,
+      "phase": "recover_index_lock"
+    },
+    {
+      "elapsed_us": 160986,
+      "failed": 0,
+      "passed": 1,
+      "phase": "prune_preserve_locked_and_recreate"
+    },
+    {
+      "elapsed_us": 110598,
+      "failed": 0,
+      "passed": 101,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 5610942,
+      "failed": 0,
+      "passed": 100,
+      "phase": "archive"
+    },
+    {
+      "elapsed_us": 69317,
+      "failed": 0,
+      "passed": 1,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 37942,
+      "failed": 0,
+      "passed": 1,
+      "phase": "verify_recycle"
+    },
+    {
+      "elapsed_us": 7126140,
+      "failed": 0,
+      "passed": 100,
+      "phase": "checkout"
+    },
+    {
+      "elapsed_us": 58186,
+      "failed": 0,
+      "passed": 101,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 472077,
+      "failed": 0,
+      "passed": 100,
+      "phase": "check_checkout"
+    },
+    {
+      "elapsed_us": 4985559,
+      "failed": 0,
+      "passed": 100,
+      "phase": "archive"
+    },
+    {
+      "elapsed_us": 45425,
+      "failed": 0,
+      "passed": 1,
+      "phase": "list_and_compare"
+    },
+    {
+      "elapsed_us": 17258,
+      "failed": 0,
+      "passed": 1,
+      "phase": "verify_recycle"
+    },
+    {
+      "elapsed_us": 74206,
+      "failed": 0,
+      "passed": 1,
+      "phase": "teardown"
+    }
+  ],
+  "service_git": {
+    "active_at_end": 0,
+    "commands": 1425,
+    "limit": 4,
+    "max_cache_entries": 8192,
+    "peak": 4
+  },
+  "task": "rp-16a-worktree-scale-100",
+  "temp_root_removed": true,
+  "test_process_peak_rss_kib_excluding_children": 13540,
+  "unexpected_failures": 0,
+  "verified_clean_recycles": 2
+}
