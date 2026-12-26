@@ -67,7 +67,14 @@ impl Fixture {
 
     async fn serve(&self) -> SessionServer {
         let dispatcher = SessionDispatcher::open(&self.home).await.unwrap();
-        let created = dispatcher.dispatch(json!({"type":"workspace.create.request","requestId":"create","workspaceId":WORKSPACE,"source":{"kind":"directory","path":self.cwd}})).await;
+        // Restart reopens the same home. Replay the original workspace creation.
+        let created = dispatcher
+            .dispatch(json!({
+                "type":"workspace.create.request", "requestId":"create",
+                "idempotencyKey":"tunnel-fixture", "workspaceId":WORKSPACE,
+                "source":{"kind":"directory","path":self.cwd}
+            }))
+            .await;
         assert_eq!(
             created["payload"]["workspace"]["id"], WORKSPACE,
             "{created}"

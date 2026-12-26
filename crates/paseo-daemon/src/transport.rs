@@ -6,6 +6,8 @@ mod accept;
 #[cfg(test)]
 mod accept_tests;
 pub(crate) mod framing;
+#[cfg(test)]
+mod slow_consumer_tests;
 
 use self::framing::{Action, Framing};
 use crate::auth::{LocalCredential, SessionAdmission, authenticate_hello};

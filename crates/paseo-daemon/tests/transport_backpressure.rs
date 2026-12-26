@@ -3,16 +3,18 @@
 use futures_util::{SinkExt, StreamExt};
 use paseo_daemon::{
     auth::LocalCredential,
+    stream_capsule::{PreparedStream, StreamCapsule, SubscriptionId},
     transport::{LocalServer, LocalSession, LocalTransportConfig},
 };
 use serde_json::{Value, json};
 use std::{
     net::SocketAddr,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use tokio::{
     net::{TcpSocket, TcpStream},
-    sync::watch,
+    sync::{Barrier, watch},
     task::JoinSet,
     time::timeout,
 };
@@ -28,7 +30,8 @@ const STALLED: usize = 4;
 const MIN_ROUNDS: u64 = 150;
 const MAX_ROUNDS: u64 = 4_000;
 const PAYLOAD_BYTES: usize = 32 * 1024;
-const PACE: Duration = Duration::from_millis(15);
+// Stay below the default 28 realtime slots between healthy reader checkpoints.
+const BATCH: u64 = 8;
 
 /// A small fixed receive window keeps a non-reading peer from absorbing
 /// megabytes in kernel buffers, so the daemon-side queue is what overflows.
@@ -60,11 +63,16 @@ async fn connect(address: SocketAddr, small_window: bool) -> WebSocketStream<Tcp
     socket
 }
 
-fn sequence(message: &Message) -> u64 {
+fn sequence(message: &Message, subscription: Option<&str>) -> u64 {
     let value: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
     assert_eq!(value["type"], "session");
     assert_eq!(value["message"]["type"], "agent_stream");
-    value["message"]["payload"]["seq"].as_u64().unwrap()
+    let payload = &value["message"]["payload"];
+    if let Some(id) = subscription {
+        assert_eq!(payload["subscriptionId"], id);
+        assert_eq!(payload["data"].as_str().unwrap().len(), PAYLOAD_BYTES);
+    }
+    payload["seq"].as_u64().unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -102,19 +110,32 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
     let (overflowed_tx, overflowed_rx) = watch::channel(vec![None::<u64>; clients.len()]);
     let stalled_flags: Vec<bool> = clients.iter().map(|(stalled, _)| *stalled).collect();
     let (total_tx, total_rx) = watch::channel(None::<u64>);
+    let progress = Arc::new(Barrier::new(HEALTHY + 1));
     let producer = {
         let stalled_flags = stalled_flags.clone();
+        let progress = progress.clone();
         tokio::spawn(async move {
             let payload = "x".repeat(PAYLOAD_BYTES);
+            let subscriptions: Vec<_> = (0..sessions.len())
+                .map(|index| Arc::new(SubscriptionId::new(&format!("sub-{index}"))))
+                .collect();
             let mut overflow = vec![None::<u64>; sessions.len()];
             let mut round = 0;
             while round < MAX_ROUNDS {
+                // Mirror live fan-out: one encoded event and a distinct routing
+                // token per subscriber. Every queue still pays for the full frame.
+                let capsule = Arc::new(StreamCapsule::from_wire(&json!({
+                    "type":"agent_stream", "payload":{"agentId":"shared","seq":round,"data":payload}
+                })));
                 for (index, session) in sessions.iter().enumerate() {
                     if overflow[index].is_some() {
                         continue;
                     }
-                    let frame = json!({"type":"agent_stream","payload":{"agentId":format!("agent-{index}"),"seq":round,"data":payload}});
-                    if let Err(error) = session.outbound.try_send(frame) {
+                    let frame = PreparedStream {
+                        capsule: capsule.clone(),
+                        subscription: subscriptions[index].clone(),
+                    };
+                    if let Err(error) = session.outbound.try_send_prepared(frame) {
                         assert!(
                             stalled_flags[index],
                             "healthy session {index} was refused at round {round}"
@@ -130,6 +151,11 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
                     }
                 }
                 round += 1;
+                // Only healthy readers participate. No slow socket can hold up
+                // the next batch, including the batch that triggers overload.
+                if round.is_multiple_of(BATCH) {
+                    progress.wait().await;
+                }
                 let all_stalled_overflowed = overflow
                     .iter()
                     .zip(&stalled_flags)
@@ -137,7 +163,6 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
                 if all_stalled_overflowed && round >= MIN_ROUNDS {
                     break;
                 }
-                tokio::time::sleep(PACE).await;
             }
             total_tx.send_replace(Some(round));
             (round, overflow, sessions)
@@ -146,6 +171,8 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
 
     let mut readers = JoinSet::new();
     for (index, (stalled, mut socket)) in clients.into_iter().enumerate() {
+        let progress = progress.clone();
+        let subscription = format!("sub-{index}");
         let mut overflowed = overflowed_rx.clone();
         let mut total = total_rx.clone();
         readers.spawn(async move {
@@ -165,7 +192,11 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
                 loop {
                     match timeout(WAIT, socket.next()).await.unwrap() {
                         Some(Ok(message @ Message::Text(_))) => {
-                            assert_eq!(sequence(&message), next, "gap on stalled session {index}");
+                            assert_eq!(
+                                sequence(&message, Some(&subscription)),
+                                next,
+                                "gap on stalled session {index}"
+                            );
                             next += 1;
                         }
                         Some(Ok(Message::Close(Some(frame)))) => {
@@ -203,8 +234,15 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
                         .unwrap_or_else(|_| panic!("healthy session {index} stalled at {next}"))
                         .unwrap()
                         .unwrap();
-                    assert_eq!(sequence(&message), next, "gap on healthy session {index}");
+                    assert_eq!(
+                        sequence(&message, Some(&subscription)),
+                        next,
+                        "gap on healthy session {index}"
+                    );
                     next += 1;
+                    if next.is_multiple_of(BATCH) {
+                        progress.wait().await;
+                    }
                 }
                 (index, false, next, Some(socket))
             }
@@ -244,16 +282,11 @@ async fn fifty_streaming_sessions_progress_while_stalled_consumers_overflow_and_
     );
 
     // Closed stalled connections release their queues; healthy ones remain open.
-    let deadline = Instant::now() + WAIT;
     for (index, session) in sessions.iter().enumerate() {
         if stalled_flags[index] {
-            while !session.outbound.is_closed() {
-                assert!(
-                    Instant::now() < deadline,
-                    "stalled session {index} kept its queue"
-                );
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+            timeout(WAIT, session.outbound.closed())
+                .await
+                .unwrap_or_else(|_| panic!("stalled session {index} kept its queue"));
         } else {
             assert!(!session.outbound.is_closed());
         }
@@ -300,7 +333,7 @@ async fn stalled_socket_write_deadline_tears_down_only_that_connection() {
     let close = loop {
         match timeout(WAIT, stalled.next()).await.unwrap() {
             Some(Ok(message @ Message::Text(_))) => {
-                assert_eq!(sequence(&message), next);
+                assert_eq!(sequence(&message, None), next);
                 next += 1;
             }
             Some(Ok(Message::Close(frame))) => break frame,
@@ -332,7 +365,7 @@ async fn stalled_socket_write_deadline_tears_down_only_that_connection() {
         .unwrap()
         .unwrap()
         .unwrap();
-    assert_eq!(sequence(&message), 0);
+    assert_eq!(sequence(&message, None), 0);
     drop((session, healthy_session));
     server.shutdown().await.unwrap();
 }

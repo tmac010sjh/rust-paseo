@@ -3,7 +3,7 @@
 use super::*;
 use paseo_storage::{TimelineRow, timeline_reduce::Projection};
 
-async fn seed_large_history(fixture: &Fixture, bytes: &[u8]) {
+async fn seed_large_history(fixture: &Fixture, bytes: &[u8], expected: &Value) {
     let response = fixture
         .dispatcher
         .dispatch(json!({
@@ -17,6 +17,14 @@ async fn seed_large_history(fixture: &Fixture, bytes: &[u8]) {
         .await
         .unwrap();
     tokio::fs::write(&timeline, bytes).await.unwrap();
+
+    // Keep cold JSONL replay outside the socket deadlines. Check the actual
+    // served page before attributing a disconnect to either transport limit.
+    let page = fixture
+        .dispatcher
+        .dispatch(fetch("seed-check", json!({})))
+        .await;
+    assert_page(&page, expected);
 }
 
 // Generate the expected page before the fixture starts its control handshake.
@@ -27,13 +35,20 @@ fn large_history() -> (Vec<u8>, Value) {
     // Eight merged messages exceed the resident body budget. Each source row
     // fits the durable per-row limit. A two-row served page exceeds 1 MiB,
     // while a whole-turn page exceeds the independent 2 MiB response budget.
+    // Replay serializes the growing prefix at every merge, and the writer can
+    // evict its snapshot between RPCs. Keep the same 30 pieces and merged text
+    // per message, but defer most of the body until just before the two 23,800 B
+    // rows that exercise the canonical 40 KiB sliding window.
+    let mut repeats = [3400; 30];
+    repeats[..27].fill(100);
+    repeats[27] += 27 * (3400 - 100);
     for message in 0..8 {
-        for piece in 0..30 {
+        for (piece, &count) in repeats.iter().enumerate() {
             let row: TimelineRow = serde_json::from_value(json!({
-                "seq":message * 30 + piece + 1, "provider":"pi",
+                "seq":message * repeats.len() + piece + 1, "provider":"pi",
                 "timestamp":"2026-12-09T00:00:00Z", "turnId":"large-turn",
                 "item":{"type":"assistant_message","messageId":format!("large-{message}"),
-                    "text":"中🦀".repeat(3400)}
+                    "text":"中🦀".repeat(count)}
             }))
             .unwrap();
             projection.append(&row).unwrap();
@@ -133,7 +148,7 @@ async fn large_served_fetch_crosses_local_protected_binary_and_legacy_base64_wit
     // Complete control readiness before the expensive local projection. The
     // bridge otherwise counts this unrelated fetch against its ready deadline.
     pong(&mut control).await;
-    seed_large_history(&fixture, &history).await;
+    seed_large_history(&fixture, &history, &expected).await;
     let (mut local, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
     assert_eq!(
         initial.unwrap()["message"]["payload"]["status"],
@@ -215,7 +230,7 @@ async fn large_served_fetch_crosses_local_protected_binary_and_legacy_base64_wit
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn small_application_and_ciphertext_budgets_close_only_the_large_response_connection() {
-    let (history, _) = large_history();
+    let (history, expected) = large_history();
     for small_application in [true, false] {
         let mut config = SessionServerConfig::default();
         let mut limits = RelayLimits::default();
@@ -226,7 +241,8 @@ async fn small_application_and_ciphertext_budgets_close_only_the_large_response_
         }
         let fixture = Fixture::new(false, config, limits).await;
         let mut control = fixture.socket().await;
-        seed_large_history(&fixture, &history).await;
+        pong(&mut control).await;
+        seed_large_history(&fixture, &history, &expected).await;
         let mut healthy = fixture
             .healthy(&mut control, "healthy-small-response", false)
             .await;

@@ -369,13 +369,13 @@ async fn latest_node_policy_limits_local_credentials_to_direct_transport_and_kee
             LocalCredential::from_token(TOKEN).unwrap(),
         )
         .unwrap();
-        let fixture = Fixture::with_policy(
-            false,
-            SessionServerConfig::default(),
-            RelayLimits::default(),
-            Some(admission),
-        )
-        .await;
+        // Local and relay cases share failure pacing. Its 5 s backoff can
+        // consume the entire default hello deadline before a verdict is sent.
+        // The separate deadline test exercises timeout during verification.
+        let mut config = SessionServerConfig::default();
+        config.transport.handshake_timeout = WAIT;
+        let fixture =
+            Fixture::with_policy(false, config, RelayLimits::default(), Some(admission)).await;
         let mut control = fixture.socket().await;
         let (mut healthy, initial) = local_hello(&fixture, &hello(Some(TOKEN))).await;
         assert_eq!(
