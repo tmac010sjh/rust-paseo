@@ -68,10 +68,71 @@ def inventory(env):
     return result
 
 
+QUEUE_SECONDS = 7200
+BUILD_SECONDS = 2400
+
+
+def build_budget(status, pid, elapsed, confirmed=0):
+    """Return phase, credited wait and remaining seconds for this wrapper only."""
+    for group in ('active', 'waiters', 'pending'):
+        for record in status.get(group, []):
+            if record.get('pid') != pid:
+                continue
+            active = group == 'active'
+            wait = record.get('waited_sec' if active else 'waiting_sec')
+            if type(wait) not in (int, float) or not 0 <= wait <= elapsed + 1:
+                continue
+            wait = min(wait, elapsed)
+            if not active or wait > QUEUE_SECONDS:
+                return 'queue', wait, min(QUEUE_SECONDS, BUILD_SECONDS + wait) - elapsed
+            return 'compile', wait, BUILD_SECONDS + wait - elapsed
+    # A missing status cannot grant new time. Keep only observed queue time.
+    return 'unknown', confirmed, BUILD_SECONDS + confirmed - elapsed
+
+
+def queue_status(wrapper, env):
+    if wrapper.name == 'cargo-queued':
+        try:
+            return json.loads(run(wrapper, '--status', '--json', env=env, timeout=10))
+        except (Invalid, OSError, ValueError, subprocess.TimeoutExpired):
+            pass
+    return {}
+
+
+def queued_build(cmd, env):
+    started = time.monotonic()
+    phase, wait, left = 'unknown', 0, BUILD_SECONDS
+    with subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True) as proc:
+        try:
+            while left > 0:
+                try:
+                    out, err = proc.communicate(timeout=left if phase == 'compile' else min(60, left))
+                    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+                except subprocess.TimeoutExpired:
+                    if phase == 'compile':
+                        break
+                    status = queue_status(cmd[0], env)
+                    elapsed = time.monotonic() - started
+                    phase, wait, left = build_budget(status, proc.pid, elapsed, wait)
+                    print(f'queued cargo: phase={phase}, wait={wait:.0f}s, elapsed={elapsed:.0f}s',
+                          flush=True)
+            raise Invalid(f'queued cargo timed out: phase={phase}, wait={wait:.0f}s, '
+                          f'elapsed={time.monotonic() - started:.0f}s')
+        except BaseException:
+            # Let cargo-queued forward SIGTERM to its separate Cargo process group.
+            proc.terminate()
+            try:
+                proc.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise
+
+
 def compile_json(env, *args):
     cmd = [queue(), *args, '--offline', '--locked', '--target-dir', env['CARGO_TARGET_DIR'],
            '--message-format=json-render-diagnostics']
-    proc = subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=2400)
+    proc = queued_build(cmd, env)
     messages = [json.loads(line) for line in proc.stdout.splitlines()]
     if proc.returncode:
         # Keep error identifiers and locations, never arbitrary build script output.
@@ -109,6 +170,20 @@ def release_harnesses(tests, tmp):
     return size
 
 
+# The pending password handshake and the 60-peer WebSocket broadcast have
+# fixed deadlines. Only these uninstrumented dependencies get optimized.
+OPTIMIZED_DEPENDENCIES = {
+    'paseo-daemon': ('bcrypt', 'blowfish', 'serde_json', 'tungstenite'),
+}
+
+
+def package_test_command(name, manifest):
+    args = ['test', '--no-run', '--tests', '-p', name]
+    for dependency in OPTIMIZED_DEPENDENCIES.get(name, ()):
+        args.extend(['--config', f'profile.test.package.{dependency}.opt-level=2'])
+    return [*args, '--manifest-path', str(manifest)]
+
+
 def build(package, directory, env):
     name = package['name']
     manifest = Path(package['manifest_path'])
@@ -140,13 +215,19 @@ def build(package, directory, env):
             expected.add((kind, t['name'], True, src))
     # --tests includes library/bin harnesses plus each integration test. Cargo
     # builds the non-test lib and the binaries referenced by integrations too.
-    cmd = ['test', '--no-run', '--tests', '-p', name, '--manifest-path', str(manifest)]
+    cmd = package_test_command(name, manifest)
     start = time.time_ns()
     target = Path(env['CARGO_TARGET_DIR'])
     libs, programs, tests, fixture_bins = [], {}, {}, {}
-    for a in compile_json(env, *cmd):
+    artifacts = compile_json(env, *cmd)
+    for dep in OPTIMIZED_DEPENDENCIES.get(name, ()):
+        levels = {a['profile']['opt_level'] for a in artifacts
+                  if a['target']['name'] == dep and a['target']['kind'] == ['lib']}
+        require(levels == {'2'}, f'unexpected test profile for {dep}')
+    for a in artifacts:
         if a['package_id'] != package['id']:
             continue
+        require(a['profile']['opt_level'] == '0', 'unexpected optimization on measured target')
         t = a['target']
         kind, = t['kind']
         src = Path(t['src_path'])

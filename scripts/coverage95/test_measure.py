@@ -114,6 +114,32 @@ class Accounting(unittest.TestCase):
             run(binary, 'arg', cwd=tmp, env=env, strict=True)
             tools.merge(list(tmp.glob('*.profraw')), tmp / 'real.profdata')
 
+    def test_failed_lifecycle_is_fatal_and_redacted(self):
+        with workspace() as tmp:
+            source, exe = tmp / 'lifecycle.rs', tmp / 'harness'
+            source.write_text('''
+#[test] fn startup() {
+    panic!("CLI failed: {}", r#"{
+  "error": {
+    "code": "DAEMON_NOT_READY",
+    "message": "private-text",
+    "details": {"code": "STOP_NOT_CONFIRMED"}
+  }
+}"#);
+}
+#[test] fn other() {
+    panic!("CLI failed: {}", r#"{"error":{"code":"PRIVATE_VALUE"}}"#);
+}
+''')
+            run(Tools().rustc, '--test', source, '-o', exe, cwd=tmp, strict=True)
+            with self.assertRaisesRegex(Invalid, 'failed \\(101\\)') as failure:
+                suite('test:lifecycle', exe, isolated_env(tmp, tmp))
+            message = str(failure.exception)
+            self.assertIn('DAEMON_NOT_READY', message)
+            self.assertIn('unknown', message)
+            for private in ('private-text', 'PRIVATE_VALUE', 'STOP_NOT_CONFIRMED', str(tmp)):
+                self.assertNotIn(private, message)
+
     def test_reject_empty_stale_or_external_objects(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)

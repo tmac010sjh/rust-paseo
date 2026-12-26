@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 ROOT_PACKAGES = tuple('paseo-' + p for p in (
-    'daemon', 'cli', 'protocol', 'relay', 'storage', 'git', 'pty', 'providers'))
+    'cli', 'daemon', 'protocol', 'relay', 'storage', 'git', 'pty', 'providers'))
 SDK = 'paseo-client'
 PACKAGES = (*ROOT_PACKAGES, SDK)
 RUST_COMMIT = '20ddd01716a87c0fcf06ae4752d85a4abc15bcdf'
