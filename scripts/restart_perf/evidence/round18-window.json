@@ -1,0 +1,12 @@
+{
+  "scope": "host-only callback check",
+  "head": "017581adc35f2b8e4a74496acf0d77451ae0cd70",
+  "at": "2026-12-26T02:58:04.346+00:00",
+  "combined_heavy_count": 1,
+  "jobs": {
+    "mixed_soak": 1,
+    "release_load": 0
+  },
+  "sampling_compilers": [],
+  "boundary_rejected": "mixed soak or release load scheduled; use a separate measurement window"
+}

@@ -1,0 +1,21 @@
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='tail_ms', low=10000005, high=12000006)
+AssertionError: Lists differ: ['median regression'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='tail_ms', low=30000020, high=40500027)
+AssertionError: Lists differ: ['p95 regression'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='tail_ms', low=10000020, high=16000032)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='tail_ms', low=10000010, high=35000010)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='tail_ms', low=20000010, high=50000025)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='to_tail_ms', low=10000005, high=12000006)
+AssertionError: Lists differ: ['median regression'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='to_tail_ms', low=30000020, high=40500027)
+AssertionError: Lists differ: ['p95 regression'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='to_tail_ms', low=10000020, high=16000032)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='to_tail_ms', low=10000010, high=35000010)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAIL: test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) (name='to_tail_ms', low=20000010, high=50000025)
+AssertionError: Lists differ: ['A unstable time', 'B unstable time'] != []
+FAILED (failures=10)

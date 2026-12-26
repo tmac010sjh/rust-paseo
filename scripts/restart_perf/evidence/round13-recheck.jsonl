@@ -1,0 +1,5 @@
+{"scope":"host-only","head":"ee28b57045d6642ce0220506c0c8da18b137cbd2","base":"8e99a3396d1c3709b78750ecb70c98d4bdb6d875","inputs":"2ab8531ddee6307c1192ae53cacfc352bd49dc4ddf9909aa34e6f616213c9ef7","pinned_release":{"commit":"e6c5d871bda0c6e77bf67b490b521b0c53846158","build_head":"262f320a8b525a86a397aa223713c49b7c02087d","sha256":"5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97"},"interval_s":5}
+{"at":"2026-12-25T22:13:10.484+00:00","ticks":[298086175,10182624,69848146,533188409,13887393,0,2162113,10035817],"idle":null,"mixed_soak":1,"release_load":0,"cargo":2,"rustc":5,"queue_files":{"active":2,"pending":1,"waiters":9}}
+{"at":"2026-12-25T22:13:15.485+00:00","ticks":[298087533,10182626,69848586,533188410,13887395,0,2162121,10036005],"idle":0.0005002501250625312,"mixed_soak":1,"release_load":0,"cargo":2,"rustc":5,"queue_files":{"active":2,"pending":1,"waiters":9}}
+{"at":"2026-12-25T22:13:20.488+00:00","ticks":[298088990,10182631,69848960,533188411,13887395,0,2162125,10036165],"idle":0.0004997501249375312,"mixed_soak":1,"release_load":0,"cargo":2,"rustc":5,"queue_files":{"active":2,"pending":1,"waiters":9}}
+{"eligible":false}

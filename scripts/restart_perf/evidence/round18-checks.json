@@ -1,0 +1,51 @@
+{
+  "scope": "preflight checks only",
+  "at": "2026-12-26T02:54:30.822+00:00",
+  "products": {
+    "base": "8e99a3396d1c3709b78750ecb70c98d4bdb6d875",
+    "head": "690e2fcf7e2473ad92b7d344269ed98f6eaadca5",
+    "inputs": {
+      "A": "2ab8531ddee6307c1192ae53cacfc352bd49dc4ddf9909aa34e6f616213c9ef7",
+      "B": "2ab8531ddee6307c1192ae53cacfc352bd49dc4ddf9909aa34e6f616213c9ef7"
+    },
+    "comparison": "A/A",
+    "binary": {
+      "A": "5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97",
+      "B": "5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97"
+    },
+    "build": [
+      "cargo",
+      "build",
+      "--offline",
+      "--locked",
+      "--release",
+      "-p",
+      "paseo-cli",
+      "--bin",
+      "rust-paseo",
+      "--target-dir",
+      "/home/ubuntu/ws/project/rust-paseo/target/shared-dev",
+      "--message-format=json"
+    ],
+    "pinned_release": {
+      "commit": "e6c5d871bda0c6e77bf67b490b521b0c53846158",
+      "build_head": "262f320a8b525a86a397aa223713c49b7c02087d",
+      "sha256": "5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97"
+    }
+  },
+  "history": {
+    "empty": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "1k": "2d7a75d96ca97e0a7c86ff286db1386b40baed63d1cfc231a460bf779a364ab3",
+    "10k": "bb2f578a9f17904682714a3ab3fa6425f29c7a89828b79b4fbea0706acc09bfc",
+    "10k_cli": "e18eb980b5693a2bd8947d02ee9a3b4169cf7794bf2b7c0a777463ce798a2599",
+    "multi": "ac9824715fab3ffb88382fbeb98aa47768965d7ca6fe7f91b5701337c943307d"
+  },
+  "planned_per_workload": {
+    "empty": "ABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA",
+    "1k": "ABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA",
+    "10k": "ABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA",
+    "10k_cli": "ABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA",
+    "multi": "ABBAABBAABBAABBAABBAABBAABBAABBAABBAABBA"
+  },
+  "empty_rejected": "expected five workloads × 20 pairs"
+}

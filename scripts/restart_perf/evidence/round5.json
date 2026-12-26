@@ -1,0 +1,20 @@
+{
+  "schema": "rp-12e/v1.1",
+  "started": 1798164605.7993724,
+  "machine": "aarch64",
+  "kernel": "7.0.0-1013-oracle",
+  "cpu_count": 4,
+  "hz": 100,
+  "load1": [9.3583984375],
+  "workloads": {"empty":[1,0],"1k":[1,1000],"10k":[1,10000],"10k_cli":[1,10000],"multi":[8,1250]},
+  "pairs": 20,
+  "width": 50,
+  "commands": {"prefix":["rust-paseo","--home","<temporary>","--json"],"foreground":["daemon","start","--foreground","--listen","127.0.0.1:0"],"list":["ls","-g"],"logs":["logs","a12e0000-0000-4000-8000-000000000001","--tail","50"],"ws":"fetch_agent_timeline_request"},
+  "phase": "build",
+  "samples": [],
+  "empty_directory": [],
+  "passed": false,
+  "planned": {"base":"8e99a3396d1c3709b78750ecb70c98d4bdb6d875","head":"e318bf4d7ff5bcc8d7d2bb457d6e9e237f39b7c7","build":["cargo","build","--offline","--locked","--release","-p","paseo-cli","--bin","rust-paseo","--target-dir","/home/ubuntu/ws/project/rust-paseo/target/shared-dev","--message-format=json"]},
+  "error": "KeyboardInterrupt",
+  "finished": 1798165291.6598449
+}

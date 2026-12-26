@@ -1,0 +1,22 @@
+{
+  "schema": "rp-12e/v1.1",
+  "started": 1798165517.5459216,
+  "machine": "aarch64",
+  "kernel": "7.0.0-1013-oracle",
+  "cpu_count": 4,
+  "hz": 100,
+  "load1": [7.34423828125],
+  "workloads": {"empty":[1,0],"1k":[1,1000],"10k":[1,10000],"10k_cli":[1,10000],"multi":[8,1250]},
+  "pairs": 20,
+  "width": 50,
+  "commands": {"prefix":["rust-paseo","--home","<temporary>","--json"],"foreground":["daemon","start","--foreground","--listen","127.0.0.1:0"],"list":["ls","-g"],"logs":["logs","a12e0000-0000-4000-8000-000000000001","--tail","50"],"ws":"fetch_agent_timeline_request"},
+  "phase": "window",
+  "samples": [],
+  "empty_directory": [],
+  "passed": false,
+  "planned": {"base":"8e99a3396d1c3709b78750ecb70c98d4bdb6d875","head":"f08f33db281c654f305cc27104fac569916a1339","build":["cargo","build","--offline","--locked","--release","-p","paseo-cli","--bin","rust-paseo","--target-dir","/home/ubuntu/ws/project/rust-paseo/target/shared-dev","--message-format=json"]},
+  "products": {"base":"8e99a3396d1c3709b78750ecb70c98d4bdb6d875","head":"f08f33db281c654f305cc27104fac569916a1339","inputs":{"A":"2ab8531ddee6307c1192ae53cacfc352bd49dc4ddf9909aa34e6f616213c9ef7","B":"2ab8531ddee6307c1192ae53cacfc352bd49dc4ddf9909aa34e6f616213c9ef7"},"comparison":"A/A","binary":{"A":"5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97","B":"5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97"},"build":["cargo","build","--offline","--locked","--release","-p","paseo-cli","--bin","rust-paseo","--target-dir","/home/ubuntu/ws/project/rust-paseo/target/shared-dev","--message-format=json"],"pinned_release":{"commit":"e6c5d871bda0c6e77bf67b490b521b0c53846158","build_head":"262f320a8b525a86a397aa223713c49b7c02087d","sha256":"5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97"}},
+  "preflight_idle_5s": [0.002,0.0039447731755424065,0.02406679764243615,0.0024691358024691358,0.10510510510510511,0.006920415224913495,0.0114598903836572,0.03371343579573624,0.002449779519843214,0.005508262393590386,0.1590909090909091,0.0215,0.06908548707753479,0.00641025641025641,0.017421602787456445,0.022466300549176237,0.009433962264150943,0.013875123885034688,0.0004967709885742673,0.004440059200789344,0.003948667324777887,0.00049800796812749,0.00246669955599408,0.002449779519843214,0.0014792899408284023,0.001987083954297069,0.05708661417322835,0.11793855302279485,0.026355047240179015,0.0044444444444444444,0.005934718100890208,0.008382642998027613,0.003970223325062035,0.013888888888888888,0.002442598925256473,0.000980392156862745],
+  "error": "busy host; no quiet window before sampling",
+  "finished": 1798165700.7082577
+}

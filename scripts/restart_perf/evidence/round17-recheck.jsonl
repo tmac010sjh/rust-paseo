@@ -1,0 +1,2 @@
+{"scope":"host-only","head":"4b98df7f840f2f31a39d2924489e7ac5874d3c50","interval_s":5}
+{"eligible":false,"reason":"mixed soak or release load scheduled; use a separate measurement window"}

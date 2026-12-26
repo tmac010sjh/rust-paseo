@@ -1,0 +1,26 @@
+17:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (entries={})
+22:AssertionError: Failure not raised
+25:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (entries='')
+30:AssertionError: Failure not raised
+33:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='minSeq', value=False)
+38:AssertionError: Failure not raised
+41:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='minSeq', value=0.0)
+46:AssertionError: Failure not raised
+49:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='maxSeq', value=False)
+54:AssertionError: Failure not raised
+57:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='maxSeq', value=0.0)
+62:AssertionError: Failure not raised
+65:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='nextSeq', value=True)
+70:AssertionError: Failure not raised
+73:FAIL: test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) (field='nextSeq', value=1.0)
+78:AssertionError: Failure not raised
+81:FAIL: test_trial_and_rejections (__main__.RealTrial.test_trial_and_rejections) (index=0)
+86:AssertionError: Failure not raised
+89:FAIL: test_trial_and_rejections (__main__.RealTrial.test_trial_and_rejections) (index=1)
+94:AssertionError: Failure not raised
+97:FAIL: test_trial_and_rejections (__main__.RealTrial.test_trial_and_rejections) (index=2)
+102:AssertionError: Failure not raised
+105:FAIL: test_trial_and_rejections (__main__.RealTrial.test_trial_and_rejections) (index=3)
+110:AssertionError: Failure not raised
+113:Ran 2 tests in 2.546s
+115:FAILED (failures=12)

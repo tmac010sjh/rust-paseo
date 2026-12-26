@@ -1,0 +1,24 @@
+test_busy_window_reports_cannot_qualify (__main__.BudgetTests.test_busy_window_reports_cannot_qualify) ... ok
+test_control_stability_and_regressions (__main__.BudgetTests.test_control_stability_and_regressions) ... ok
+test_formal_window_needs_every_compiler_boundary (__main__.BudgetTests.test_formal_window_needs_every_compiler_boundary) ... ok
+test_independent_windows_do_not_bridge_builds (__main__.BudgetTests.test_independent_windows_do_not_bridge_builds) ... ok
+test_merged_page_needs_both_cursor_pairs (__main__.BudgetTests.test_merged_page_needs_both_cursor_pairs) ... ok
+test_nearest_rank_and_dispersion (__main__.BudgetTests.test_nearest_rank_and_dispersion) ... ok
+test_order_and_missing_samples (__main__.BudgetTests.test_order_and_missing_samples) ... ok
+test_preflight_cpu_accounting (__main__.BudgetTests.test_preflight_cpu_accounting) ... ok
+test_process_counter_on_local_host (__main__.BudgetTests.test_process_counter_on_local_host) ... ok
+test_release_smoke_cannot_be_relabelled_as_formal (__main__.BudgetTests.test_release_smoke_cannot_be_relabelled_as_formal) ... ok
+test_seed_only_smoke_lacks_restart_evidence (__main__.BudgetTests.test_seed_only_smoke_lacks_restart_evidence) ... ok
+test_time_limits_inclusive_to_the_nanosecond (__main__.BudgetTests.test_time_limits_inclusive_to_the_nanosecond) ... ok
+test_canonical_epoch_must_change_only_on_restart (__main__.RealTrial.test_canonical_epoch_must_change_only_on_restart) ... ok
+test_empty_page_requires_array_and_integer_window (__main__.RealTrial.test_empty_page_requires_array_and_integer_window) ... ok
+test_merged_page_checks_real_cursor_and_flags (__main__.RealTrial.test_merged_page_checks_real_cursor_and_flags) ... ok
+test_raw_trial_requires_both_projection_rejections (__main__.RealTrial.test_raw_trial_requires_both_projection_rejections) ... ok
+test_relabeling_does_not_create_a_pair (__main__.RealTrial.test_relabeling_does_not_create_a_pair) ... ok
+test_release_pin_rejects_mismatch (__main__.RealTrial.test_release_pin_rejects_mismatch) ... ok
+test_trial_and_rejections (__main__.RealTrial.test_trial_and_rejections) ... ok
+
+----------------------------------------------------------------------
+Ran 19 tests in 10.270s
+
+OK

@@ -1,0 +1,8 @@
+head 2c5e6b6a70595ff6735c7328793a55db64822c53 release 5ec74b5eee314fe21a1e4eda024fd6bd1bf98b04e8d0a719a2bdd6f10ba93e97
+real empty page list 0 ['int', 'int', 'int']
+entries:object accepted
+entries:string accepted
+window.minSeq:bool accepted
+window.nextSeq:float accepted
+anchors:float accepted
+unexpected accepts 5

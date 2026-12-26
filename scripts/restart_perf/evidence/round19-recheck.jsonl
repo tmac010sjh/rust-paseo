@@ -1,0 +1,3 @@
+{"scope":"host-only","head":"4ab8bd18f6fa4bc66e61a0f498416a01d822b558","interval_s":5}
+{"at":"2026-12-26T03:32:19.086+00:00","ticks":[302886734,10447015,71137218,533569555,14281718,0,2191769,10526937],"idle":null,"mixed_soak":1,"release_load":0,"cargo":2,"rustc":5}
+{"eligible":false,"reason":"mixed soak or release load scheduled; use a separate measurement window"}
