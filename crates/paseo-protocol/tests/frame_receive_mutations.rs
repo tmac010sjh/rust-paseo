@@ -19,7 +19,7 @@ fn frames(message: Frame, frame_bytes: usize) -> Vec<Frame> {
 
 #[test]
 fn seeded_valid_sequences_mix_direct_raw_and_compressed_messages() {
-    let seed = 0x16_fa_ce_01_5eed_u64;
+    let seed = 0x16fa_ce01_5eed_u64;
     let mut state = seed as u32;
     let raw_bytes: Vec<u8> = (0..1200)
         .map(|_| {
@@ -60,19 +60,19 @@ fn seeded_mutations_fail_closed_and_fresh_decoders_are_independent() {
     let cases = [
         (
             OPTIONS,
-            0x16_fa_ce_02_0001_u64,
+            0x16fa_ce02_0001_u64,
             FrameError::Header,
             vec![Frame::Binary(vec![0x31, 1, 0])],
         ),
         (
             OPTIONS,
-            0x16_fa_ce_02_0002_u64,
+            0x16fa_ce02_0002_u64,
             FrameError::Sequence,
             vec![envelope(0, 1, b"open"), Frame::Text("interleaved".into())],
         ),
         (
             OPTIONS,
-            0x16_fa_ce_02_0003_u64,
+            0x16fa_ce02_0003_u64,
             FrameError::Budget,
             vec![envelope(1, 1, &[7; 2048]), envelope(1, 2, &[8; 2049])],
         ),
@@ -81,7 +81,7 @@ fn seeded_mutations_fail_closed_and_fresh_decoders_are_independent() {
                 chunking: true,
                 deflate_raw: false,
             },
-            0x16_fa_ce_02_0004_u64,
+            0x16fa_ce02_0004_u64,
             FrameError::NotNegotiated,
             vec![envelope(0, 7, b"x")],
         ),
@@ -90,13 +90,10 @@ fn seeded_mutations_fail_closed_and_fresh_decoders_are_independent() {
         let mut decoder = Decoder::new(options, LIMIT);
         let mut failed = false;
         for (index, frame) in transcript.into_iter().enumerate() {
-            match decoder.receive(frame) {
-                Err(actual) => {
-                    assert_eq!(actual, expected, "seed={seed:#018x} frame={index}");
-                    failed = true;
-                    break;
-                }
-                Ok(_) => {}
+            if let Err(actual) = decoder.receive(frame) {
+                assert_eq!(actual, expected, "seed={seed:#018x} frame={index}");
+                failed = true;
+                break;
             }
         }
         assert!(failed, "seed={seed:#018x} expected {expected:?} at a frame");
@@ -116,7 +113,7 @@ fn seeded_mutations_fail_closed_and_fresh_decoders_are_independent() {
 
 #[test]
 fn seeded_truncated_compressed_message_errors_and_next_connection_recovers() {
-    let seed = 0x16_fa_ce_03_7777_u64;
+    let seed = 0x16fa_ce03_7777_u64;
     let mut encoded = frames(Frame::Binary(vec![0x33; 1200]), 2048);
     let Frame::Binary(mut wire) = encoded.remove(0) else {
         unreachable!("encoded fixture is enveloped")
