@@ -5,49 +5,9 @@ use paseo_relay::{
 };
 use tokio::sync::mpsc;
 
-type Close = (u16, String);
-struct Pipe {
-    tx: mpsc::Sender<WireFrame>,
-    rx: mpsc::Receiver<WireFrame>,
-    closes: mpsc::Sender<Close>,
-}
-impl Transport for Pipe {
-    async fn send(&mut self, frame: WireFrame) -> Result<()> {
-        self.tx
-            .send(frame)
-            .await
-            .map_err(|_| Error::TransportClosed)
-    }
-    async fn receive(&mut self) -> Result<Option<WireFrame>> {
-        Ok(self.rx.recv().await)
-    }
-    async fn close(&mut self, code: u16, reason: &str) -> Result<()> {
-        self.closes
-            .send((code, reason.into()))
-            .await
-            .map_err(|_| Error::TransportClosed)
-    }
-}
-fn pair() -> (Pipe, Pipe, mpsc::Receiver<Close>, mpsc::Receiver<Close>) {
-    let (a_tx, b_rx) = mpsc::channel(16);
-    let (b_tx, a_rx) = mpsc::channel(16);
-    let (a_close_tx, a_close_rx) = mpsc::channel(16);
-    let (b_close_tx, b_close_rx) = mpsc::channel(16);
-    (
-        Pipe {
-            tx: a_tx,
-            rx: a_rx,
-            closes: a_close_tx,
-        },
-        Pipe {
-            tx: b_tx,
-            rx: b_rx,
-            closes: b_close_tx,
-        },
-        a_close_rx,
-        b_close_rx,
-    )
-}
+#[path = "support/pipe.rs"]
+mod pipe;
+use pipe::pair;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fifty_connections_have_independent_counters_and_async_open() {
