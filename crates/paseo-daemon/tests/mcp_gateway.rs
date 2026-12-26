@@ -358,6 +358,62 @@ async fn creation_uses_workspace_cwd_and_directory_agents_remain_discoverable() 
 }
 
 #[tokio::test]
+async fn cwd_creation_uses_a_stable_visible_workspace_alongside_web_sessions() {
+    let f = Fixture::start().await;
+    let mut client = f.connect().await;
+    let directory = tempfile::tempdir().unwrap();
+    let source = json!({"kind":"directory","path":directory.path()});
+    let hidden = f
+        .dispatcher
+        .dispatch(json!({
+            "type":"workspace.create.request","requestId":"hidden",
+            "source":source,"background":true
+        }))
+        .await;
+    let hidden = &hidden["payload"]["workspace"];
+    assert_eq!(hidden["background"], true);
+
+    let args = json!({"provider":"pi","cwd":directory.path()});
+    let first = client.ok("create_agent", args.clone()).await;
+    assert_ne!(first["workspaceId"], hidden["id"]);
+    // Avoid ties in the millisecond timestamps used by directory discovery.
+    f.dispatcher
+        .storage()
+        .workspaces
+        .update(first["workspaceId"].as_str().unwrap(), |ws| {
+            ws["createdAt"] = json!("2020-01-01T00:00:00Z");
+            Ok(())
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    let mut web_ids = Vec::new();
+    for title in ["Web A", "Web B"] {
+        let created = f
+            .dispatcher
+            .dispatch(json!({
+                "type":"workspace.create.request","requestId":title,
+                "source":source,"firstAgentContext":{"prompt":title},
+                "agent":{"config":{"provider":"pi","cwd":directory.path()}}
+            }))
+            .await;
+        let workspace = &created["payload"]["workspace"];
+        assert_eq!(workspace["projectId"], hidden["projectId"]);
+        assert_ne!(workspace["id"], first["workspaceId"]);
+        assert_eq!(created["payload"]["agent"]["workspaceId"], workspace["id"]);
+        web_ids.push(workspace["id"].clone());
+    }
+    assert_ne!(web_ids[0], web_ids[1]);
+    let second = client.ok("create_agent", args).await;
+    assert_eq!(second["workspaceId"], first["workspaceId"]);
+    let listed = client
+        .ok("list_agents", json!({"workspaceId":first["workspaceId"]}))
+        .await;
+    assert_eq!(listed["totalCount"], 2);
+    f.stop().await;
+}
+
+#[tokio::test]
 async fn invalid_creation_does_not_allocate_a_workspace_or_start_a_provider() {
     let f = Fixture::start().await;
     let mut client = f.connect().await;

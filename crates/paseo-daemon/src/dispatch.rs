@@ -1466,6 +1466,20 @@ impl SessionDispatcher {
         if request["source"]["kind"] == "worktree" {
             PersistentDirectory::validate_worktree_request(request)?;
         }
+        // Older SDKs use a path-only request to find or create a workspace.
+        // Classify it before stripping the agent or deriving an optional title.
+        if request["source"]["kind"] == "directory"
+            && request["source"].get("projectId").is_none()
+            && request.as_object().is_some_and(|fields| {
+                fields.keys().all(|key| {
+                    matches!(key.as_str(), "type" | "requestId" | "source" | "subscribe")
+                })
+            })
+        {
+            let cwd =
+                PersistentDirectory::canonical_directory(text(&request["source"], "path")?).await?;
+            return Ok((self.ensure_workspace_for_cwd(&cwd).await?, None, None));
+        }
         // Resolve the relative agent placement before allocating any resource.
         // A compound create must never silently move a nested cwd to the root.
         let relative_agent_cwd = if let Some(agent) = request.get("agent") {
@@ -1519,13 +1533,7 @@ impl SessionDispatcher {
         // The directory layer owns placement only. Compound modern creation
         // sequences the agent through the same validated provider path.
         let mut placement = request.clone();
-        if placement.as_object_mut().unwrap().remove("agent").is_some() {
-            placement
-                .as_object_mut()
-                .unwrap()
-                .entry("firstAgentContext")
-                .or_insert(json!({}));
-        }
+        placement.as_object_mut().unwrap().remove("agent");
         if placement["title"]
             .as_str()
             .is_none_or(|title| title.trim().is_empty())

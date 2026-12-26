@@ -1,0 +1,4 @@
+[env]
+# The queued dev builds use CARGO_INCREMENTAL=1. Let rustc handle incremental
+# crates and keep sccache enabled for the remaining compilation units.
+SCCACHE_ALLOW_INCREMENTAL = "1"

@@ -1,6 +1,6 @@
 //! Real process interruption: the child is always scoped to a fresh TempDir.
 use super::{HOME, PHASE, generate};
-use crate::{ArchiveTtlPolicy, TimelineStore, TimelineWriter};
+use crate::{ArchiveCleanupReport, ArchiveTtlPolicy, TimelineStore, TimelineWriter};
 use std::{
     fs,
     os::unix::{fs::PermissionsExt, process::ExitStatusExt},
@@ -42,6 +42,25 @@ async fn prepare(dir: &Path) -> (TimelineStore, TimelineWriter) {
 
 fn entry() -> crate::TimelineEntry {
     serde_json::from_str(r#"{"timestamp":"offline","item":null}"#).unwrap()
+}
+
+// A concurrent crash-test child can briefly inherit a locked descriptor
+// before exec. A skipped sweep establishes neither WAL protection nor cleanup.
+async fn sweep_when_idle(store: &TimelineStore, policy: ArchiveTtlPolicy) -> ArchiveCleanupReport {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let report = store.cleanup_archives(policy).await.unwrap();
+            assert_eq!(report.errors, 0, "{report:?}");
+            assert!(report.cycle_complete, "{report:?}");
+            if report.skipped_active == 0 {
+                return report;
+            }
+            assert_eq!(report.unlinked_bytes, 0, "{report:?}");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("archive cleanup remained busy")
 }
 
 #[tokio::test]
@@ -90,8 +109,8 @@ async fn advance_crash_boundaries() {
         assert_eq!(meta[0] == before[0], prepared || phase == "advance-renamed");
         assert_eq!(meta[1] == before[1], phase != "advance-receipt");
         let other = TimelineStore::new(dir);
-        let sweep = other.cleanup_archives(policy).await.unwrap();
-        assert_eq!((sweep.unlinked_bytes, sweep.errors), (0, 0));
+        let sweep = sweep_when_idle(&other, policy).await;
+        assert_eq!(sweep.unlinked_bytes, 0, "{phase}");
         assert!(wal.exists());
         if phase == "advance-renamed" {
             // A cold-only reader must redo, even if the old root is readable.
@@ -135,14 +154,8 @@ async fn advance_crash_boundaries() {
             other.advance_trimmed_archive(ID, 260).await.unwrap().rows,
             260
         );
-        assert_eq!(
-            other
-                .cleanup_archives(policy)
-                .await
-                .unwrap()
-                .removed_segments,
-            1
-        );
+        let sweep = sweep_when_idle(&other, policy).await;
+        assert_eq!(sweep.removed_segments, 1, "{phase} {sweep:?}");
         for snap in [pinned, current, other.snapshot(ID).await.unwrap()] {
             let mut count = 0;
             snap.scan(|row| {

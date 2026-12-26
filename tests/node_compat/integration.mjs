@@ -59,7 +59,7 @@ export async function publishDiscovery(daemon, sandbox) {
   }), { mode: 0o600, flag: 'wx' });
 }
 
-export async function startControlledRust(binary, sandbox) {
+export async function startControlledRust(binary, sandbox, { mcpEndpoint } = {}) {
   const bin = path.join(sandbox.root, 'bin');
   await mkdir(bin, { recursive: true, mode: 0o700 });
   for (const name of ['pi', 'claude']) {
@@ -68,6 +68,7 @@ export async function startControlledRust(binary, sandbox) {
     await chmod(target, 0o700);
   }
   const daemon = await startRustDaemon(binary, sandbox, [
+    ...(mcpEndpoint ? ['--mcp-listen', assertEndpoint(mcpEndpoint)] : []),
     '--pi-binary', path.join(bin, 'pi-offline'),
     '--claude-binary', path.join(bin, 'claude-offline'),
     '--codex-binary', path.join(bin, 'unavailable-codex'),

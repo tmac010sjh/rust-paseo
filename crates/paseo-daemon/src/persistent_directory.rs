@@ -17,6 +17,14 @@ use crate::{
     resource_locks::ResourceLocks,
 };
 
+// Only open_project may restore an archive. Explicit workspace creation
+// always allocates, after the dispatcher has checked for a receipt replay.
+enum DirectoryOperation {
+    Open,
+    Ensure,
+    Create(Value),
+}
+
 #[derive(Clone)]
 pub(crate) struct PersistentDirectory {
     pub storage: Arc<DirectoryStorage>,
@@ -196,13 +204,8 @@ impl PersistentDirectory {
             }
             return self.workspace_descriptor(&ws);
         }
-        let req = json!({
-            "source": {
-                "kind": "directory",
-                "path": cwd.to_string_lossy(),
-            }
-        });
-        self.create_directory_workspace(&req).await
+        self.provision_directory(cwd.to_owned(), DirectoryOperation::Ensure)
+            .await
     }
 
     pub async fn open_project(&self, cwd: &str) -> Result<Value> {
@@ -220,22 +223,25 @@ impl PersistentDirectory {
         let cwd = Self::canonical_directory(cwd).await.map_err(|_| {
             DispatchError::coded("directory_not_found", format!("Directory not found: {cwd}"))
         })?;
-        self.provision_directory(cwd, None).await
+        self.provision_directory(cwd, DirectoryOperation::Open)
+            .await
     }
 
     async fn create_directory_workspace(&self, request: &Value) -> Result<Value> {
         let cwd = Self::canonical_directory(text(&request["source"], "path")?).await?;
-        self.provision_directory(cwd, Some(request.clone())).await
+        self.provision_directory(cwd, DirectoryOperation::Create(request.clone()))
+            .await
     }
 
-    async fn provision_directory(&self, cwd: PathBuf, creation: Option<Value>) -> Result<Value> {
+    async fn provision_directory(
+        &self,
+        cwd: PathBuf,
+        operation: DirectoryOperation,
+    ) -> Result<Value> {
         let this = self.clone();
-        tokio::spawn(async move {
-            this.provision_directory_inner(&cwd, creation.as_ref())
-                .await
-        })
-        .await
-        .map_err(|_| DispatchError::internal("Workspace allocation worker stopped"))?
+        tokio::spawn(async move { this.provision_directory_inner(&cwd, operation).await })
+            .await
+            .map_err(|_| DispatchError::internal("Workspace allocation worker stopped"))?
     }
 
     // v0.21 path discovery is public-only and deterministic, unlike an explicit
@@ -245,7 +251,7 @@ impl PersistentDirectory {
             .workspaces
             .list_all()
             .into_iter()
-            .filter(|ws| ws["cwd"] == root && ws["background"] != true)
+            .filter(|ws| ws["cwd"] == root && ws["background"] != true && ws["internal"] != true)
             .min_by(|a, b| {
                 let key = |ws: &Value| {
                     (
@@ -266,33 +272,24 @@ impl PersistentDirectory {
     async fn provision_directory_inner(
         &self,
         cwd: &Path,
-        creation: Option<&Value>,
+        operation: DirectoryOperation,
     ) -> Result<Value> {
-        let request = creation.unwrap_or(&Value::Null);
+        let request = match &operation {
+            DirectoryOperation::Create(request) => request,
+            _ => &Value::Null,
+        };
         let (repo_root, is_git, branch, main_repo) = self.placement(cwd).await?;
         let root = cwd.to_string_lossy().into_owned();
-        // Legacy implicit requests may already have a workspace whose project
-        // root predates exact-directory identity. Reuse that FK without migration.
-        let lookup = || match creation {
-            None => self.public_workspace(&root),
-            // Only legacy path lookups reuse a directory. Replays of explicit
-            // creates are resolved by the creation receipt before placement.
-            Some(request)
-                if request["source"]["projectId"].as_str().is_some()
-                    || request.get("firstAgentContext").is_some()
-                    || request["workspaceId"].is_string()
-                    || request["idempotencyKey"].is_string()
-                    || request["title"].is_string() =>
-            {
-                None
-            }
-            Some(_) => self
-                .storage
-                .workspaces
-                .list_active()
-                .into_iter()
-                .find(|ws| ws["cwd"] == root),
+        // Shard iteration order changes on restart. Use the same stable public
+        // selection for both path lookups, keeping the old project FK intact.
+        let lookup = || match operation {
+            DirectoryOperation::Open => self.public_workspace(&root),
+            DirectoryOperation::Ensure => self
+                .public_workspace(&root)
+                .filter(|ws| ws["archivedAt"].is_null()),
+            DirectoryOperation::Create(_) => None,
         };
+        let opening = matches!(operation, DirectoryOperation::Open);
         let existing = lookup();
         let requested_project = request["source"]["projectId"].as_str();
         let project_id =
@@ -319,7 +316,7 @@ impl PersistentDirectory {
         } else {
             "directory"
         };
-        let checkout_root = if creation.is_none() && main_repo.is_none() {
+        let checkout_root = if opening && main_repo.is_none() {
             &repo_root
         } else {
             &root
@@ -331,7 +328,7 @@ impl PersistentDirectory {
         };
         // Re-read after the queue: a concurrent create or archive may have won.
         if let Some(existing) = lookup() {
-            if creation.is_none() {
+            if opening {
                 // Reconcile placement without renaming the workspace or creating
                 // new event traffic for an unchanged open.
                 let mut ws = (*existing).clone();
@@ -344,19 +341,6 @@ impl PersistentDirectory {
                     ws["isPaseoOwnedWorktree"] = json!(false);
                 }
                 return self.refresh_open_project(&existing, ws).await;
-            }
-            if requested_project.is_some_and(|id| existing["projectId"] != id) {
-                return Err(DispatchError::conflict(
-                    "Directory already belongs to a different project",
-                ));
-            }
-            if request["workspaceId"]
-                .as_str()
-                .is_some_and(|id| existing["workspaceId"] != id)
-            {
-                return Err(DispatchError::conflict(
-                    "Directory already has a different workspace",
-                ));
             }
             return self.workspace_descriptor(&existing);
         }
@@ -388,7 +372,7 @@ impl PersistentDirectory {
             "background": request.get("background").cloned().unwrap_or(json!(false)),
         });
         self.storage.workspaces.upsert(ws.clone()).await?;
-        if creation.is_none() {
+        if opening {
             self.opened_descriptor(&ws)
         } else {
             self.workspace_descriptor(&ws)
@@ -1020,6 +1004,78 @@ mod tests {
     use super::*;
     use paseo_git::GitServiceOptions;
     use std::{os::unix::fs::PermissionsExt, process::Command};
+
+    #[tokio::test]
+    async fn directory_reuse_selects_the_same_public_workspace_after_reopen() {
+        let home = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        let source = json!({"kind":"directory","path":cwd.path()});
+        let open = || async {
+            PersistentDirectory::new(
+                Storage::open(home.path()).await.unwrap(),
+                GitService::default(),
+            )
+        };
+        let directory = open().await;
+        let original = directory
+            .ensure_workspace_for_cwd(cwd.path(), None)
+            .await
+            .unwrap();
+        let background = directory
+            .create_workspace(&json!({
+                "source":source,"background":true
+            }))
+            .await
+            .unwrap();
+        assert_ne!(background["id"], original["id"]);
+        assert_eq!(background["background"], true);
+        let internal = directory
+            .create_workspace(&json!({"source":source,"internal":true}))
+            .await
+            .unwrap();
+        assert_ne!(internal["id"], original["id"]);
+        assert_eq!(internal["internal"], true);
+        let tagged = directory
+            .create_workspace(&json!({
+                "source":source,"metadata":{"draft":"second"}
+            }))
+            .await
+            .unwrap();
+        assert_ne!(tagged["id"], original["id"]);
+        assert_eq!(tagged["metadata"]["draft"], "second");
+        assert_eq!(tagged["projectId"], original["projectId"]);
+
+        // The ordering must not depend on registry shard order or insertion order.
+        let original_id = original["id"].as_str().unwrap();
+        directory
+            .storage
+            .workspaces
+            .update(original_id, |ws| {
+                ws["createdAt"] = json!("2020-01-01T00:00:00Z");
+                Ok(())
+            })
+            .await
+            .unwrap();
+        drop(directory);
+        let directory = open().await;
+        let lookup = || directory.ensure_workspace_for_cwd(cwd.path(), None);
+        assert_eq!(lookup().await.unwrap()["id"], original_id);
+        directory
+            .archive_workspace_record(original_id, &now())
+            .await
+            .unwrap();
+        assert_eq!(lookup().await.unwrap()["id"], tagged["id"]);
+        directory
+            .archive_workspace_record(tagged["id"].as_str().unwrap(), &now())
+            .await
+            .unwrap();
+        let fresh = lookup().await.unwrap();
+        assert_ne!(fresh["id"], original_id);
+        assert_ne!(fresh["id"], tagged["id"]);
+        assert_ne!(fresh["id"], background["id"]);
+        assert_ne!(fresh["id"], internal["id"]);
+        assert_eq!(fresh["projectId"], original["projectId"]);
+    }
 
     #[tokio::test]
     async fn workspace_creation_does_not_wait_for_git_status() {

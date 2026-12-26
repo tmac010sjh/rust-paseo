@@ -1,0 +1,19 @@
+{
+  "web": "0.21.0",
+  "observer": "0.21.0",
+  "provider": "controlled-provider.py",
+  "daemonSha256": "8b812a45b629914cba4963789c736432fa115746628df75f351e8b3076ec82e2",
+  "browser": "159.0.8154.6",
+  "projects": 1,
+  "visibleWorkspaces": 2,
+  "webAgents": 2,
+  "distinctIds": true,
+  "historyIsolated": true,
+  "restart": true,
+  "backgroundSeparate": true,
+  "legacyReuse": true,
+  "mcpAgents": 2,
+  "mcpDirectoryReuse": true,
+  "restoredAgentsAfterMcp": 4,
+  "restoredHistories": 4
+}

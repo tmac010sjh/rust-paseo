@@ -1,0 +1,15 @@
+{
+  "web": "0.21.0",
+  "observer": "0.21.0",
+  "provider": "controlled-provider.py",
+  "daemonSha256": "5c7b9b1a05197c232acacf1d0a9f96cc6eee6d8d3e7b3942905b7416b19491e2",
+  "browser": "159.0.8154.6",
+  "projects": 1,
+  "visibleWorkspaces": 2,
+  "webAgents": 2,
+  "distinctIds": true,
+  "historyIsolated": true,
+  "restart": true,
+  "backgroundSeparate": false,
+  "failedStage": "explicit legacy background workspace"
+}
