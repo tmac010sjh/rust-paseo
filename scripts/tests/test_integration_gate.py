@@ -289,8 +289,15 @@ class GateTests(unittest.TestCase):
         self.assertFalse(any(c.args[0][:2] == ["cargo", "clippy"] for c in run.call_args_list))
 
     def test_success_requires_strict_clippy_and_stable_tree(self):
-        with patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)):
+        with patch.dict(gate.os.environ, RUST_PASEO_OFFLOAD="1", RUST_PASEO_DISABLE_SCCACHE="0"), \
+                patch.object(gate.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
             self.assertEqual(gate.run_gate(self.report), 0)
+            self.assertEqual(gate.os.environ["RUST_PASEO_OFFLOAD"], "1")
+            self.assertEqual(gate.os.environ["RUST_PASEO_DISABLE_SCCACHE"], "0")
+            for call in run.call_args_list:
+                env = call.kwargs["env"]
+                self.assertEqual(env["RUST_PASEO_OFFLOAD"], "0")
+                self.assertEqual(env["RUST_PASEO_DISABLE_SCCACHE"], "1")
         report = json.loads(self.report.read_text())
         self.assertTrue(report["passed"])
         self.assertEqual([check["command"] for check in report["checks"] if "--workspace" in check["command"]], [

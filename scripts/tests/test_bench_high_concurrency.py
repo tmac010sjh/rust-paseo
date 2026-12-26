@@ -16,10 +16,10 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 
-from benchlib.load import offer_load, run_benchmark
+from benchlib.load import kernel_resource_scope, offer_load, run_benchmark
 from benchlib.model import BenchConfig, RequestStats, StreamStats, percentile
-from benchlib.process import (ProcSample, isolated_env, parse_proc, resource_summary,
-                              run_owned, sample_proc, spawn_owned, stop_child)
+from benchlib.process import (ProcSample, ResourceGroupMonitor, isolated_env, parse_proc,
+                              resource_summary, run_owned, sample_proc, spawn_owned, stop_child)
 from benchlib.target import FIXTURE_CLI, FixtureTarget
 from bench_high_concurrency import rss_series_path_for_round
 
@@ -53,6 +53,38 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(result["throughput_rps"], 0.5)
         self.assertEqual(result["succeeded"] + result["errors"] + result["timeouts"]
                          + result["overload"], result["offered"])
+
+    def test_kernel_scope_sums_disjoint_system_time_and_keeps_missing_unknown(self):
+        scopes = [
+            {'complete': True, 'system_cpu_seconds': 0.2},
+            {'complete': True, 'system_seconds': 0.3},
+        ]
+        report = kernel_resource_scope(scopes, 10)
+        self.assertTrue(report['complete'])
+        self.assertAlmostEqual(report['system_seconds'], 0.5)
+        self.assertAlmostEqual(report['cpu_mean_pct'], 5)
+        incomplete = kernel_resource_scope(scopes + [{'complete': False}], 10)
+        self.assertFalse(incomplete['complete'])
+        self.assertIsNone(incomplete['cpu_mean_pct'])
+        self.assertIsNone(incomplete['system_seconds'])
+        for invalid_window in (0, float('nan')):
+            with self.assertRaises(ValueError):
+                kernel_resource_scope(scopes, invalid_window)
+
+    def test_provider_pid_reuse_invalidates_the_scope(self):
+        monitor = ResourceGroupMonitor((101, 102))
+        with patch('benchlib.process.sample_proc', side_effect=[
+            ProcSample(1, 1, 5, 10, user_seconds=0.8, system_seconds=0.2),
+            ProcSample(1, 2, 6, 20, user_seconds=1.7, system_seconds=0.3),
+            ProcSample(2, 1.5, 5, 11, user_seconds=1.1, system_seconds=0.4),
+            ProcSample(2, 3, 6, 20, user_seconds=2.5, system_seconds=0.5),
+        ]):
+            monitor.sample()
+            monitor.sample()
+        report = monitor.report()
+        self.assertFalse(report['complete'])
+        self.assertEqual(report['missing_samples'], 1)
+        self.assertIsNone(report['cpu_mean_pct'])
 
     def test_invalid_configs_cannot_disable_workload(self):
         for change in ({"duration": 0}, {"duration": float("nan")}, {"timeout": float("inf")},
@@ -281,6 +313,11 @@ class CliContractTests(unittest.TestCase):
             self.assertEqual(report["requests"][f"cli.{operation}"]["succeeded"], 10)
         self.assertEqual(len(report["streams"]["by_connection"]), 50)
         self.assertEqual(len(report["streams"]["by_agent"]), 10)
+        self.assertIsNone(report["resources"]["cli_children"]["cpu_mean_pct"])
+        self.assertTrue(report["resources"]["daemon_tree"]["complete"])
+        self.assertIsNone(report["resources"]["provider_load"]["cpu_mean_pct"])
+        self.assertIsNotNone(report["resources"]["driver_load"]["system_cpu_mean_pct"])
+        self.assertFalse(report["resources"]["kernel_load"]["complete"])
         self.assertFalse(report["acceptance"]["eligible"])
         self.assertFalse(report["acceptance"]["passed"])
         self.assertIsNone(report["perf_gain"])

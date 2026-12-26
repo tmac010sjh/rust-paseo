@@ -6,6 +6,7 @@ import math
 
 OPERATIONS = ("logs", "inspect", "project_ls", "workspace_ls")
 MAX_SAMPLES = 65_536
+TIMEOUT_PHASES = ('before_dispatch', 'awaiting_result', 'late_result')
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ class RequestStats:
     error_codes: Counter = field(default_factory=Counter)
     latency_ms: list = field(default_factory=list)
     service_ms: list = field(default_factory=list)
+    timeout_phases: Counter = field(default_factory=Counter)
 
     def success(self, scheduled, sent, completed):
         self.succeeded += 1
@@ -83,9 +85,11 @@ class RequestStats:
             self.latency_ms.append(max(0.0, (completed - scheduled) * 1000))
             self.service_ms.append(max(0.0, (completed - sent) * 1000))
 
-    def failure(self, kind):
+    def failure(self, kind, *, phase=None):
         if kind == "timeout":
             self.timeouts += 1
+            if phase is not None:
+                self.timeout_phases[phase] += 1
         elif kind == "overload":
             self.overload += 1
         else:
@@ -93,11 +97,13 @@ class RequestStats:
         self.error_codes[kind] += 1
 
     def report(self, elapsed):
+        phases = {name: self.timeout_phases[name] for name in TIMEOUT_PHASES}
         return {
             "offered": self.offered,
             "succeeded": self.succeeded,
             "errors": self.errors,
             "timeouts": self.timeouts,
+            "timeout_phases": phases if sum(phases.values()) == self.timeouts else None,
             "overload": self.overload,
             "error_codes": dict(self.error_codes),
             "throughput_rps": self.succeeded / elapsed if elapsed > 0 else None,

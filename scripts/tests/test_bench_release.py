@@ -41,6 +41,23 @@ class ProviderStreamTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaisesRegex(WebSocketError, 'provider_stream_ended'):
                 self.session._event(self.payload({'type': kind}))
 
+    async def test_expected_completion_does_not_discard_buffered_business_data(self):
+        self.session.draining = True
+        data = {'agent': 0, 'seq': 1, 'payload': 'x' * 128}
+        timeline = self.payload({'type': 'timeline', 'provider': 'pi',
+            'item': {'type': 'assistant_message', 'text': json.dumps(data)}})
+        self.session._event(timeline)
+        self.session._event(self.payload({'type': 'turn_completed'}))
+        self.assertTrue(self.session.completed)
+        self.assertEqual(await self.session.next_event(), data)
+        with self.assertRaisesRegex(WebSocketError, 'provider_stream_ended'):
+            await asyncio.wait_for(self.session.next_event(), 0.2)
+        self.assertTrue(self.session.events.empty())
+        for invalid in (timeline, self.payload({'type': 'turn_failed'}),
+                        self.payload({'type': 'turn_canceled'})):
+            with self.assertRaisesRegex(WebSocketError, 'unexpected_provider_item'):
+                self.session._event(invalid)
+
     async def test_coalesced_node_text_keeps_every_business_sequence(self):
         data = [{'agent': 0, 'seq': seq, 'payload': 'x' * 128} for seq in (2, 3)]
         self.session._event(self.payload({'type': 'timeline', 'provider': 'pi',
@@ -94,6 +111,13 @@ class ProviderStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(report['passed'])
         self.assertEqual(report['business_deltas'], 3)
         self.assertEqual(session.requests[2]['cursor'], {'epoch': 'e1', 'seq': 2})
+        self.assertTrue(session.closed)
+        # Sorting the business records would incorrectly accept this replay.
+        rows.reverse()
+        session = FakeHistorySession(replies)
+        with patch('benchlib.release.StreamingSession.connect', new=AsyncMock(return_value=session)):
+            with self.assertRaisesRegex(WebSocketError, 'reconnect_history_incomplete'):
+                await target.verify_reconnect_history({'final_source_emitted': {'0': 3}})
         self.assertTrue(session.closed)
 
     async def test_start_requires_ten_distinct_prompted_processes(self):

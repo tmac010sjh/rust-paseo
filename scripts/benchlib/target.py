@@ -12,7 +12,8 @@ import tempfile
 from typing import Protocol
 
 from .fixture import encode, response
-from .process import isolated_env, run_owned, spawn_owned, stop_child
+from .process import (isolated_env, run_owned, run_owned_with_lifecycle, spawn_owned,
+                      stop_child)
 
 FIXTURE = Path(__file__).with_name("fixture.py").resolve()
 FIXTURE_CLI = Path(__file__).with_name("fixture_cli.py").resolve()
@@ -112,6 +113,7 @@ class FixtureSession:
 class FixtureTarget:
     backend = "fixture"
     measurement_kind = "fixture_self_test"
+    collect_cli_lifecycle = False
 
     def __init__(self, delay=0.0, gap_every=0, fail_operation=None):
         self.delay = delay
@@ -121,6 +123,12 @@ class FixtureTarget:
         self.process = None
         self.sessions = []
         self.pid = None
+        self.cli_lifecycle_reports = []
+        self.cli_collector_usages = []
+        self.cli_lifecycle_errors = 0
+        self.cold_lifecycle_reports = []
+        self.cold_collector_usages = []
+        self.cold_lifecycle_errors = 0
 
     async def start(self, config):
         self.temporary = tempfile.TemporaryDirectory(prefix="rust-paseo-bench-")
@@ -151,16 +159,16 @@ class FixtureTarget:
         return session
 
     async def cli(self, operation, agent):
-        stdout = await run_owned(
-            [sys.executable, "-B", str(FIXTURE_CLI), "--home", str(self.home),
-             "--operation", operation, "--agent", str(agent)], self.root, self.env,
-        )
+        stdout = await run_owned_with_lifecycle(
+            self, [sys.executable, "-B", str(FIXTURE_CLI), "--home", str(self.home),
+                   "--operation", operation, "--agent", str(agent)], self.root, self.env)
         if json.loads(stdout) != response(operation, agent):
             raise RuntimeError("invalid_cli_response")
 
     async def cold_start(self):
-        stdout = await run_owned([sys.executable, "-B", str(FIXTURE_CLI), "--version"],
-                                 self.root, self.env)
+        stdout = await run_owned_with_lifecycle(
+            self, [sys.executable, "-B", str(FIXTURE_CLI), "--version"], self.root, self.env,
+            kind='cold')
         if stdout.strip() != b"bench-fixture-v1 (not rust-paseo)":
             raise RuntimeError("invalid_version_response")
 

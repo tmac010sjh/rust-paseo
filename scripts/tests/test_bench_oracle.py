@@ -9,7 +9,8 @@ import unittest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
-from bench_high_concurrency_oracle import compare_results, index_results, invoke, load_corpus
+from bench_high_concurrency_oracle import (DEFAULT_NODE_ROOT, LATEST_NODE_ROOT, compare_results,
+                                           index_results, invoke, load_corpus, node_reference)
 
 
 class OracleTests(unittest.TestCase):
@@ -25,6 +26,12 @@ class OracleTests(unittest.TestCase):
 
     def index(self, items):
         return index_results("\n".join(json.dumps(item) for item in items), self.corpus)
+
+    def test_historical_and_latest_roots_never_change_the_expected_version(self):
+        self.assertEqual(node_reference(False), ('0.18.2', DEFAULT_NODE_ROOT))
+        self.assertEqual(node_reference(True), ('0.21.0', LATEST_NODE_ROOT))
+        self.assertNotEqual(DEFAULT_NODE_ROOT, LATEST_NODE_ROOT)
+        self.assertEqual(node_reference(True, DEFAULT_NODE_ROOT), ('0.21.0', DEFAULT_NODE_ROOT))
 
     def test_differences_match_ids_even_when_output_order_differs(self):
         reference = self.index(self.results)

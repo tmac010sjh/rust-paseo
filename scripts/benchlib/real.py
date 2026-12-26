@@ -289,7 +289,7 @@ class ProbeTarget:
                 raise WebSocketError("node_missing")
             argv = [node, str(NODE_WORKER), "--root", str(self.root)]
         self.process = await spawn_owned(
-            argv, self.root, self.env,
+            argv, self.root, self.env, tree_clock=getattr(self, 'tree_clock', None),
             stdin=(asyncio.subprocess.PIPE if self.backend == "node" else asyncio.subprocess.DEVNULL))
         self.pid = self.process.pid
         line = await asyncio.wait_for(self.process.stdout.readline(), 25)

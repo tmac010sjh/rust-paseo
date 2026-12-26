@@ -389,8 +389,10 @@ class FailureCheckpointTests(unittest.IsolatedAsyncioTestCase):
             targets.append(target)
             return target
 
+        # The timeout also covers TCP subscription. Let setup finish so the
+        # missing event above triggers the startup checkpoint under load.
         config = replace(BenchConfig.quick(), connections=1, agents=1,
-                         cold_runs=1, idle_seconds=0.05, timeout=0.05)
+                         cold_runs=1, idle_seconds=0.05)
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / 'failed.json'
             with patch('bench_high_concurrency.ReleaseTarget', side_effect=create):

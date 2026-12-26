@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent v0.18.2 schema Oracle for the benchmark request corpus.
+"""Independent v0.21.0 / historical v0.18.2 schema Oracle for the benchmark request corpus.
 
 No server connection, no credentials, no production data. --candidate is an argv
 list (last option), never evaluated by a shell. Without it this is reference-only,
@@ -17,6 +17,13 @@ from benchlib.process import isolated_env, stop_child
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_NODE_ROOT = Path("/home/ubuntu/ws/project/.tools/node/lib/node_modules/@getpaseo/cli")
+LATEST_NODE_ROOT = Path("/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/cli")
+
+
+def node_reference(latest, root=None):
+    if latest:
+        return '0.21.0', root or LATEST_NODE_ROOT
+    return '0.18.2', root or DEFAULT_NODE_ROOT
 
 
 def load_corpus(path):
@@ -101,7 +108,10 @@ async def run(args):
                 raise ValueError("missing_wire_text")
     else:
         corpus = load_corpus(args.corpus)
-    node_argv = [args.node, str(HERE / "bench_oracle_node.mjs"), str(args.node_root)]
+    version, root = node_reference(args.latest, args.node_root)
+    node_argv = [args.node, str(HERE / "bench_oracle_node.mjs"), str(root)]
+    if args.latest:
+        node_argv.append('--latest')
     if args.outbound_frames:
         node_argv.append("--outbound")
     reference = await invoke(node_argv, corpus, outbound=bool(args.outbound_frames))
@@ -117,7 +127,7 @@ async def run(args):
     return {
         "schema_version": 1,
         "measurement_kind": "protocol_schema_oracle",
-        "baseline": "@getpaseo/protocol@0.18.2",
+        "baseline": f"@getpaseo/protocol@{version}",
         "mode": "outbound_wire_capture" if args.outbound_frames else ("differential" if args.candidate else "reference_only"),
         "sources": sorted({case.get("source", "corpus") for case in corpus}),
         "cases": len(corpus),
@@ -133,7 +143,8 @@ async def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--node", default="node")
-    parser.add_argument("--node-root", type=Path, default=DEFAULT_NODE_ROOT)
+    parser.add_argument("--node-root", type=Path)
+    parser.add_argument("--latest", action="store_true", help="use the read-only v0.21.0 reference")
     parser.add_argument("--corpus", type=Path, default=HERE / "fixtures/high_concurrency_requests.json")
     parser.add_argument("--outbound-frames", type=Path, help="JSONL of actual outbound {id,source,wire} frames")
     parser.add_argument("--output", type=Path)

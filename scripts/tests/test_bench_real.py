@@ -358,8 +358,9 @@ class ContentTests(unittest.TestCase):
 
 
 class TargetCleanupTests(unittest.IsolatedAsyncioTestCase):
-    async def fake_spawn(self, argv, root, env, *, stdin=asyncio.subprocess.DEVNULL):
-        child = await spawn_owned([sys.executable, "-B", "-c", self.source], root, env, stdin=stdin)
+    async def fake_spawn(self, argv, root, env, *, stdin=asyncio.subprocess.DEVNULL, tree_clock=None):
+        child = await spawn_owned([sys.executable, "-B", "-c", self.source], root, env,
+                                  stdin=stdin, tree_clock=tree_clock)
         self.children.append(child)
         self.started.set()
         return child

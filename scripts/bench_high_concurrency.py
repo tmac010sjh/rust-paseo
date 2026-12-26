@@ -23,6 +23,7 @@ from benchlib.release import ReleaseTarget
 from benchlib.rss import analyze_series
 from bench_daemon_rss import read_jsonl
 from benchlib.target import FixtureTarget
+from benchlib.tree_clock import verified_clock
 
 
 def parser():
@@ -38,6 +39,8 @@ def parser():
     result.add_argument('--cooldown-seconds', type=float, default=120.0,
                         help='post-load drain and resident-daemon recovery window')
     result.add_argument('--wire-output', type=Path, help='capture at most 200 post-auth frames per target for Node Oracle')
+    result.add_argument('--verify-stream-tail', action='store_true',
+                        help='after timing, stop providers, drain subscriptions and check history')
     return result
 
 
@@ -72,6 +75,12 @@ def compare_reports(results):
         return statistics.median(values)
 
     summaries = {}
+    def optional_median(rows, path):
+        try:
+            return median(rows, path)
+        except (KeyError, TypeError):
+            return None
+
     for kind, rows in groups.items():
         summary = {
             'rounds': len(rows),
@@ -80,6 +89,15 @@ def compare_reports(results):
             'load_rss_mib': median(rows, ('resources', 'daemon_load', 'rss_max_mib')),
             'load_vmhwm_mib': median(rows, ('resources', 'daemon_load', 'vmhwm_mib')),
             'daemon_cpu_pct': median(rows, ('resources', 'daemon_load', 'cpu_mean_pct')),
+            'daemon_tree_cpu_pct': optional_median(rows, ('resources', 'daemon_tree', 'cpu_mean_pct')),
+            'full_daemon_tree_cpu_pct': median(
+                [verified_clock(row['resources'].get('daemon_tree_clock')) for row in rows],
+                ('cpu_mean_pct',)),
+            'provider_cpu_pct': optional_median(rows, ('resources', 'provider_load', 'cpu_mean_pct')),
+            'driver_cpu_pct': optional_median(rows, ('resources', 'driver_load', 'cpu_mean_pct')),
+            'cli_cpu_pct': optional_median(rows, ('resources', 'cli_children', 'cpu_mean_pct')),
+            'kernel_cpu_pct': optional_median(rows, ('resources', 'kernel_load', 'cpu_mean_pct')),
+            'cli_collector_cpu_pct': optional_median(rows, ('resources', 'cli_collector', 'cpu_mean_pct')),
             'throughput_rps': median(rows, ('throughput_rps',)),
             'all_integrity_checks_passed': all(r['self_test_passed'] for r in rows),
         }
@@ -141,7 +159,10 @@ async def run_with_progress(target, config, backend, round_index):
 
 
 async def execute(config, backend='fixture', rounds=1, output=None, wire_output=None,
-                  rust_executable=None, rss_series=None, cooldown_seconds=120.0):
+                  rust_executable=None, rss_series=None, cooldown_seconds=120.0,
+                  verify_stream_tail=False):
+    if verify_stream_tail and (backend == 'fixture' or rss_series is not None):
+        raise ValueError('tail_verification_requires_release_without_rss')
     task = asyncio.current_task()
     loop = asyncio.get_running_loop()
     loop.add_signal_handler(signal.SIGTERM, task.cancel)
@@ -152,6 +173,8 @@ async def execute(config, backend='fixture', rounds=1, output=None, wire_output=
             for kind in (('node', 'rust') if backend == 'compare' else (backend,)):
                 target = (FixtureTarget() if kind == 'fixture' else
                           ReleaseTarget(kind, bool(wire_output), rust_executable if kind == 'rust' else None))
+                if verify_stream_tail:
+                    target.verify_stream_tail = True
                 if kind == 'rust' and rss_series:
                     if backend != 'rust':
                         raise ValueError('rss_series_requires_rust_backend')
@@ -232,7 +255,8 @@ def main():
                 raise ValueError('invalid_idle_seconds')
             config = replace(config, idle_seconds=args.idle_seconds)
         report = asyncio.run(execute(config, args.backend, rounds, args.output, args.wire_output,
-                                     args.rust_binary, args.rss_series, args.cooldown_seconds))
+                                     args.rust_binary, args.rss_series, args.cooldown_seconds,
+                                     args.verify_stream_tail))
     except (KeyboardInterrupt, asyncio.CancelledError):
         print(json.dumps({'schema_version': 1, 'error': 'interrupted'}))
         return 130

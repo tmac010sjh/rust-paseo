@@ -62,6 +62,9 @@ pub(crate) struct TimelineIndex {
     pub dev: u64,
     pub ino: u64,
     stamp: SourceStamp,
+    // Never persisted: a checksummed record loaded from disk is not proof that
+    // this writer has scanned the corresponding open batch in the JSONL.
+    tail_scanned: bool,
     pub batches: Vec<IndexBatch>,
 }
 
@@ -193,7 +196,14 @@ fn read_line(reader: &mut BufReader<File>, line: &mut Vec<u8>) -> Result<Option<
     Ok(Some(read))
 }
 
+#[cfg(test)]
+thread_local! {
+    static DECODED_ROWS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
 fn parse_row(line: &[u8]) -> Result<TimelineRow> {
+    #[cfg(test)]
+    DECODED_ROWS.set(DECODED_ROWS.get() + 1);
     let row: TimelineRow = serde_json::from_slice(line)?;
     if row.seq == 0 || row.seq > 9_007_199_254_740_991 {
         return Err(StorageError::Invalid("timeline index has invalid sequence"));
@@ -202,56 +212,46 @@ fn parse_row(line: &[u8]) -> Result<TimelineRow> {
 }
 
 fn scan_batches(source: &File, start: u64) -> Result<Vec<IndexBatch>> {
+    let mut batches = Vec::new();
+    scan_into(source, start, &mut batches)?;
+    Ok(batches)
+}
+
+fn scan_into(source: &File, start: u64, batches: &mut Vec<IndexBatch>) -> Result<()> {
     let mut reader = BufReader::new(source.try_clone()?);
     reader.seek(SeekFrom::Start(start))?;
     let mut offset = start;
     let mut line = Vec::new();
-    let mut batches = Vec::new();
-    let mut current: Option<IndexBatch> = None;
-    let mut previous = None;
     while let Some(size) = read_line(&mut reader, &mut line)? {
         let row = parse_row(&line)?;
-        if previous.is_some_and(|seq| row.seq <= seq) {
+        if batches
+            .last()
+            .is_some_and(|batch| row.seq <= batch.last_seq)
+        {
             return Err(StorageError::Invalid(
                 "timeline index sequence is not increasing",
             ));
         }
-        previous = Some(row.seq);
         let end = offset
             .checked_add(size as u64)
             .ok_or(StorageError::Invalid("timeline index offset overflow"))?;
-        match &mut current {
+        match batches.last_mut() {
             Some(batch) if batch.rows < BATCH_ROWS => {
                 batch.last_seq = row.seq;
                 batch.end_offset = end;
                 batch.rows += 1;
             }
-            Some(batch) => {
-                batches.push(batch.clone());
-                current = Some(IndexBatch {
-                    first_seq: row.seq,
-                    last_seq: row.seq,
-                    start_offset: offset,
-                    end_offset: end,
-                    rows: 1,
-                });
-            }
-            None => {
-                current = Some(IndexBatch {
-                    first_seq: row.seq,
-                    last_seq: row.seq,
-                    start_offset: offset,
-                    end_offset: end,
-                    rows: 1,
-                });
-            }
+            _ => batches.push(IndexBatch {
+                first_seq: row.seq,
+                last_seq: row.seq,
+                start_offset: offset,
+                end_offset: end,
+                rows: 1,
+            }),
         }
         offset = end;
     }
-    if let Some(batch) = current {
-        batches.push(batch);
-    }
-    Ok(batches)
+    Ok(())
 }
 
 fn validate_batch(source: &File, batch: &IndexBatch, previous: Option<u64>) -> Result<bool> {
@@ -393,6 +393,7 @@ fn load_existing(path: &Path, source: &File) -> Result<Option<(TimelineIndex, bo
             dev,
             ino,
             stamp,
+            tail_scanned: false,
             batches,
         },
         dirty,
@@ -466,6 +467,7 @@ fn rebuild(path: &Path, source: &File) -> Result<TimelineIndex> {
         dev: stamp.dev,
         ino: stamp.ino,
         stamp,
+        tail_scanned: true,
         batches: scan_batches(source, 0)?,
     };
     crate::write_file_atomic(&index_path(path), &encode_index(&index))?;
@@ -474,7 +476,7 @@ fn rebuild(path: &Path, source: &File) -> Result<TimelineIndex> {
 
 /// Extend an already validated sidecar after a caller-owned append. The writer
 /// holds the transaction and source locks, and checked the source stamp before
-/// writing, so only the final open batch plus newly appended bytes are scanned.
+/// writing. Recheck a cold sidecar's open batch once, then scan only new bytes.
 pub(crate) fn update_known_append(
     path: &Path,
     source: &File,
@@ -499,16 +501,19 @@ pub(crate) fn update_known_append(
         .last()
         .filter(|batch| batch.rows < BATCH_ROWS)
         .map_or(index.batches.len(), |_| index.batches.len() - 1);
-    let scan_start = index
-        .batches
-        .get(retained)
-        .map_or(previous_len, |batch| batch.start_offset);
-    let added = scan_batches(source, scan_start)?;
-    append_batches(path, retained, &added, stamp)?;
+    // Stage changes privately. Neither a bad suffix nor a failed index write
+    // may advance the cached head. Still rewrite the entire open *record*.
     let mut updated = index.clone();
+    if !index.tail_scanned {
+        updated.batches.truncate(retained);
+    }
+    scan_into(source, updated.indexed_len(), &mut updated.batches)?;
+    if updated.indexed_len() != stamp.len {
+        return Err(StorageError::Invalid("incomplete timeline index append"));
+    }
+    append_batches(path, retained, &updated.batches[retained..], stamp)?;
     updated.stamp = stamp;
-    updated.batches.truncate(retained);
-    updated.batches.extend(added);
+    updated.tail_scanned = true;
     Ok(updated)
 }
 
@@ -553,6 +558,7 @@ pub(crate) fn ensure(path: &Path, source: &File) -> Result<(TimelineIndex, Timel
         index.batches.truncate(retained);
         index.batches.extend(added);
         index.stamp = stamp;
+        index.tail_scanned = true;
     }
     Ok((index.clone(), index.stats(false, false)))
 }
@@ -742,6 +748,92 @@ mod tests {
         let (_, stats) = ensure(&source_path, &source).unwrap();
         assert_eq!(stats.indexed_rows, 260);
         assert!(!stats.rebuilt);
+    }
+
+    #[test]
+    fn known_appends_decode_only_the_suffix_and_match_full_rebuild() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("agent.jsonl");
+        let mut source = crate::timeline::open_history(&path).unwrap();
+        let mut index = rebuild(&path, &source).unwrap();
+        for end in [1, 2, 127, 128, 129, 255, 260, 519, 520] {
+            let previous = index.rows();
+            append_rows(&mut source, previous + 1, end);
+            DECODED_ROWS.set(0);
+            index = update_known_append(&path, &source, &index, index.indexed_len()).unwrap();
+            assert_eq!(DECODED_ROWS.get(), end - previous);
+            assert_eq!(index.rows(), end);
+            assert_eq!(index.batches.len() as u64, end.div_ceil(128));
+            let bytes = fs::read(index_path(&path)).unwrap();
+            assert_eq!(bytes, encode_index(&index));
+            assert_eq!(bytes, encode_index(&rebuild(&path, &source).unwrap()));
+        }
+        let rows = read_range(&source, &index, 127, 4).unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.seq).collect::<Vec<_>>(),
+            [127, 128, 129, 130]
+        );
+    }
+
+    #[test]
+    fn cold_sidecar_rechecks_open_batch_once_even_with_valid_checksum() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("agent.jsonl");
+        let mut source = crate::timeline::open_history(&path).unwrap();
+        append_rows(&mut source, 1, 131);
+        let mut stale = rebuild(&path, &source).unwrap();
+        stale.batches[1].rows = 2;
+        fs::write(index_path(&path), encode_index(&stale)).unwrap();
+        let (cold, stats) = ensure(&path, &source).unwrap();
+        assert!(!stats.rebuilt);
+        append_rows(&mut source, 132, 132);
+        DECODED_ROWS.set(0);
+        let hot = update_known_append(&path, &source, &cold, cold.indexed_len()).unwrap();
+        assert_eq!(DECODED_ROWS.get(), 4);
+        assert_eq!(hot.rows(), 132);
+        // A retired logical range can leave a legal gap in the physical rows.
+        append_rows(&mut source, 140, 141);
+        DECODED_ROWS.set(0);
+        let after = update_known_append(&path, &source, &hot, hot.indexed_len()).unwrap();
+        assert_eq!(DECODED_ROWS.get(), 2);
+        assert_eq!(after.rows(), 134);
+        assert_eq!(
+            encode_index(&after),
+            encode_index(&rebuild(&path, &source).unwrap())
+        );
+    }
+
+    #[test]
+    fn invalid_known_suffix_or_replaced_source_cannot_publish_an_index() {
+        for end in [127, 128] {
+            let home = tempfile::tempdir().unwrap();
+            let path = home.path().join("agent.jsonl");
+            let mut source = crate::timeline::open_history(&path).unwrap();
+            append_rows(&mut source, 1, end);
+            let old = rebuild(&path, &source).unwrap();
+            let len = old.indexed_len();
+            let sidecar = fs::read(index_path(&path)).unwrap();
+            for suffix in [
+                crate::timeline::row_bytes(&row(end)).unwrap(),
+                b"{bad}\n".to_vec(),
+                b"{".to_vec(),
+            ] {
+                source.set_len(len).unwrap();
+                source.seek(SeekFrom::Start(len)).unwrap();
+                source.write_all(&suffix).unwrap();
+                source.sync_data().unwrap();
+                assert!(update_known_append(&path, &source, &old, len).is_err());
+                assert_eq!(fs::read(index_path(&path)).unwrap(), sidecar);
+            }
+            source.set_len(len - 1).unwrap();
+            assert!(update_known_append(&path, &source, &old, len).is_err());
+            fs::rename(&path, home.path().join("old.jsonl")).unwrap();
+            let mut replacement = crate::timeline::open_history(&path).unwrap();
+            append_rows(&mut replacement, 1, end + 1);
+            assert!(update_known_append(&path, &replacement, &old, len).is_err());
+            assert_eq!(fs::read(index_path(&path)).unwrap(), sidecar);
+            assert!(ensure(&path, &replacement).unwrap().1.rebuilt);
+        }
     }
 
     #[test]

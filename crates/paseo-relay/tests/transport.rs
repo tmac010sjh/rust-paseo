@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use paseo_relay::{channel::ChannelEvent, crypto::export_public_key, *};
+use paseo_relay::{
+    channel::ChannelEvent, crypto::export_public_key, protected_records::MAX_CHUNK_DATA_BYTES, *,
+};
 use tokio::sync::mpsc;
 
 type Close = (u16, String);
@@ -163,28 +165,104 @@ async fn io_errors_eof_and_crypto_failures_clear_channel_and_propagate_close() {
 #[tokio::test(start_paused = true)]
 async fn cancelled_send_cannot_leave_a_channel_with_a_skipped_nonce() {
     let key = KeyPair::generate();
-    let (a, mut b, _closes, _b_closes) = pair();
-    let client = ClientHandshake::new(key.public_key, SecurityMode::Protected).unwrap();
+    let (a, mut b, mut closes, _b_closes) = pair();
+    let mut client = ClientHandshake::new(key.public_key, SecurityMode::Protected).unwrap();
     b.send(client.hello().clone()).await.unwrap();
     let mut daemon = open_daemon_secure_channel(a, &key, SecurityMode::Protected)
         .await
         .unwrap();
-    b.receive().await.unwrap().unwrap(); // ready
-    for _ in 0..16 {
-        daemon
-            .send(&Frame::text("fill bounded transport"))
-            .await
-            .unwrap();
+    let ready = b.receive().await.unwrap().unwrap();
+    let mut client = client.receive_ready(&ready).unwrap().unwrap();
+    let frame = Frame::binary(vec![0x5a; MAX_CHUNK_DATA_BYTES + 1]);
+    // Dropping an unpolled future must reserve no nonces.
+    drop(daemon.send(&frame));
+    let capacity = b.rx.max_capacity();
+    for i in 0..capacity {
+        daemon.send(&Frame::text(i.to_string())).await.unwrap();
     }
-    let frame = Frame::text("backpressured send");
+    // Once polled, both chunks are encoded before the blocked transport write.
     let result = tokio::time::timeout(Duration::from_secs(1), daemon.send(&frame)).await;
     assert!(result.is_err());
     assert!(!daemon.is_open());
+    for i in 0..capacity {
+        let wire = b.rx.try_recv().unwrap();
+        assert!(
+            matches!(client.receive(&wire), Ok(ChannelEvent::Frame(got)) if got == Frame::text(i.to_string()))
+        );
+    }
+    assert!(matches!(daemon.send(&frame).await, Err(Error::Closed)));
     assert_eq!(
-        daemon.endpoint().close_info().unwrap().reason,
-        "transport send cancelled"
+        closes.try_recv().unwrap(),
+        (1011, "transport send cancelled".into())
     );
-    assert!(daemon.send(&frame).await.is_err());
+    assert!(matches!(
+        b.rx.try_recv(),
+        Err(mpsc::error::TryRecvError::Empty)
+    ));
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancelled_receive_preserves_a_pending_record_but_cannot_undo_a_bad_tail() {
+    for to_client in [false, true] {
+        let key = KeyPair::generate();
+        let mut handshake = ClientHandshake::new(key.public_key, SecurityMode::Protected).unwrap();
+        let (daemon, ready) =
+            accept_daemon_hello(&key, SecurityMode::Protected, handshake.hello()).unwrap();
+        let client = handshake.receive_ready(&ready).unwrap().unwrap();
+        let (mut tx, endpoint, code) = if to_client {
+            (daemon, client, 4003)
+        } else {
+            (client, daemon, 1011)
+        };
+        let (a, mut b, mut closes, _b_closes) = pair();
+        let close_tx = a.closes.clone();
+        let mut rx = SecureChannel::from_parts(a, endpoint);
+
+        // Cancel between records. The next record splits a UTF-8 scalar across
+        // chunks and must be validated only after complete reassembly.
+        b.send(tx.encode_text("").unwrap()).await.unwrap();
+        assert_eq!(rx.receive().await.unwrap(), Some(Frame::text("")));
+        let split = Frame::text("a".repeat(MAX_CHUNK_DATA_BYTES - 1) + "🦀");
+        let pending = tx.encode(&split).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), rx.receive())
+                .await
+                .is_err()
+        );
+        b.send(pending).await.unwrap();
+        assert!(rx.receive().await.unwrap().is_some_and(|got| got == split));
+
+        // A bad final tag follows an authenticated prefix. Block notification
+        // of the close so we can cancel exactly after the endpoint rejects it.
+        let WireFrame::Binary(mut bad) = tx.encode(&split).unwrap() else {
+            panic!()
+        };
+        *bad.last_mut().unwrap() ^= 1;
+        b.send(WireFrame::Binary(bad)).await.unwrap();
+        b.send(tx.encode_text("next").unwrap()).await.unwrap();
+        let reserved = close_tx.try_reserve_many(close_tx.max_capacity()).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(1), rx.receive())
+                .await
+                .is_err()
+        );
+        drop(reserved);
+
+        assert!(!rx.is_open());
+        let close = rx.endpoint().close_info().unwrap();
+        assert_eq!(
+            (close.code, close.reason.as_str()),
+            (code, "authentication failed")
+        );
+        assert!(matches!(rx.receive().await, Err(Error::Closed)));
+        assert_eq!(
+            closes.try_recv().unwrap(),
+            (code, "authentication failed".into())
+        );
+        assert!(matches!(rx.send(&split).await, Err(Error::Closed)));
+        // The following genuine record must still be waiting in the transport.
+        assert_eq!(b.tx.capacity(), b.tx.max_capacity() - 1);
+    }
 }
 
 #[tokio::test]

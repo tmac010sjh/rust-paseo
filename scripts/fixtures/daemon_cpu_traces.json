@@ -1,0 +1,620 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "stable-multicore",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 20,
+                "rss_bytes": 16777216
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 20,
+                "system_ticks": 0,
+                "rss_bytes": 8388608
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 3,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 500,
+                "system_ticks": 120,
+                "rss_bytes": 25165824
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 120,
+                "system_ticks": 0,
+                "rss_bytes": 12582912
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 250,
+        "tree_cpu_pct": 300,
+        "tree_rss_peak_bytes": 37748736
+      }
+    },
+    {
+      "id": "time-weighted-not-mean-of-percentages",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 4,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 25,
+        "tree_cpu_pct": 25
+      }
+    },
+    {
+      "id": "child-appeared",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 20,
+                "user_ticks": 50,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 100,
+        "tree_cpu_pct": null
+      }
+    },
+    {
+      "id": "child-exited",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 10,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 100,
+        "tree_cpu_pct": null
+      }
+    },
+    {
+      "id": "child-pid-reused",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 1000,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 100,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 20,
+                "user_ticks": 2000,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 100,
+        "tree_cpu_pct": null,
+        "tree_observed_cpu_pct": 100
+      }
+    },
+    {
+      "id": "root-pid-reused",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 1000,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 20,
+                "user_ticks": 2000,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": null,
+        "tree_cpu_pct": null,
+        "tree_observed_cpu_pct": 0
+      }
+    },
+    {
+      "id": "counter-regressed",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 20,
+                "system_ticks": 100,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 10,
+                "system_ticks": 200,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": null,
+        "tree_cpu_pct": null,
+        "tree_observed_cpu_pct": 0
+      }
+    },
+    {
+      "id": "missing-sample-no-bridge",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [],
+            "complete": false
+          },
+          {
+            "wall_seconds": 2,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 200,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 4,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 300,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": null,
+        "tree_cpu_pct": null,
+        "tree_observed_cpu_pct": 25
+      }
+    },
+    {
+      "id": "missing-root",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": null,
+        "tree_cpu_pct": null
+      }
+    },
+    {
+      "id": "machine-clock-tick-rate",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 128,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 1,
+                "system_ticks": 1,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 2,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 129,
+                "system_ticks": 129,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 100,
+        "tree_cpu_pct": 100
+      }
+    },
+    {
+      "id": "grandchild-is-counted-once",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_accounting_fixture",
+        "ticks_per_second": 100,
+        "root": {
+          "pid": 100,
+          "start_ticks": 10
+        },
+        "snapshots": [
+          {
+            "wall_seconds": 0,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 102,
+                "ppid": 101,
+                "start_ticks": 12,
+                "user_ticks": 0,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          },
+          {
+            "wall_seconds": 1,
+            "processes": [
+              {
+                "pid": 100,
+                "ppid": 1,
+                "start_ticks": 10,
+                "user_ticks": 10,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 101,
+                "ppid": 100,
+                "start_ticks": 11,
+                "user_ticks": 20,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              },
+              {
+                "pid": 102,
+                "ppid": 101,
+                "start_ticks": 12,
+                "user_ticks": 30,
+                "system_ticks": 0,
+                "rss_bytes": 1048576
+              }
+            ],
+            "complete": true
+          }
+        ]
+      },
+      "expected": {
+        "daemon_cpu_pct": 10,
+        "tree_cpu_pct": 60
+      }
+    }
+  ]
+}

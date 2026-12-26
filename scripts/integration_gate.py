@@ -186,7 +186,10 @@ def run_gate(report_path):
     with (evidence / "integration-gate.lock").open("w") as lock, \
             tempfile.TemporaryDirectory(prefix="paseo-gate-") as home:
         binary = Path(home) / "rust-paseo"
+        # Keep this worktree's checks on the local queue. The host shim can
+        # offload Clippy or inject sccache before it reaches that queue.
         env = dict(os.environ, CARGO_INCREMENTAL="1", CARGO_TARGET_DIR=str(TARGET),
+                   RUST_PASEO_OFFLOAD="0", RUST_PASEO_DISABLE_SCCACHE="1",
                    RUST_PASEO_ISOLATE_HEAVY_WORKTREES="0", RUST_TEST_THREADS="1",
                    HOME=home, PASEO_HOME=f"{home}/.paseo", PASEO_TEST_BINARY=str(binary))
         env.setdefault("CARGO_HOME", str(Path.home() / ".cargo"))

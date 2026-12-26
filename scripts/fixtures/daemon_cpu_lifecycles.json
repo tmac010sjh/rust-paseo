@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "root-and-adopted-grandchild",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_lifecycle_fixture",
+        "window_seconds": 0.5,
+        "all_children_reaped": true,
+        "timed_out": false,
+        "stdout_truncated": false,
+        "records": [
+          {"record_id": 1, "is_root": true, "exit_code": 0, "user_us": 120000, "system_us": 10000, "maxrss_kib": 30000},
+          {"record_id": 2, "is_root": false, "exit_code": 0, "user_us": 180000, "system_us": 20000, "maxrss_kib": 10000}
+        ],
+        "collection_issues": [],
+        "children_usage_before": {"user_us": 0, "system_us": 0},
+        "children_usage_after": {"user_us": 300000, "system_us": 30000}
+      }
+    },
+    {
+      "id": "root-waited-descendant-inclusive",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_lifecycle_fixture",
+        "window_seconds": 0.5,
+        "all_children_reaped": true,
+        "timed_out": false,
+        "stdout_truncated": false,
+        "records": [
+          {"record_id": 1, "is_root": true, "exit_code": 0, "user_us": 300000, "system_us": 30000, "maxrss_kib": 30000}
+        ],
+        "collection_issues": [],
+        "children_usage_before": {"user_us": 0, "system_us": 0},
+        "children_usage_after": {"user_us": 300000, "system_us": 30000}
+      }
+    },
+    {
+      "id": "timed-out-unreaped",
+      "trace": {
+        "schema_version": 1,
+        "measurement_kind": "cpu_lifecycle_fixture",
+        "window_seconds": 0.5,
+        "all_children_reaped": false,
+        "timed_out": true,
+        "stdout_truncated": false,
+        "records": [
+          {"record_id": 1, "is_root": true, "exit_code": -9, "user_us": 100000, "system_us": 5000, "maxrss_kib": 30000}
+        ],
+        "collection_issues": ["reap_deadline_exceeded"],
+        "children_usage_before": {"user_us": 0, "system_us": 0},
+        "children_usage_after": {"user_us": 100000, "system_us": 5000}
+      }
+    }
+  ]
+}

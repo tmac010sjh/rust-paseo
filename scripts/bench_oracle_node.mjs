@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Oracle only: import the installed v0.18.2 schema without modifying its tree.
+// Oracle only: resolve the requested read-only schema from the matching CLI.
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -9,14 +9,16 @@ import { pathToFileURL } from "node:url";
 try {
   const root = path.resolve(process.argv[2]);
   const cliPackage = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const require = createRequire(path.join(root, "package.json"));
+  const entry = require.resolve("@getpaseo/protocol/messages");
   const protocolPackage = JSON.parse(fs.readFileSync(
-    path.join(root, "node_modules/@getpaseo/protocol/package.json"), "utf8"));
-  if (cliPackage.version !== "0.18.2" || protocolPackage.version !== "0.18.2") {
+    path.resolve(path.dirname(entry), "../package.json"), "utf8"));
+  const version = process.argv.includes("--latest") ? "0.21.0" : "0.18.2";
+  if (cliPackage.name !== "@getpaseo/cli" || protocolPackage.name !== "@getpaseo/protocol"
+      || cliPackage.version !== version || protocolPackage.version !== version) {
     throw new Error("baseline_version_mismatch");
   }
-  const require = createRequire(path.join(root, "package.json"));
-  const { SessionInboundMessageSchema, WSOutboundMessageSchema } = await import(
-    pathToFileURL(require.resolve("@getpaseo/protocol/messages")).href);
+  const { SessionInboundMessageSchema, WSOutboundMessageSchema } = await import(pathToFileURL(entry).href);
   const outbound = process.argv.includes("--outbound");
   for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
     if (!line.trim()) continue;

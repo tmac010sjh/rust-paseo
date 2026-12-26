@@ -56,7 +56,8 @@ class AcceptanceQueueTests(unittest.TestCase):
             env = dict(os.environ, SWARM_WORKTREE=str(root), SWARM_SLOT_TARGET_DIR=str(root / "cache"),
                        RUST_PASEO_COMPILE_QUEUE_DIR=str(queue), RUST_PASEO_REAL_CARGO=str(fake),
                        CARGO_TARGET_DIR=str(root / "cache"), RUST_PASEO_COMPILE_SLOTS="1",
-                       RUST_PASEO_SPLIT_TEST="0", FAKE_LOG=str(root / "calls"), FAKE_RC=str(cargo_rc))
+                       RUST_PASEO_OFFLOAD="0", RUST_PASEO_SPLIT_TEST="0",
+                       FAKE_LOG=str(root / "calls"), FAKE_RC=str(cargo_rc))
             env.pop("RUST_PASEO_QUEUE_ACTIVE", None)
             env.pop("RUST_PASEO_QUEUE_BYPASS", None)
             caller = None

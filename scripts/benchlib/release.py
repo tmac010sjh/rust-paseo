@@ -12,16 +12,28 @@ import shutil
 import time
 import uuid
 
+from .cpu_lifecycle import LifecycleWorkers
 from .integrity import atomic_epoch
 from .model import OPERATIONS
-from .process import run_owned, sample_proc
+from .process import run_owned_with_lifecycle, sample_proc
 from .real import PaseoSession, ProbeTarget, operation_request, validate_rpc
+from .tree_clock import OwnedTreeClock
 from .websocket import WebSocketError
 
 PEER = Path(__file__).resolve().parents[1] / 'fixtures/bench_pi_peer.py'
 
 
 class StreamingSession(PaseoSession):
+    draining = False
+    completed = False
+    _end = object()
+
+    async def next_event(self):
+        event = await super().next_event()
+        if event is self._end:
+            raise WebSocketError('provider_stream_ended')
+        return event
+
     def _event(self, payload):
         event = payload.get('event')
         if not isinstance(event, dict):
@@ -32,6 +44,18 @@ class StreamingSession(PaseoSession):
             if event.get('type') != 'timeline':
                 return
             raise WebSocketError('unexpected_stream_agent')
+        if self.draining and event.get('type') == 'turn_completed':
+            # Do not make the reader discard business records queued before EOF.
+            # Wake this consumer independently: another subscriber can be stalled.
+            if self.completed or self.events.full():
+                raise WebSocketError('unexpected_provider_item')
+            self.completed = True
+            self.events.put_nowait(self._end)
+            return
+        if self.draining and event.get('type') in ('turn_failed', 'turn_canceled'):
+            raise WebSocketError('unexpected_provider_item')
+        if self.completed and event.get('type') == 'timeline':
+            raise WebSocketError('unexpected_provider_item')
         if event.get('type') in ('turn_failed', 'turn_completed', 'turn_canceled'):
             raise WebSocketError('provider_stream_ended')
         if event.get('type') != 'timeline':
@@ -142,15 +166,24 @@ class ReleaseTarget(ProbeTarget):
         self.prompt_pids = {}
         self.require_first_events = True
         self.stop_requested = False
+        self.verify_stream_tail = False
         self.config = None
         self.agent_ids = []
         self.peer_pids = []
+        self.tree_clock = OwnedTreeClock()
+        self.lifecycle_workers = None
         self.capture_wire = capture_wire
         self.captured = []
         self.stage = 'not_started'
         self.artifacts = {}
         self.peer_hash = None
         self.expected_projects = self.expected_workspaces = None
+        self.cli_lifecycle_reports = []
+        self.cli_collector_usages = []
+        self.cli_lifecycle_errors = 0
+        self.cold_lifecycle_reports = []
+        self.cold_collector_usages = []
+        self.cold_lifecycle_errors = 0
 
     async def prepare(self):
         self.stage = 'prepare_peer'
@@ -187,6 +220,9 @@ class ReleaseTarget(ProbeTarget):
         validate_rpc('workspace_ls', workspaces, self.agent_id)
         self.expected_projects = sorted(row['projectId'] for row in projects['projects'])
         self.expected_workspaces = sorted(row['id'] for row in workspaces['entries'])
+        self.stage = 'prepare_cli_collector'
+        self.lifecycle_workers = LifecycleWorkers(self.root, self.env)
+        await self.lifecycle_workers.prepare()
         self.stage = 'ready'
 
     async def create_agents(self, workspace_id):
@@ -284,6 +320,9 @@ class ReleaseTarget(ProbeTarget):
 
     async def stop_streams(self, integrity):
         self.stop_requested = True
+        if self.verify_stream_tail:
+            for session in self.sessions:
+                session.draining = True
         temporary = self.root / '.stream-stop.tmp'
         temporary.write_text('stop\n')
         temporary.replace(self.root / 'stream-stop')
@@ -297,6 +336,10 @@ class ReleaseTarget(ProbeTarget):
             delivered = stopped and all(
                 integrity.last.get(index) == sources[str(index % self.config.agents)].get('emitted')
                 for index in range(self.config.connections))
+            if self.verify_stream_tail:
+                delivered = delivered and all(
+                    session.completed and not session.failed and session.events.empty()
+                    for session in self.sessions)
             if delivered:
                 drained = True
                 break
@@ -304,6 +347,7 @@ class ReleaseTarget(ProbeTarget):
         return {'provider_sources_stopped': all(row.get('phase') == 'stopped'
                                                 for row in sources.values()),
                 'all_subscription_events_drained': drained,
+                'completed_subscriptions': sum(session.completed for session in self.sessions),
                 'final_source_emitted': {key: row.get('emitted') for key, row in sources.items()},
                 'final_subscription_seq': {str(key): value for key, value in integrity.last.items()},
                 'pending_client_events': {str(i): session.events.qsize()
@@ -326,7 +370,7 @@ class ReleaseTarget(ProbeTarget):
                 'type': 'agent.timeline.set_subscription.request', 'agentIds': [agent_id]})
             if subscribed.get('agentIds') != [agent_id]:
                 raise WebSocketError('reconnect_subscription_failed')
-            sequences = []
+            page_sequences = []
             prompts = 0
             cursor = None
             pages = 0
@@ -340,6 +384,7 @@ class ReleaseTarget(ProbeTarget):
                 entries = payload.get('entries')
                 if not isinstance(entries, list) or type(payload.get('hasOlder')) is not bool:
                     raise WebSocketError('reconnect_history_page_invalid')
+                sequences = []
                 for row in entries:
                     item = row.get('item') if isinstance(row, dict) else None
                     if not isinstance(item, dict):
@@ -348,6 +393,7 @@ class ReleaseTarget(ProbeTarget):
                         if item.get('text') != 'bench-stream:0':
                             raise WebSocketError('reconnect_history_prompt_invalid')
                         prompts += 1
+                        sequences.append(0)  # The prompt must precede all assistant deltas.
                         continue
                     if item.get('type') != 'assistant_message' or not isinstance(item.get('text'), str):
                         raise WebSocketError('reconnect_history_item_invalid')
@@ -355,11 +401,13 @@ class ReleaseTarget(ProbeTarget):
                     offset = 0
                     while offset < len(item['text']):
                         data, offset = decoder.raw_decode(item['text'], offset)
-                        if (not isinstance(data, dict) or data.get('agent') != 0
+                        if (not isinstance(data, dict) or type(data.get('agent')) is not int
+                                or data['agent'] != 0
                                 or type(data.get('seq')) is not int
                                 or data.get('payload') != 'x' * self.config.payload_bytes):
                             raise WebSocketError('reconnect_history_delta_invalid')
                         sequences.append(data['seq'])
+                page_sequences.append(sequences)
                 pages += 1
                 if not payload['hasOlder']:
                     break
@@ -368,11 +416,14 @@ class ReleaseTarget(ProbeTarget):
                         or (cursor is not None and next_cursor['seq'] >= cursor['seq'])):
                     raise WebSocketError('reconnect_history_cursor_invalid')
                 cursor = next_cursor
-                if pages > (expected + 255) // 256 + 4:
+                # The wire byte budget can cut a 256-row page short. Bound by
+                # business rows and require progress, not a guessed page size.
+                if not sequences or pages > expected:
                     raise WebSocketError('reconnect_history_page_limit')
-            if prompts != 1 or sorted(sequences) != list(range(1, expected + 1)):
+            sequences = [seq for page in reversed(page_sequences) for seq in page]
+            if prompts != 1 or sequences != list(range(expected + 1)):
                 raise WebSocketError('reconnect_history_incomplete')
-            return {'passed': True, 'business_deltas': len(sequences), 'prompt_rows': prompts,
+            return {'passed': True, 'business_deltas': len(sequences) - 1, 'prompt_rows': prompts,
                     'pages': pages, 'agent': agent_id}
         finally:
             await session.close()
@@ -394,7 +445,7 @@ class ReleaseTarget(ProbeTarget):
         self.validate_listing(operation, data, cli=True)
 
     async def run_cli(self, argv):
-        return await run_owned(argv, self.root, self.env)
+        return await run_owned_with_lifecycle(self, argv, self.root, self.env)
 
     def validate_listing(self, operation, data, cli):
         if operation not in ('project_ls', 'workspace_ls'):
@@ -409,10 +460,15 @@ class ReleaseTarget(ProbeTarget):
             raise WebSocketError('unexpected_directory_content')
 
     async def cold_start(self):
-        await self.version()
+        stdout = await run_owned_with_lifecycle(
+            self, [str(self.cli_binary), '--version'], self.root, self.env, kind='cold')
+        expected = b'0.18.2' if self.backend == 'node' else b'rust-paseo'
+        if expected not in stdout or len(stdout) > 200:
+            raise WebSocketError('invalid_version_response')
 
-    def metadata(self):
-        sources = self.source_diagnostics()
+    def metadata(self, *, sources=None):
+        if sources is None:
+            sources = self.source_diagnostics()
         return {'provider': 'pi', 'provider_driver': 'same_offline_rpc_subprocess',
                 'peer_sha256': self.peer_hash,
                 'release_artifacts_sha256': self.artifacts,
@@ -431,6 +487,9 @@ class ReleaseTarget(ProbeTarget):
                 'cli_version': '0.18.2' if self.backend == 'node' else 'rust-paseo release'}
 
     async def stop(self):
+        self.tree_clock.close()
+        if self.lifecycle_workers is not None:
+            await self.lifecycle_workers.close()
         if self.root and (self.root / 'peer-processes.jsonl').exists():
             self.peer_pids = [row['pid'] for row in
                              map(json.loads, (self.root / 'peer-processes.jsonl').read_text().splitlines())
