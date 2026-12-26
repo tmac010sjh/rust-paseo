@@ -326,8 +326,11 @@ async fn rewind_requires_correlated_confirmation_and_reclaims_unanswered_process
 
 #[tokio::test]
 async fn rewind_unconfirmed_outcomes_reclaim_process_and_hide_diagnostics() {
+    use paseo_providers::ProviderError;
+
     for target in ["result-without-ack", "ack-failure", "malformed", "unknown"] {
-        let h = Harness::with_request_timeout("multi", 8, Duration::from_millis(300));
+        // The request budget also covers starting the interpreter and handshaking.
+        let h = Harness::new("multi", 8);
         rewind_peer(&h);
         let mut session = h.provider.open_session(h.config.clone()).await.unwrap();
         let error = session
@@ -335,7 +338,15 @@ async fn rewind_unconfirmed_outcomes_reclaim_process_and_hide_diagnostics() {
             .rewind_conversation(target)
             .await
             .unwrap_err();
-        assert!(!matches!(error, paseo_providers::ProviderError::Rpc(_)));
+        assert!(
+            matches!(
+                (target, &error),
+                ("result-without-ack", ProviderError::Timeout)
+                    | ("ack-failure" | "unknown", ProviderError::Protocol(_))
+                    | ("malformed", ProviderError::InvalidFrame)
+            ),
+            "unexpected rewind failure for {target}"
+        );
         assert!(!error.to_string().contains("fake-sensitive-value"));
         stopped(session.pid()).await;
         assert!(session.inspect().await.is_err());

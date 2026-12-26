@@ -261,9 +261,20 @@ else:
             wait()
         notice("item/agentMessage/delta", {"itemId": "foreign", "delta": "foreign turn must be ignored"}, "foreign-turn")
         end_at("running")
-        if SCENARIO in ("interrupt", "ignore_interrupt"):
+        if SCENARIO in ("interrupt", "ignore_interrupt", "retry_crash"):
+            if SCENARIO == "retry_crash":
+                notice("error", {"willRetry": True, "error": {"message": "HTTP 503"}})
             control = read()
             assert control["method"] == "turn/interrupt" and control["params"] == {"threadId": SESSION, "turnId": turn}
+            if SCENARIO == "retry_crash":
+                # Inherit ignored TERM across exec, keeping only stderr open.
+                # The runtime must reap this group even after observing stdout EOF.
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                child = subprocess.Popen(["/bin/sleep", "30"], stdin=subprocess.DEVNULL,
+                                         stdout=subprocess.DEVNULL)
+                with open("descendant", "w") as marker:
+                    marker.write(str(child.pid))
+                os.kill(os.getpid(), signal.SIGKILL)
             if SCENARIO == "ignore_interrupt":
                 wait()
             emit({"id": control["id"], "result": {}})

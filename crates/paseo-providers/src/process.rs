@@ -181,7 +181,16 @@ impl PiProcess {
     pub async fn send(&mut self, frame: &Value) -> Result<(), ProviderError> {
         let mut data = serde_json::to_vec(frame).map_err(|_| ProviderError::InvalidFrame)?;
         data.push(b'\n');
-        self.stdin.write_all(&data).await?;
+        if let Err(error) = self.stdin.write_all(&data).await {
+            // An immediate exit can close the reader before our first write.
+            // A live peer may also close stdin, so only prefer an observed exit.
+            if error.kind() == std::io::ErrorKind::BrokenPipe
+                && let Some(exit) = self.observed_exit()
+            {
+                return Err(exit);
+            }
+            return Err(error.into());
+        }
         self.stdin.flush().await?;
         Ok(())
     }
@@ -284,14 +293,19 @@ impl PiProcess {
         .map_err(|_| self.before_shutdown(ProviderError::Timeout))?
     }
 
+    fn observed_exit(&mut self) -> Option<ProviderError> {
+        self.exit = self.exit.or_else(|| self.child.try_wait().ok().flatten());
+        self.exit
+            .map(|_| ProviderError::EarlyExit(self.exit_code()))
+    }
+
     pub fn before_shutdown(&mut self, error: ProviderError) -> ProviderError {
         // A deadline can interrupt next() while draining an inherited pipe,
         // or win the race with child.wait(). Never wait beyond the deadline.
-        if matches!(error, ProviderError::Timeout | ProviderError::TaskStopped) {
-            self.exit = self.exit.or_else(|| self.child.try_wait().ok().flatten());
-            if self.exit.is_some() {
-                return ProviderError::EarlyExit(self.exit_code());
-            }
+        if matches!(error, ProviderError::Timeout | ProviderError::TaskStopped)
+            && let Some(exit) = self.observed_exit()
+        {
+            return exit;
         }
         error
     }
@@ -613,6 +627,60 @@ sys.exit(17)
         .await
         .expect("canceled peer was not reaped");
         assert_eq!(code, Some(17), "peer could not flush its final output");
+    }
+
+    #[tokio::test]
+    async fn live_peer_with_closed_stdin_keeps_io_failure_after_cleanup() {
+        use crate::startup::{StartupCategory, StartupStage};
+        use std::os::fd::AsRawFd;
+
+        let home = tempfile::tempdir().unwrap();
+        let launch = PiLaunch {
+            executable: "/bin/sh".into(),
+            args: vec!["-c".into(), "exec /bin/sleep 30 <&-".into()],
+            cwd: home.path().into(),
+            env: [("HOME".into(), home.path().to_string_lossy().into_owned())].into(),
+            supervisor: None,
+        };
+        let mut process = PiProcess::spawn(&launch, &ProviderLimits::default()).unwrap();
+        let budget = Duration::from_secs(5);
+        // Another concurrent fork can briefly hold a copy of the read end.
+        // Wait for the writer to see the last reader disappear before sending.
+        let mut writer = libc::pollfd {
+            fd: process.stdin.as_raw_fd(),
+            events: 0,
+            revents: 0,
+        };
+        timeout(budget, async {
+            loop {
+                // SAFETY: the process owns the descriptor and writer is one live pollfd.
+                let ready = unsafe { libc::poll(&mut writer, 1, 0) };
+                if ready > 0 {
+                    assert_ne!(writer.revents & libc::POLLERR, 0);
+                    break;
+                }
+                if ready < 0 {
+                    assert_eq!(
+                        std::io::Error::last_os_error().kind(),
+                        std::io::ErrorKind::Interrupted
+                    );
+                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("stdin still has a reader");
+        assert!(process.child.try_wait().unwrap().is_none());
+        let error = process
+            .request("open", "get_state", budget)
+            .await
+            .unwrap_err();
+        let error = process.before_shutdown(error);
+        process.shutdown(false, Duration::from_secs(1)).await;
+        let failure = process.startup_failure(&error, StartupStage::Handshake);
+        assert!(matches!(error, ProviderError::Io(_)), "{error:?}");
+        assert_eq!(failure.category, StartupCategory::Io);
+        assert_eq!(failure.exit_code, Some(128 + libc::SIGTERM));
     }
 
     #[cfg(target_os = "linux")]

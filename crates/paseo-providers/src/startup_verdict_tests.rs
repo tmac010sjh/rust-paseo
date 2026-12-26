@@ -20,10 +20,14 @@ pub(crate) fn after_parse() {
 
 fn kill_and_observe(pid: i32, signal: i32) {
     assert!(pid > 1);
-    // SAFETY: the private fixture wrote this child PID after reading our request;
-    // WNOWAIT leaves it for the one Tokio Child owner.
+    // SAFETY: the private fixture wrote this child PID after reading our request.
+    assert_eq!(unsafe { libc::kill(pid, signal) }, 0);
+    observe_exit(pid, signal);
+}
+
+fn observe_exit(pid: i32, expected: i32) {
+    // SAFETY: WNOWAIT leaves this child for the one Tokio Child owner.
     unsafe {
-        assert_eq!(libc::kill(pid, signal), 0);
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         loop {
             let mut info = std::mem::zeroed();
@@ -37,13 +41,82 @@ fn kill_and_observe(pid: i32, signal: i32) {
                 0
             );
             if info.si_pid() == pid {
-                assert_eq!(info.si_status(), signal);
+                assert_eq!(info.si_status(), expected);
                 break;
             }
             assert!(std::time::Instant::now() < deadline, "peer did not exit");
             std::thread::sleep(Duration::from_millis(1));
         }
     }
+}
+
+fn assert_reaped(pid: u32) {
+    assert!(
+        !PathBuf::from(format!("/proc/{pid}")).try_exists().unwrap(),
+        "peer {pid} was still present after teardown"
+    );
+}
+
+#[tokio::test]
+async fn startup_verdict_pi_exit_before_first_write() {
+    let home = tempfile::tempdir().unwrap();
+    for (binary, code) in [("/bin/false", 1), ("/bin/true", 0)] {
+        let config = SessionConfig::new(home.path(), home.path(), "");
+        let (mut session, ready) =
+            PiSession::start_open(binary.into(), config, ProviderLimits::default()).unwrap();
+        // The current-thread actor cannot write get_state until our first await.
+        let pid = session.pid();
+        observe_exit(pid as i32, code);
+        let result = timeout(Duration::from_secs(4), ready)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_reaped(pid);
+        assert_eq!(session.runtime_info().session_id, None);
+        assert_eq!(session.close().await, Err(ProviderError::TaskStopped));
+        let Err(ProviderError::Startup(failure)) = result else {
+            panic!("unexpected handshake result: {result:?}");
+        };
+        assert_eq!(failure.stage, StartupStage::Handshake);
+        assert_eq!(failure.exit_code, Some(code));
+        assert_eq!(failure.category, StartupCategory::Exited, "{failure:?}");
+    }
+}
+
+#[tokio::test]
+async fn startup_verdict_pi_one_shot_exit_before_first_write() {
+    use crate::{AgentProvider, PiProvider};
+    let home = tempfile::tempdir().unwrap();
+    let config = SessionConfig::new(home.path(), home.path(), "offline");
+    let provider = PiProvider::new("/bin/true", config.clone(), ProviderLimits::default()).unwrap();
+    let mut session = provider.start_session(config).await.unwrap();
+    let pid = session.pid();
+    observe_exit(pid as i32, 0);
+    let exit = timeout(Duration::from_secs(4), session.wait())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_reaped(pid);
+    assert_eq!(
+        exit,
+        SessionExit {
+            status: TurnStatus::Failed,
+            exit_code: Some(0)
+        }
+    );
+    assert_eq!(
+        session.recv().await,
+        Some(ProviderEvent::Error {
+            message: ProviderError::EarlyExit(Some(0)).to_string(),
+        })
+    );
+    assert_eq!(
+        session.recv().await,
+        Some(ProviderEvent::TurnEnd {
+            status: TurnStatus::Failed
+        })
+    );
+    assert_eq!(session.recv().await, None);
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -132,10 +205,7 @@ impl Peer {
         };
         let pids = fs::read_to_string(self.0.path().join(file)).unwrap();
         for pid in pids.split_whitespace() {
-            assert!(
-                !std::path::Path::new(&format!("/proc/{pid}")).exists(),
-                "peer {pid} leaked"
-            );
+            assert_reaped(pid.parse().unwrap());
         }
     }
 }

@@ -163,6 +163,39 @@ def multi_prompt(command):
         send({"type": "agent_settled"})
 
 
+def exit_during_turn(command):
+    phase = command["message"]
+    record(os.environ["FAKE_PROMPT_LOG"], phase)
+    if phase == "before_ack":
+        os._exit(31)
+
+    # Split a sensitive label across the 4 KiB stderr reader boundary.
+    # Even the otherwise safe "denied" on that line must disappear.
+    os.write(2, b"provider error\npass".rjust(4096))
+    ack = {"type": "response", "id": command["id"], "success": True,
+           "data": {"agentInvoked": True}}
+    frame = {"type": "message_update", "assistantMessageEvent": {
+        "type": "text_delta", "delta": "tail 🌏"}}
+    data = (json.dumps(ack) + "\n" + json.dumps(frame, ensure_ascii=False) + "\n").encode()
+    cut = data.index("🌏".encode()) + 2
+    # One atomic write. Only the caller observing the ack can release the suffix.
+    os.write(1, data[:cut])
+    assert json.loads(next(sys.stdin))["type"] == "get_state"  # leave pending
+    clear = json.loads(next(sys.stdin))
+    assert clear["type"] == "clear_queue"
+    os.write(2, b"word denied\nconnec")
+    os.write(1, data[cut:])
+    response(clear, {})
+    abort = json.loads(next(sys.stdin))
+    assert abort["type"] == "abort"
+    os.write(2, b"tion refused")
+    if phase != "before_abort_ack":
+        response(abort, {})
+    if phase == "settled":
+        send({"type": "agent_settled"})
+    os._exit(31)
+
+
 if mode == "json":
     prompt(sys.argv[-1])
     sys.exit(0)
@@ -200,7 +233,9 @@ for line in sys.stdin:
                 "name": "fixture model", "reasoning": True,
                 "thinkingLevelMap": {"max": "max"}}]})
     elif kind == "prompt":
-        if case.startswith("multi"):
+        if case == "multi_exit" and command["message"] != "recover":
+            exit_during_turn(command)
+        elif case.startswith("multi"):
             multi_prompt(command)
         else:
             response(command, {"agentInvoked": True})

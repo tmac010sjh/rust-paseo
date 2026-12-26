@@ -1,6 +1,8 @@
 //! Deterministic resilience matrix through real child processes and stdio pipes.
 //! These peers model the CLI contracts, not an HTTP/SSE implementation owned by Paseo.
 //! All state is temporary, and no supplier API, credential, or production port is used.
+#[path = "provider_resilience/process_faults.rs"]
+mod process_faults;
 #[path = "support/mod.rs"]
 mod support;
 
