@@ -1,7 +1,7 @@
 //! Bounded ownership of authenticated sessions and concurrent request tasks.
 use std::{io, net::SocketAddr, num::NonZeroUsize, sync::Arc, time::Duration};
 use tokio::{
-    sync::{mpsc, watch},
+    sync::{mpsc, oneshot, watch},
     task::{JoinHandle, JoinSet},
     time::timeout,
 };
@@ -163,6 +163,27 @@ impl SessionServer {
         health_credential: Option<LocalCredential>,
         metrics: Option<Arc<RuntimeMetrics>>,
     ) -> io::Result<Self> {
+        Self::bind_with_startup(
+            config,
+            dispatcher,
+            admission,
+            relay,
+            health_credential,
+            metrics,
+            None,
+        )
+        .await
+    }
+
+    pub(crate) async fn bind_with_startup(
+        config: SessionServerConfig,
+        dispatcher: Arc<SessionDispatcher>,
+        admission: Arc<SessionAdmission>,
+        relay: Option<RelaySessionConfig>,
+        health_credential: Option<LocalCredential>,
+        metrics: Option<Arc<RuntimeMetrics>>,
+        startup: Option<oneshot::Receiver<()>>,
+    ) -> io::Result<Self> {
         if config.shutdown_timeout.is_zero() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -243,25 +264,36 @@ impl SessionServer {
             let mut local_sessions = JoinSet::new();
             let mut remote_tasks = JoinSet::new();
             let mut remote_open = relay.is_some();
-            loop {
-                tokio::select! {
+            // Keep HTTP health available while sessions wait in bounded queues.
+            let started = match startup {
+                None => true,
+                Some(ready) => tokio::select! {
                     biased;
-                    _ = stopping.changed() => break,
-                    Some(_) = remote_tasks.join_next(), if !remote_tasks.is_empty() => {},
-                    Some(_) = local_sessions.join_next(), if !local_sessions.is_empty() => {},
-                    session = remote_sessions.recv(), if remote_open => match session {
-                        Some(session) if remote_tasks.len() < remote_limit => {
-                            remote_tasks.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),remote_protected,metrics.clone()));
+                    _ = stopping.changed() => false,
+                    result = ready => result.is_ok(),
+                },
+            };
+            if started {
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = stopping.changed() => break,
+                        Some(_) = remote_tasks.join_next(), if !remote_tasks.is_empty() => {},
+                        Some(_) = local_sessions.join_next(), if !local_sessions.is_empty() => {},
+                        session = remote_sessions.recv(), if remote_open => match session {
+                            Some(session) if remote_tasks.len() < remote_limit => {
+                                remote_tasks.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),remote_protected,metrics.clone()));
+                            }
+                            Some(_) => {},
+                            None => remote_open = false,
+                        },
+                        session = transport.accept() => match session {
+                            Some(session) if local_sessions.len() < config.transport.max_connections.get() => {
+                                local_sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),false,metrics.clone()));
+                            }
+                            Some(_) => {},
+                            None => break,
                         }
-                        Some(_) => {},
-                        None => remote_open = false,
-                    },
-                    session = transport.accept() => match session {
-                        Some(session) if local_sessions.len() < config.transport.max_connections.get() => {
-                            local_sessions.spawn(serve_session(session,dispatcher.clone(),config.requests_per_session.get(),stopping.clone(),false,metrics.clone()));
-                        }
-                        Some(_) => {},
-                        None => break,
                     }
                 }
             }

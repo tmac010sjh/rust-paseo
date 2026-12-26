@@ -10,6 +10,10 @@ use tempfile::tempdir;
 
 use super::{AGENT, FP, KEY, claim, lease_file, receipt, writer::Writer};
 
+#[path = "../support/isolated_cleanup.rs"]
+mod isolated_cleanup;
+use isolated_cleanup::run_cleanup_in_child;
+
 const NS: Duration = Duration::from_nanos(1);
 
 async fn seed(store: &CreationStore, key: &str, phase: &str) -> CreationLease {
@@ -27,6 +31,7 @@ async fn seed(store: &CreationStore, key: &str, phase: &str) -> CreationLease {
 async fn sweep(store: &CreationStore, policy: &TtlPolicy, now: SystemTime) -> CleanupReport {
     let report = store.cleanup_at(policy.clone(), now).await.unwrap();
     assert_eq!(report.errors, 0);
+    assert_eq!(report.skipped_active, 0, "{report:?}");
     assert!(report.scanned <= policy.scan_budget, "{report:?}");
     assert!(
         report.cycle_complete || report.scanned == policy.scan_budget,
@@ -37,6 +42,9 @@ async fn sweep(store: &CreationStore, policy: &TtlPolicy, now: SystemTime) -> Cl
 
 #[tokio::test]
 async fn receipt_expiry_is_inclusive_at_its_own_mtime_plus_ttl() {
+    if run_cleanup_in_child("cleanup::receipt_expiry_is_inclusive_at_its_own_mtime_plus_ttl") {
+        return;
+    }
     let policy = TtlPolicy {
         completed_ttl: Duration::from_secs(7),
         abandoned_ttl: Duration::from_secs(19),
@@ -85,6 +93,9 @@ async fn receipt_expiry_is_inclusive_at_its_own_mtime_plus_ttl() {
 
 #[tokio::test]
 async fn orphan_claim_and_lease_have_separate_inclusive_deadlines() {
+    if run_cleanup_in_child("cleanup::orphan_claim_and_lease_have_separate_inclusive_deadlines") {
+        return;
+    }
     let home = tempdir().unwrap();
     let dir = home.path().join("creations");
     let store = CreationStore::new(&dir);
@@ -163,6 +174,11 @@ async fn cycle(
 
 #[tokio::test]
 async fn one_entry_ticks_converge_across_receipts_claims_and_lease_directory() {
+    if run_cleanup_in_child(
+        "cleanup::one_entry_ticks_converge_across_receipts_claims_and_lease_directory",
+    ) {
+        return;
+    }
     let home = tempdir().unwrap();
     let dir = home.path().join("creations");
     Writer::start(home.path(), "unknown").interrupt();

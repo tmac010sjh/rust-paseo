@@ -4,6 +4,7 @@ use super::*;
 
 const ID: &str = "agent";
 
+#[track_caller]
 fn prepare(store: &TimelineStore) -> Plan {
     let mut report = ArchiveCleanupReport::default();
     let policy = ArchiveTtlPolicy::default();
@@ -13,9 +14,9 @@ fn prepare(store: &TimelineStore) -> Plan {
         .unwrap()
         .remove(ID)
         .unwrap();
-    let proof = plan(&store.directory, ID, entries, &mut report)
-        .unwrap()
-        .unwrap();
+    let Some(proof) = plan(&store.directory, ID, entries, &mut report).unwrap() else {
+        panic!("missing cleanup plan: {report:?}");
+    };
     assert_eq!(proof.obsolete.len(), 1);
     assert!(report.cycle_complete);
     proof
@@ -23,6 +24,11 @@ fn prepare(store: &TimelineStore) -> Plan {
 
 #[tokio::test]
 async fn archive_cleanup_rechecks_live_generation_and_candidate_after_validation() {
+    if crate::timeline_archive::segments_tests::run_cleanup_in_child(
+        "timeline_archive::cleanup::tests::archive_cleanup_rechecks_live_generation_and_candidate_after_validation",
+    ) {
+        return;
+    }
     let home = tempfile::tempdir().unwrap();
     let writer = TimelineStore::new(home.path());
     let cleaner = TimelineStore::new(home.path());
@@ -54,8 +60,11 @@ async fn archive_cleanup_rechecks_live_generation_and_candidate_after_validation
         let proof = prepare(&cleaner);
         let lease = File::open(path).unwrap();
         FileExt::lock_shared(&lease).unwrap();
+        let skipped = report.skipped_active;
         proof.commit(home.path(), ID, &mut report).unwrap();
+        assert_eq!(report.skipped_active, skipped + 1);
         assert!(old.archive_path.exists());
+        FileExt::unlock(&lease).unwrap();
     }
     assert_eq!(report.skipped_active, 2);
     // A cut can start and crash between proof and commit while the old
@@ -77,6 +86,7 @@ async fn archive_cleanup_rechecks_live_generation_and_candidate_after_validation
     prepare(&cleaner)
         .commit(home.path(), ID, &mut report)
         .unwrap();
+    assert_eq!(report.skipped_active, 2);
     assert_eq!(report.unlinked_bytes, old.bytes);
     assert!(!old.archive_path.exists());
 }

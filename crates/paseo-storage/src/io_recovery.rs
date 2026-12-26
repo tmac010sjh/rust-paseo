@@ -1,4 +1,5 @@
-//! Faults exist only inside a dedicated libtest process started by verify.py.
+//! Faults exist only inside a dedicated libtest process started by the Rust
+//! reopen matrix or scripts/io_recovery/verify.py.
 //! The process arms one site *after* opening its private home. Tokio blocking
 //! workers share this one-shot selector, never the daemon or another test run.
 use std::{
@@ -17,6 +18,8 @@ use serde_json::{Value, json};
 struct Fault {
     site: String,
     mode: String,
+    /// Explicit append prefix for a process crash, including zero or a whole batch.
+    cut: Option<usize>,
     #[serde(skip)]
     hit: AtomicBool,
 }
@@ -137,6 +140,12 @@ impl<W: Write> Write for FaultWriter<W> {
                 Err(io::Error::from_raw_os_error(libc::EIO))
             };
         }
+        if let Some(cut) = fault.cut {
+            assert_eq!(fault.site, "append.write");
+            assert_eq!(fault.mode, "torn");
+            self.inner.write_all(&data[..cut])?;
+            fault.kill(cut);
+        }
         match fault.mode.as_str() {
             "error" => {
                 fault.mark(0);
@@ -169,3 +178,6 @@ impl<W: Write> Write for FaultWriter<W> {
 
 #[path = "io_recovery_child.rs"]
 mod probe;
+
+#[path = "timeline_wal_reopen_matrix.rs"]
+mod timeline_wal_reopen_matrix;

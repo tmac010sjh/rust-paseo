@@ -11,6 +11,9 @@ use serde_json::json;
 
 #[path = "timeline_archive_trim/advance.rs"]
 mod advance;
+#[path = "support/rewrite.rs"]
+mod rewrite;
+use rewrite::rewrite_same_len;
 
 const ID: &str = "trim.agent";
 
@@ -175,11 +178,10 @@ async fn trim_hot_baseline_receipt_and_cold_segments_are_required_even_for_a_cac
             "receipt" => fs::write(path.with_extension("trim.json"), b"{}").unwrap(),
             "missing" => fs::remove_file(path.with_extension("trim.json")).unwrap(),
             "cold" => fs::write(report.archive_path, b"bad").unwrap(),
-            "rewrite" => fs::write(
-                &path,
-                String::from_utf8(bytes).unwrap().replacen("m6", "m0", 1),
-            )
-            .unwrap(),
+            "rewrite" => {
+                let edited = String::from_utf8(bytes).unwrap().replacen("m6", "m0", 1);
+                rewrite_same_len(&path, edited.as_bytes());
+            }
             "short" => fs::write(&path, &bytes[..10]).unwrap(),
             "replace" => {
                 let new = path.with_extension("other");

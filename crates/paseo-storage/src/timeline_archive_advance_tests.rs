@@ -74,6 +74,11 @@ async fn advance_crash_boundaries() {
         }
         panic!("missed checkpoint");
     }
+    if super::run_cleanup_in_child(
+        "timeline_archive::segments_tests::advance::advance_crash_boundaries",
+    ) {
+        return;
+    }
     let policy = ArchiveTtlPolicy {
         ttl: Duration::ZERO,
         ..Default::default()

@@ -14,6 +14,10 @@ mod advance;
 const HOME: &str = "RP5C_V3_CRASH_CHILD_HOME";
 const PHASE: &str = "RP5C_V3_CRASH_PHASE";
 
+#[path = "../tests/support/isolated_cleanup.rs"]
+mod isolated_cleanup;
+pub(super) use isolated_cleanup::run_cleanup_in_child;
+
 pub(super) fn checkpoint(directory: &Path, phase: &str) {
     if std::env::var_os(HOME).as_deref() == Some(directory.as_os_str())
         && std::env::var(PHASE).as_deref() == Ok(phase)
@@ -183,16 +187,21 @@ async fn crash_commit_boundaries(compress: bool, name: &str) {
 #[tokio::test]
 async fn archive_cleanup_sigkill_after_first_unlink_is_resumable() {
     use std::{os::unix::process::ExitStatusExt, process::Command, time::Duration};
+    const TEST: &str =
+        "timeline_archive::segments_tests::archive_cleanup_sigkill_after_first_unlink_is_resumable";
     let policy = crate::ArchiveTtlPolicy {
         ttl: Duration::ZERO,
         ..Default::default()
     };
     if let Some(home) = std::env::var_os(HOME) {
-        TimelineStore::new(home)
+        let report = TimelineStore::new(home)
             .cleanup_archives(policy)
             .await
             .unwrap();
-        panic!("did not hit unlink checkpoint");
+        panic!("did not hit unlink checkpoint: {report:?}");
+    }
+    if run_cleanup_in_child(TEST) {
+        return;
     }
     let home = tempfile::tempdir().unwrap();
     generate(home.path(), 300);
@@ -210,10 +219,11 @@ async fn archive_cleanup_sigkill_after_first_unlink_is_resumable() {
     let manifest = home.path().join("agent.archive.json");
     let committed = fs::read(&manifest).unwrap();
     let status = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "timeline_archive::segments_tests::archive_cleanup_sigkill_after_first_unlink_is_resumable"])
+        .args(["--exact", TEST])
         .env(HOME, home.path())
         .env(PHASE, "after-unlink")
-        .status().unwrap();
+        .status()
+        .unwrap();
     assert_eq!(status.signal(), Some(libc::SIGKILL));
     assert_ne!(old.archive_path.exists(), index.exists());
     let reopened = TimelineStore::new(home.path());
@@ -226,6 +236,7 @@ async fn archive_cleanup_sigkill_after_first_unlink_is_resumable() {
         260
     );
     let remaining = reopened.cleanup_archives(policy).await.unwrap();
+    assert_eq!(remaining.skipped_active, 0);
     assert_eq!(remaining.removed_segments + remaining.removed_indexes, 1);
     assert_eq!(remaining.errors, 0);
     assert!(!old.archive_path.exists() && !index.exists());

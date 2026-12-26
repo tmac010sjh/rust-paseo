@@ -9,6 +9,10 @@ use paseo_storage::{TimelineArchiveReport, TimelineRow, TimelineStore};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
+#[path = "support/rewrite.rs"]
+mod rewrite;
+use rewrite::rewrite_same_len;
+
 const ID: &str = "archive.index";
 
 fn source(rows: u64, gap: bool) -> Vec<u8> {
@@ -142,10 +146,8 @@ async fn stale_cache_never_hides_changed_cold_or_hot_bytes_outside_the_page() {
     assert_eq!(seqs(copy.read_range(ID, 300, 1).await.unwrap()), [300]);
     let good = fs::read_to_string(&hot).unwrap();
     let bad = good.replacen("row-1\"", "alt-1\"", 1);
-    assert_ne!(bad, good);
-    assert_eq!(bad.len(), good.len());
     // Same inode, same size, valid JSON, edit outside both the query and its batch.
-    fs::write(&hot, &bad).unwrap();
+    rewrite_same_len(&hot, bad.as_bytes());
     assert!(store.read_range(ID, 300, 1).await.is_err());
     assert_eq!(
         seqs(store.read_archive_range(ID, 300, 1).await.unwrap()),
@@ -153,7 +155,7 @@ async fn stale_cache_never_hides_changed_cold_or_hot_bytes_outside_the_page() {
     );
     fs::write(&hot, &good).unwrap();
     assert_eq!(seqs(copy.read_range(ID, 300, 1).await.unwrap()), [300]);
-    fs::write(&report.archive_path, &bad).unwrap();
+    rewrite_same_len(&report.archive_path, bad.as_bytes());
     assert!(copy.read_archive_range(ID, 300, 1).await.is_err());
     assert!(store.read_range(ID, 301, 1).await.is_err());
     fs::remove_file(&hot).unwrap();
@@ -189,7 +191,10 @@ async fn missing_truncated_corrupt_and_nonregular_indexes_are_disposable_not_rep
     };
     let mut corrupt = good.clone();
     corrupt[80] ^= 1;
-    for damage in [&corrupt[..], &good[..good.len() - 1], &[]] {
+    rewrite_same_len(&index, &corrupt);
+    fallback().await;
+    assert_eq!(fs::read(&index).unwrap(), corrupt);
+    for damage in [&good[..good.len() - 1], &[]] {
         fs::write(&index, damage).unwrap();
         fallback().await;
         assert_eq!(fs::read(&index).unwrap(), damage);

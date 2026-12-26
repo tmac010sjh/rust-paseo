@@ -169,14 +169,15 @@ async fn serve(
     let mut server_config = SessionServerConfig::default();
     server_config.transport.listen = config.listen;
     server_config.transport.unix_socket = config.unix_socket.clone();
-    let mut server = match bind_server(server_config, dispatcher.clone(), metrics.clone()).await {
-        Ok(server) => server,
-        Err(error) => {
-            event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
-            dispatcher.shutdown().await;
-            return Err(ServeFailure::new("local_server_bind", error));
-        }
-    };
+    let (mut server, start_sessions) =
+        match bind_server(server_config, dispatcher.clone(), metrics.clone()).await {
+            Ok(server) => server,
+            Err(error) => {
+                event(log, LogLevel::Error, LifecycleEvent::StartupFailed);
+                dispatcher.shutdown().await;
+                return Err(ServeFailure::new("local_server_bind", error));
+            }
+        };
     let mut mcp_server = if let Some(address) = config.mcp_listen {
         let credential = match LocalCredential::load(dispatcher.storage().home.path()).await {
             Ok(credential) => credential,
@@ -240,6 +241,8 @@ async fn serve(
     };
     let result = if result.is_ok() && stopping.borrow().is_none() {
         metrics.advance(Phase::Ready);
+        // A background start treats the first server_info as a readiness signal.
+        let _ = start_sessions.send(());
         let instance = pid.lock().unwrap_or_else(|e| e.into_inner()).info().clone();
         let ready = blocking(move || ready(&instance))
             .await
@@ -302,7 +305,7 @@ async fn bind_server(
     config: SessionServerConfig,
     dispatcher: Arc<SessionDispatcher>,
     metrics: Arc<RuntimeMetrics>,
-) -> io::Result<SessionServer> {
+) -> io::Result<(SessionServer, tokio::sync::oneshot::Sender<()>)> {
     let home = &dispatcher.storage().home;
     let token = match home
         .read_local_credential()
@@ -323,16 +326,19 @@ async fn bind_server(
     let admission = SessionAdmission::load(home, credential.clone())
         .await
         .map_err(|_| io::Error::other("session admission initialization failed"))?;
-    SessionServer::bind_with_runtime(
+    let (start_sessions, startup) = tokio::sync::oneshot::channel();
+    let server = SessionServer::bind_with_startup(
         config,
         dispatcher,
         Arc::new(admission),
         relay,
         Some(credential),
         Some(metrics),
+        Some(startup),
     )
     .await
-    .map_err(|_| io::Error::other("local server bind failed"))
+    .map_err(|_| io::Error::other("local server bind failed"))?;
+    Ok((server, start_sessions))
 }
 
 async fn release_pid(pid: Arc<Mutex<PidLock>>) -> io::Result<()> {
@@ -353,4 +359,74 @@ fn event(log: &LogHandle, level: LogLevel, event: LifecycleEvent) {
         level,
         event,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_util::{SinkExt, StreamExt};
+    use std::time::Duration;
+    use tokio::time::timeout;
+    use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+    #[tokio::test]
+    async fn managed_session_waits_for_readiness() {
+        let home = tempfile::tempdir().unwrap();
+        let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        let metrics = Arc::new(RuntimeMetrics::default());
+        assert!(metrics.advance(Phase::Recovering));
+        let (server, start) =
+            bind_server(SessionServerConfig::default(), dispatcher, metrics.clone())
+                .await
+                .unwrap();
+        let (mut socket, _) = connect_async(format!("ws://{}/ws", server.local_addr()))
+            .await
+            .unwrap();
+        let credential = paseo_storage::HomeStorage::new(home.path())
+            .read_local_credential()
+            .await
+            .unwrap()
+            .unwrap();
+        let hello = serde_json::json!({
+            "type":"hello", "clientId":"startup-test", "clientType":"cli", "protocolVersion":1,
+            "auth":{"kind":"localCredential", "token":credential}
+        });
+        socket.send(Message::text(hello.to_string())).await.unwrap();
+        assert!(
+            timeout(Duration::from_millis(100), socket.next())
+                .await
+                .is_err()
+        );
+        assert_eq!(metrics.health_response().0, 503);
+        assert!(metrics.advance(Phase::Ready));
+        start.send(()).unwrap();
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let info: serde_json::Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(info["message"]["payload"]["status"], "server_info");
+        assert_eq!(metrics.health_response().0, 200);
+        drop(socket);
+        server.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn shutdown_before_readiness_does_not_wait_for_start_signal() {
+        let home = tempfile::tempdir().unwrap();
+        let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        let (server, start) = bind_server(
+            SessionServerConfig::default(),
+            dispatcher,
+            Arc::new(RuntimeMetrics::default()),
+        )
+        .await
+        .unwrap();
+        timeout(Duration::from_secs(5), server.shutdown())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(start.send(()).is_err());
+    }
 }

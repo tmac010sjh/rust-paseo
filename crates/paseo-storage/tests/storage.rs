@@ -463,8 +463,9 @@ async fn cancelled_admitted_write_still_commits_cache_and_other_reads_do_not_wai
     assert!(store.get("other").is_some());
     assert_eq!(store.list_all().len(), 2);
     task.abort();
-    release.send(()).unwrap();
+    // abort() only requests cancellation. Keep the disk worker paused until the caller exits.
     assert!(task.await.unwrap_err().is_cancelled());
+    release.send(()).unwrap();
     tokio::time::timeout(
         std::time::Duration::from_secs(2),
         store.update("slow", |record| {
