@@ -423,3 +423,7 @@ pub(super) fn map(
     }
     Ok(item)
 }
+
+#[cfg(test)]
+#[path = "claude_child_card_tests.rs"]
+mod boundary_tests;

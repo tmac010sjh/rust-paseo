@@ -191,3 +191,7 @@ fn read_file(
         replay_prompt_ids: prompts,
     })
 }
+
+#[cfg(test)]
+#[path = "pi_history_tests.rs"]
+mod boundary_tests;

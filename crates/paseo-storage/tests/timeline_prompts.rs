@@ -364,3 +364,9 @@ async fn failed_replacement_preserves_receipt_and_allows_a_same_identity_retry()
             .unwrap()
     );
 }
+
+#[path = "timeline_prompts/writer.rs"]
+mod writer;
+
+#[path = "timeline_prompts/budget.rs"]
+mod budget;

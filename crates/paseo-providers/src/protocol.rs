@@ -487,3 +487,7 @@ fn result_text(result: &Value) -> Option<String> {
         Some(parts.join("\n"))
     }
 }
+
+#[cfg(test)]
+#[path = "pi_protocol_boundary_tests.rs"]
+mod boundary_tests;

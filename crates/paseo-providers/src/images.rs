@@ -171,3 +171,7 @@ pub(crate) fn encode_path(path: &Path) -> String {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "attachment_tests.rs"]
+mod boundary_tests;

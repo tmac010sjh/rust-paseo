@@ -654,3 +654,7 @@ mod retirement_commit_faults {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_snapshot_recovery_tests.rs"]
+mod boundary_tests;

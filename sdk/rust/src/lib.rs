@@ -69,3 +69,6 @@ pub enum Event {
     /// Terminal failure (e.g., authentication rejected on reconnect).
     Stopped(Error),
 }
+
+#[cfg(test)]
+mod response_tests;

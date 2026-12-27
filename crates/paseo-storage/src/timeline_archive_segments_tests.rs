@@ -14,7 +14,7 @@ mod advance;
 const HOME: &str = "RP5C_V3_CRASH_CHILD_HOME";
 const PHASE: &str = "RP5C_V3_CRASH_PHASE";
 
-#[path = "../tests/support/isolated_cleanup.rs"]
+#[path = "isolated_cleanup.rs"]
 mod isolated_cleanup;
 pub(super) use isolated_cleanup::run_cleanup_in_child;
 

@@ -575,7 +575,12 @@ pub(crate) fn read_range(
     let candidate = index
         .batches
         .partition_point(|batch| batch.last_seq < start_seq);
-    let probe = candidate.min(index.batches.len().saturating_sub(1));
+    // In a gap (including past the end), the preceding record is the one
+    // claiming we can skip its last row. Its end is the next batch's start.
+    let probe = match index.batches.get(candidate) {
+        Some(batch) if batch.first_seq <= start_seq => candidate,
+        _ => candidate.saturating_sub(1),
+    };
     let validated = match index.batches.get(probe) {
         Some(batch) => validate_batch(source, batch, None)?,
         None => true,
@@ -858,3 +863,7 @@ mod tests {
         assert_eq!(fs::metadata(sidecar).unwrap().len(), old_len);
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_index_recovery_tests.rs"]
+mod recovery_tests;

@@ -1766,3 +1766,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_projection_tests.rs"]
+mod boundary_tests;

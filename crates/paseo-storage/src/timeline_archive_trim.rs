@@ -283,3 +283,7 @@ fn prepare_suffix(
     };
     Ok((temp, receipt))
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_trim_tests.rs"]
+mod recovery_tests;

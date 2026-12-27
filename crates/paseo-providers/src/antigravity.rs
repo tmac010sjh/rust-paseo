@@ -568,3 +568,7 @@ impl Codec for AntigravityCodec {
         usize::from(self.turn.is_some())
     }
 }
+
+#[cfg(test)]
+#[path = "antigravity_boundary_tests.rs"]
+mod boundary_tests;

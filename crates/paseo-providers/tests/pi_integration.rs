@@ -552,3 +552,6 @@ async fn canceling_the_first_catalog_reader_does_not_abandon_the_refresh() {
     assert_eq!(catalog.models.len(), 1);
     assert_eq!(h.records("spawns.jsonl").len(), 1);
 }
+
+#[path = "pi_integration/wire.rs"]
+mod wire;

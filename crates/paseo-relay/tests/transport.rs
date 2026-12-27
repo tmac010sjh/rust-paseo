@@ -5,9 +5,15 @@ use paseo_relay::{
 };
 use tokio::sync::mpsc;
 
+#[path = "transport/drain.rs"]
+mod drain;
+#[path = "transport/failures.rs"]
+mod failures;
 #[path = "support/pipe.rs"]
 mod pipe;
-use pipe::pair;
+#[path = "transport/sequences.rs"]
+mod sequences;
+use pipe::{Pipe, pair};
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn fifty_connections_have_independent_counters_and_async_open() {

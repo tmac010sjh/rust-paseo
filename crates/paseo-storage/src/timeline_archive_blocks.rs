@@ -586,3 +586,7 @@ async fn compressed_blocks_random_access() {
     assert_eq!(copy.read_range(513, 1).unwrap()[0].seq, 514);
     assert_eq!(std::fs::read(report.archive_path).unwrap(), data.as_bytes());
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_blocks_tests.rs"]
+mod recovery_tests;

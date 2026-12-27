@@ -322,3 +322,7 @@ fn content_event(index: usize, thinking: bool, text: &str) -> ProviderEvent {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "pi_fragment_tests.rs"]
+mod boundary_tests;

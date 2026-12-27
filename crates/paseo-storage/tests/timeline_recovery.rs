@@ -255,3 +255,37 @@ async fn concurrent_independent_writers_repair_once_and_range_readers_see_comple
     assert_eq!(copies.len(), 1);
     assert_eq!(fs::read(&copies[0]).unwrap(), b"partial");
 }
+
+#[cfg(target_os = "linux")]
+#[path = "timeline_recovery/legacy_writer.rs"]
+mod legacy_writer;
+
+#[tokio::test]
+async fn single_large_record_can_commit_after_rejecting_the_same_payload_in_a_batch() {
+    use paseo_storage::StorageError;
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("agent.jsonl");
+    let writer = TimelineStore::new(home.path()).writer("agent").unwrap();
+    let large = entry(&"x".repeat(1024 * 1024));
+    assert!(matches!(
+        writer
+            .append_batch_if_head(vec![large.clone(), entry("extra")], 0)
+            .await,
+        Err(StorageError::Invalid("timeline batch exceeds 1 MiB"))
+    ));
+    assert!(!path.exists());
+    let (rows, pinned) = writer
+        .append_batch_if_head(vec![large.clone()], 0)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].seq, 1);
+    assert!(rows[0].entry == large);
+    let mut bytes = serde_json::to_vec(&rows[0]).unwrap();
+    bytes.push(b'\n');
+    assert!(fs::read(&path).unwrap() == bytes);
+    assert_eq!(pinned.complete_len, bytes.len() as u64);
+    let reopened = TimelineStore::new(home.path());
+    assert!(reopened.read_range("agent", 1, 2).await.unwrap() == rows);
+    assert!(quarantines(home.path()).is_empty());
+}

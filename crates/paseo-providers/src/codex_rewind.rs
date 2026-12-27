@@ -472,3 +472,7 @@ fn valid_fork(result: &Value, spec: &SessionSpec) -> Result<String> {
         .map(str::to_owned)
         .ok_or_else(|| ProviderError::Protocol("Invalid Codex fork response".into()))
 }
+
+#[cfg(test)]
+#[path = "codex_rewind_tests.rs"]
+mod boundary_tests;

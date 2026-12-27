@@ -727,3 +727,7 @@ fn js_index(key: &str) -> Option<u32> {
         Some(value)
     }
 }
+
+#[cfg(test)]
+#[path = "creation_recovery_tests.rs"]
+mod boundary_tests;

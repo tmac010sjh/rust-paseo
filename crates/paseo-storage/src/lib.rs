@@ -210,3 +210,6 @@ impl Storage {
         })
     }
 }
+
+#[cfg(test)]
+mod recovery_matrix;

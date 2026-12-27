@@ -49,6 +49,7 @@ struct Cached {
     index: crate::timeline_index::TimelineIndex,
     source: Stamp,
     control: Option<Stamp>,
+    prompts: Option<Stamp>,
 }
 
 // Length alone cannot detect an atomic replacement or a same-length overwrite.
@@ -226,12 +227,16 @@ impl WriterFiles {
         // An interrupted prepare can leave *all* cached stamps unchanged.
         crate::timeline_archive::trim::recover(path)?;
         let control = Stamp::at(&path.with_extension("control.json"))?;
+        // Before the first immutable identity generation, a confirmation can
+        // replace prompts.json without changing either the log or control.
+        let prompts = Stamp::at(&path.with_extension("prompts.json"))?;
         let source = Stamp::at(path)?;
         let mut entries = entries;
         let mut encoded = None;
         if !self.cached.as_ref().is_some_and(|cached| {
             Some(&cached.source) == source.as_ref()
                 && cached.control == control
+                && cached.prompts == prompts
                 && cached
                     .snapshot
                     .archive
@@ -294,6 +299,7 @@ impl WriterFiles {
                 index,
                 source,
                 control,
+                prompts,
             });
             #[cfg(test)]
             {

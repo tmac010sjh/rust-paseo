@@ -469,3 +469,7 @@ fn eligible(row: &Value) -> bool {
     row["type"] != "progress"
         && !(row["type"] == "attachment" && row["attachment"]["type"] == "fork_briefing")
 }
+
+#[cfg(test)]
+#[path = "claude_topology_tests.rs"]
+mod boundary_tests;

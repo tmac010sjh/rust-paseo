@@ -334,3 +334,7 @@ pub(super) fn map(name: &str, input: &Value, output: &Value) -> Result<Option<Va
         _ => Ok(None),
     }
 }
+
+#[cfg(test)]
+#[path = "claude_child_search_tests.rs"]
+mod boundary_tests;

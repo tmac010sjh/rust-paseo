@@ -136,6 +136,21 @@ if KIND == "claude":
             assert user["session_id"] == SESSION
         number += 1
         message = f"message-{number}"
+        if SCENARIO == "cancel_and_reuse" and number == 2:
+            emit({"type": "control_request", "request_id": "approval",
+                  "request": {"subtype": "can_use_tool", "tool_name": "Bash",
+                              "tool_use_id": "tool-2", "input": {"command": "pwd"}}})
+            response = read()
+            assert response["type"] == "control_response"
+            assert response["response"]["request_id"] == "approval"
+            emit({"type": "result", "uuid": "failed", "session_id": SESSION,
+                  "subtype": "error_during_execution", "is_error": True})
+            continue
+        if SCENARIO == "cancel_and_reuse" and number == 3:
+            emit(late_result)
+            emit({"type": "result", "uuid": "final", "session_id": SESSION,
+                  "subtype": "success", "result": "reused"})
+            continue
         def stream(event, parent=None):
             emit({"type": "stream_event", "session_id": SESSION, "parent_tool_use_id": parent, "event": event})
         stream({"type": "message_start", "message": {"id": message}})
@@ -158,12 +173,17 @@ if KIND == "claude":
                   "content": [{"type": "tool_use", "id": "unfinished", "input": {"command": "pwd"}}]}})
             wait()
         end_at("running")
-        if SCENARIO in ("interrupt", "ignore_interrupt"):
+        if SCENARIO in ("interrupt", "ignore_interrupt", "cancel_and_reuse"):
             control = read()
             assert control["type"] == "control_request" and control["request"]["subtype"] == "interrupt"
             if SCENARIO == "ignore_interrupt":
                 wait()
             emit({"type": "control_response", "response": {"subtype": "success", "request_id": control["request_id"], "response": {}}})
+            if SCENARIO == "cancel_and_reuse":
+                late_result = {"type": "result", "uuid": "late", "session_id": SESSION,
+                               "subtype": "success", "result": "Hello 🌏\u2028\n discarded"}
+                emit(late_result)
+                continue
             emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "uuid": f"result-{number}", "session_id": SESSION})
             continue
         stream({"type": "content_block_start", "index": 1, "content_block": {"type": "thinking", "thinking": ""}})

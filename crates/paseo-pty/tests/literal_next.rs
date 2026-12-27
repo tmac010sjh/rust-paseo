@@ -90,6 +90,17 @@ async fn exercise(session: Session) {
         }
     }
 
+    // The child is blocked on input here. After its last report it may already be reaped.
+    let child = session.pid();
+    let status = fs::read_to_string(format!("/proc/{child}/status")).unwrap();
+    let supervisor: u32 = status
+        .lines()
+        .find_map(|line| line.strip_prefix("PPid:"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+
     // Each control byte is a separate PTY write. VLNEXT quotes the following
     // VKILL, so that byte must reach the child's canonical read unchanged.
     for bytes in [&b"keep"[..], &[VLNEXT], &[VKILL], &b"me\n"[..]] {
@@ -114,15 +125,6 @@ async fn exercise(session: Session) {
     );
     assert!(pending.is_empty(), "unexpected child output: {pending:?}");
 
-    let child = session.pid();
-    let status = fs::read_to_string(format!("/proc/{child}/status")).unwrap();
-    let supervisor: u32 = status
-        .lines()
-        .find_map(|line| line.strip_prefix("PPid:"))
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
     let exit = session.wait().await;
     assert!(exit.success(), "{exit:?}");
     for pid in [child, supervisor] {

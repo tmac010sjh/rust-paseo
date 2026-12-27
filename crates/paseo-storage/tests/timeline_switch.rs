@@ -595,3 +595,6 @@ async fn different_agents_are_independent_and_concurrent_switches_reserve_once()
         .unwrap();
     assert_eq!(store.tail(AGENT, 10).await.unwrap().rows.len(), 1);
 }
+
+#[path = "timeline_switch/redo.rs"]
+mod redo;

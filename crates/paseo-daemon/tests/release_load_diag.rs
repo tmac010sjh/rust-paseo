@@ -1,5 +1,7 @@
 //! rp-13n: exercise the failed rp-13e package with the repository's offline Pi driver.
 //! Keep this separate from the formal native release gates and shared benchmark code.
+#![cfg(all(target_os = "linux", target_arch = "aarch64"))]
+
 use serde_json::Value;
 use std::{
     env, fs,
@@ -443,25 +445,17 @@ finally:
 "#;
 
 #[test]
-#[cfg_attr(
-    not(all(target_os = "linux", target_arch = "aarch64")),
-    ignore = "historical Linux ARM64 package"
-)]
+#[ignore = "requires a pinned historical Linux ARM64 package via RP13N_BINARY"]
 fn release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence() {
+    let binary = env::var_os("RP13N_BINARY")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .expect("set RP13N_BINARY to a pinned historical rp-13e release executable");
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
         .unwrap();
-    let binary = env::var_os("RP13N_BINARY")
-        .map(PathBuf::from)
-        .or_else(|| {
-            repo.ancestors()
-                .map(|p| p.join("target/shared-dev/release/rust-paseo"))
-                .find(|p| p.is_file())
-        })
-        .expect("set RP13N_BINARY to the historical rp-13e release executable");
-    // The shared release path can be replaced by another queued build. Pin one
-    // private copy before either driver checks its digest or starts a process.
+    // Pin one private copy before either driver checks its digest or starts a process.
     let temporary = tempfile::tempdir_in(&repo).unwrap();
     fs::copy(binary, temporary.path().join("rust-paseo")).unwrap();
     let data = run_diagnostic(&repo, temporary.path(), "mixed");

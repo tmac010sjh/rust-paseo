@@ -519,3 +519,6 @@ pub fn max_secured_plaintext_byte_length(wire_bytes: u64) -> u64 {
         .min(legacy)
         .min(protected_records::MAX_FRAME_BYTES)
 }
+
+#[cfg(test)]
+mod send_limits;

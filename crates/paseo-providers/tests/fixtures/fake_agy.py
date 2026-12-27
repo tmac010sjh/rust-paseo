@@ -120,6 +120,17 @@ for line in sys.stdin:
         init()
     count += 1
     base = count * 4
+    if case == 'invalid_field':
+        field = frame['message']['content']
+        if field in ('text_delta', 'thinking_delta'):
+            step(base, 'agent_response', 'ACTIVE', **{field: 42})
+        elif field == 'tool_info':
+            step(base, 'tool', 'ACTIVE', tool_info={})
+        else:
+            result = {'status': 'SUCCESS', 'num_turns': count, 'response': ''}
+            result[field] = 42 if field == 'conversation_id' else 'invalid'
+            send({'event': 'result', 'result': result})
+        continue
     if case.startswith('http_'):
         status = case.split('_')[1]
         step(base, 'user_input', 'DONE')

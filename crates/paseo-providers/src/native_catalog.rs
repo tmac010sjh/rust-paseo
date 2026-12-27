@@ -632,3 +632,7 @@ mod codex_multi_provider_catalog_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "native_catalog_tests.rs"]
+mod boundary_tests;

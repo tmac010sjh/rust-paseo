@@ -347,3 +347,7 @@ mod tests {
         assert!(choose_merge(&old, 8 * cap).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_chunk_tests.rs"]
+mod chunk_tests;

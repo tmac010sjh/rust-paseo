@@ -817,3 +817,7 @@ sys.exit(17)
         );
     }
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[path = "pi_process_read_tests.rs"]
+mod read_tests;

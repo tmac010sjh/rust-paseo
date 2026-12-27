@@ -7,15 +7,18 @@ use paseo_providers::{
     ProviderLimits, SessionConfig, TurnStatus,
 };
 use serde_json::json;
-use std::{fs, os::unix::fs::PermissionsExt, time::Duration};
+use std::{fs, time::Duration};
 use tempfile::{TempDir, tempdir};
 use tokio::time::timeout;
 
 async fn open() -> (TempDir, PiSession) {
     let dir = tempdir().unwrap();
-    let exe = dir.path().join("peer");
-    fs::write(&exe, include_bytes!("fixtures/invariant_peer.py")).unwrap();
-    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    // A concurrent fork can inherit a freshly written executable's writable
+    // descriptor until exec. Share only the read-only script, never its cwd.
+    let exe = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/invariant_peer.py"
+    );
     let config = SessionConfig::new(dir.path(), dir.path(), "");
     let provider = PiProvider::new(exe, config.clone(), ProviderLimits::default()).unwrap();
     (dir, provider.open_session(config).await.unwrap())

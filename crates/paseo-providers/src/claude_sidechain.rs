@@ -378,3 +378,7 @@ fn truthy(value: &Value) -> bool {
         _ => true,
     }
 }
+
+#[cfg(test)]
+#[path = "claude_sidechain_limits_tests.rs"]
+mod boundary_tests;

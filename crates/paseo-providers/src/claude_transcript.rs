@@ -934,3 +934,7 @@ fn first_prompt_text(entry: &Value) -> Option<String> {
         })
     })
 }
+
+#[cfg(test)]
+#[path = "claude_transcript_tests.rs"]
+mod disk_tests;

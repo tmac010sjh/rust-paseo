@@ -337,3 +337,6 @@ impl Driver {
         }
     }
 }
+
+#[cfg(test)]
+mod pending_tests;

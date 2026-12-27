@@ -345,3 +345,7 @@ impl TimelineStore {
         .await
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_rewind_boundary_tests.rs"]
+mod boundary_tests;

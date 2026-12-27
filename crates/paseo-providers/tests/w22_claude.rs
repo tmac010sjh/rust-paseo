@@ -1,5 +1,7 @@
 #[path = "support/mod.rs"]
 mod support;
+#[path = "w22_claude/turn_control.rs"]
+mod turn_control;
 use paseo_providers::{ClaudeCodec, contract::*};
 use support::*;
 

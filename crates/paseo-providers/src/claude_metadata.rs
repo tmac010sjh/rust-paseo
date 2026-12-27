@@ -494,3 +494,7 @@ fn identity(value: &Value) -> String {
     ]
     .join("\n")
 }
+
+#[cfg(test)]
+#[path = "claude_metadata_tests.rs"]
+mod boundary_tests;

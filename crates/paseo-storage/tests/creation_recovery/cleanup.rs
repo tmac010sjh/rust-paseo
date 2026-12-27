@@ -10,7 +10,7 @@ use tempfile::tempdir;
 
 use super::{AGENT, FP, KEY, claim, lease_file, receipt, writer::Writer};
 
-#[path = "../support/isolated_cleanup.rs"]
+#[path = "../../src/isolated_cleanup.rs"]
 mod isolated_cleanup;
 use isolated_cleanup::run_cleanup_in_child;
 

@@ -268,3 +268,7 @@ pub(super) fn decode_manifest(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_manifest_tests.rs"]
+mod recovery_tests;

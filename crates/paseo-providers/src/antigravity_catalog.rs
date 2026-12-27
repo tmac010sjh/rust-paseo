@@ -272,3 +272,7 @@ pub fn parse_models(stdout: &[u8]) -> Result<Vec<PiModel>, ProviderError> {
     }
     Ok(models)
 }
+
+#[cfg(test)]
+#[path = "antigravity_catalog_tests.rs"]
+mod boundary_tests;

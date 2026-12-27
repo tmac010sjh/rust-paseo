@@ -721,3 +721,7 @@ fn open_regular_nofollow(path: &Path) -> Result<File> {
     }
     Ok(file)
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_seam_tests.rs"]
+mod boundary_tests;

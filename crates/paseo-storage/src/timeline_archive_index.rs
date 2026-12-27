@@ -1085,3 +1085,7 @@ mod tests {
         assert!(tail.bytes_read < retry.bytes);
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_index_recovery_tests.rs"]
+mod recovery_tests;

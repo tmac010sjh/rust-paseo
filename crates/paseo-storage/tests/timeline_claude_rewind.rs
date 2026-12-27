@@ -667,3 +667,6 @@ async fn a_generation_digest_cannot_be_swapped_to_malformed_identity_metadata_or
         assert!(pinned.replay("claude".into()).is_ok(), "{case}");
     }
 }
+
+#[path = "timeline_claude_rewind/confirmation.rs"]
+mod confirmation;

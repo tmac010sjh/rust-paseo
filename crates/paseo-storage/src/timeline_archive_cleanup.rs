@@ -417,3 +417,7 @@ impl Plan {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_cleanup_boundary_tests.rs"]
+mod boundary_tests;

@@ -340,3 +340,7 @@ async fn drive(
         .await;
     Ok(SessionExit { status, exit_code })
 }
+
+#[cfg(test)]
+#[path = "pi_one_shot_tests.rs"]
+mod one_shot_tests;

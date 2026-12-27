@@ -10,6 +10,11 @@ use tokio::{
 };
 use tokio_tungstenite::{WebSocketStream, accept_async, tungstenite::Message};
 
+#[path = "contract/correlation.rs"]
+mod correlation;
+#[path = "contract/lifecycle.rs"]
+mod lifecycle;
+
 type Peer = WebSocketStream<TcpStream>;
 
 async fn receive(ws: &mut Peer) -> Value {

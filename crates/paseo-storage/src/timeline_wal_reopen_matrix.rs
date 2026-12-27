@@ -58,8 +58,22 @@ async fn seed(count: u64) -> (TempDir, PathBuf, Vec<TimelineRow>) {
 }
 
 fn crash(dir: &Path, mut request: Value, site: &str, mode: &str, cut: Option<usize>) {
-    let home = dir.parent().unwrap();
     request["fault"] = json!({"site":site, "mode":mode, "cut":cut});
+    let (status, events) = invoke_child(dir, request);
+    assert_eq!(
+        status.signal(),
+        Some(libc::SIGKILL),
+        "{site}/{mode} {cut:?}"
+    );
+    // A kill alone cannot prove the intended site was hit before acknowledgement.
+    assert_eq!(
+        events,
+        [json!({"hit":site, "mode":mode, "bytes":cut.unwrap_or(0)})]
+    );
+}
+
+fn invoke_child(dir: &Path, request: Value) -> (std::process::ExitStatus, Vec<Value>) {
+    let home = dir.parent().unwrap();
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args([
             "--ignored",
@@ -78,23 +92,17 @@ fn crash(dir: &Path, mut request: Value, site: &str, mode: &str, cut: Option<usi
         .unwrap();
     serde_json::to_writer(child.stdin.take().unwrap(), &request).unwrap();
     let output = child.wait_with_output().unwrap();
-    assert_eq!(
-        output.status.signal(),
-        Some(libc::SIGKILL),
-        "{site}/{mode} {cut:?}"
-    );
-    // A kill alone cannot prove the intended site was hit before acknowledgement.
     let events: Vec<Value> = String::from_utf8(output.stdout)
         .unwrap()
         .lines()
         .filter_map(|line| line.strip_prefix("RP12C "))
         .map(|event| serde_json::from_str(event).unwrap())
         .collect();
-    assert_eq!(
-        events,
-        [json!({"hit":site, "mode":mode, "bytes":cut.unwrap_or(0)})]
-    );
+    (output.status, events)
 }
+
+#[path = "timeline_publish_retry_tests.rs"]
+mod publish_retry;
 
 fn files(dir: &Path, prefix: &str) -> BTreeMap<String, Vec<u8>> {
     fs::read_dir(dir)

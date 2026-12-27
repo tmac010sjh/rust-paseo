@@ -448,3 +448,7 @@ fn push_line(page: &mut TailPage, reversed: &mut Vec<u8>) -> Result<()> {
     reversed.clear();
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "timeline_tail_boundary_tests.rs"]
+mod boundary_tests;

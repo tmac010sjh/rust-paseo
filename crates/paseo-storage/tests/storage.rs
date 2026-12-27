@@ -549,3 +549,6 @@ async fn timeline_reverse_chunks_handle_large_unicode_rows_and_missing_newline()
         1
     );
 }
+
+#[path = "storage/agent_lifetime.rs"]
+mod agent_lifetime;

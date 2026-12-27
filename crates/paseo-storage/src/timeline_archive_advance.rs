@@ -312,3 +312,7 @@ pub(crate) fn recover(path: &Path) -> Result<()> {
     }
     clear(path)
 }
+
+#[cfg(test)]
+#[path = "timeline_archive_wal_tests.rs"]
+mod boundary_tests;

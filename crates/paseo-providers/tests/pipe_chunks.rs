@@ -68,3 +68,6 @@ async fn compare<T: Debug + PartialEq, F: Future<Output = T>>(
         }
     }
 }
+
+#[path = "pipe_chunks/antigravity.rs"]
+mod antigravity;

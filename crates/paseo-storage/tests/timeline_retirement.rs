@@ -367,3 +367,6 @@ async fn missing_gap_witness_and_forged_physical_frontier_are_rejected() {
             .is_err()
     );
 }
+
+#[path = "timeline_retirement/replay_page.rs"]
+mod replay_page;

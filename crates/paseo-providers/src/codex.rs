@@ -1275,3 +1275,7 @@ mod provider_model_tests {
 #[cfg(test)]
 #[path = "codex_questions_tests.rs"]
 mod question_tests;
+
+#[cfg(test)]
+#[path = "codex_session_tests.rs"]
+mod session_tests;

@@ -834,3 +834,7 @@ fn snapshot(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "claude_session_tests.rs"]
+mod session_tests;
