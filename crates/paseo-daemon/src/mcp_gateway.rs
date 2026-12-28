@@ -2905,3 +2905,11 @@ mod tests {
         dispatcher.shutdown().await;
     }
 }
+
+#[cfg(test)]
+#[path = "gateway_boundary_tests.rs"]
+mod gateway_boundary_tests;
+
+#[cfg(test)]
+#[path = "admission_frame_tests.rs"]
+mod admission_frame_tests;

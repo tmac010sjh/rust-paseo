@@ -568,3 +568,7 @@ fn parse<'a>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "history_boundary_tests.rs"]
+mod history_boundary_tests;

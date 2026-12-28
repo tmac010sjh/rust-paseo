@@ -456,3 +456,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "handoff_boundary_tests.rs"]
+mod handoff_boundary_tests;

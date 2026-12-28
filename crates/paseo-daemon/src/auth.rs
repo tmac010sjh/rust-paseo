@@ -449,3 +449,7 @@ impl HelloRequest {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "hello_boundary_tests.rs"]
+mod hello_boundary_tests;

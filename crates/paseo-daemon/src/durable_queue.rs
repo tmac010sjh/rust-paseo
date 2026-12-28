@@ -250,11 +250,19 @@ impl DurableQueue {
         // This owner survives a cancelled RPC. Both the lock and publication
         // stay owned until the atomic write has completed.
         tokio::spawn(async move {
-            let value=saved.clone();
-            tokio::task::spawn_blocking(move ||paseo_storage::write_json_atomic(&path,&value)).await
-                .map_err(|_|DispatchError::internal("Queue writer stopped"))?
-                .map_err(|_|DispatchError::internal("Queue persistence failed"))?;
-            cell.saved=saved;
+            cell.saved = tokio::task::spawn_blocking(move || -> Result<Saved> {
+                // Match write_json_atomic exactly, including the final newline.
+                // Never acknowledge a file that cell() cannot reload on restart.
+                let mut bytes = serde_json::to_vec_pretty(&saved)
+                    .map_err(|_| DispatchError::internal("Queue persistence failed"))?;
+                bytes.push(b'\n');
+                if bytes.len() as u64 > MAX_FILE_BYTES {
+                    return Err(DispatchError::conflict("Queue file exceeds limit"));
+                }
+                paseo_storage::write_file_atomic(&path, &bytes)
+                    .map_err(|_| DispatchError::internal("Queue persistence failed"))?;
+                Ok(saved)
+            }).await.map_err(|_| DispatchError::internal("Queue writer stopped"))??;
             let Cell {ref saved,ref mut versions,..}=*cell;
             if let Some(versions)=versions.as_mut() {
                 let prev=versions.head;versions.apply(saved);

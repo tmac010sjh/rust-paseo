@@ -167,3 +167,30 @@ async fn binary_requires_explicit_home_and_loopback_and_positive_workers() {
         assert!(!result.status.success());
     }
 }
+
+#[tokio::test]
+async fn both_help_forms_exit_before_pid_and_socket_creation() {
+    let home = tempfile::tempdir().unwrap();
+    let mut usage = None;
+    for flag in ["--help", "-h"] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_paseo-daemon"));
+        command
+            .env("HOME", home.path())
+            .env("PASEO_HOME", home.path())
+            .arg("--home")
+            .arg(home.path())
+            .arg(flag)
+            .kill_on_drop(true);
+        let output = timeout(Duration::from_secs(5), command.output())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.starts_with("paseo-daemon --home <absolute-path>"));
+        assert!(text.contains("--listen 127.0.0.1:0"));
+        assert_eq!(usage.get_or_insert_with(|| text.clone()), &text);
+        assert!(home.path().read_dir().unwrap().next().is_none());
+    }
+}

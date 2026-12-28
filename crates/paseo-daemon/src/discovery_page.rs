@@ -371,3 +371,7 @@ pub(crate) fn page(
         json!({"nextCursor":next,"prevCursor":request["page"]["cursor"],"hasMore":has_more,"totalCount":total_count}),
     ))
 }
+
+#[cfg(test)]
+#[path = "discovery_boundary_tests.rs"]
+mod discovery_boundary_tests;

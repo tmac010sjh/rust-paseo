@@ -281,3 +281,7 @@ impl RelayDataHandler for SecureRelayHandler {
         let _ = channel.close(1000, "session closed").await;
     }
 }
+
+#[cfg(test)]
+#[path = "wire_boundary_tests.rs"]
+mod wire_boundary_tests;

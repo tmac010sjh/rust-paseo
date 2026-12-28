@@ -284,3 +284,6 @@ sys.exit(out.returncode)
     until(|| registry.get("a").unwrap()["branch"] == "new").await;
     pipeline.shutdown();
 }
+
+#[path = "checkout_drain_tests.rs"]
+mod checkout_drain_tests;

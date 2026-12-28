@@ -264,3 +264,39 @@ async fn shutdown_during_accept_backoff_is_a_clean_stop() {
     server.inject_accept_fault(io::Error::from_raw_os_error(libc::EMFILE));
     timeout(WAIT, server.shutdown()).await.unwrap().unwrap();
 }
+
+#[tokio::test]
+async fn shutdown_boundary_tests_dropped_output_closes_connection_and_reopens_admission() {
+    let secret = "A".repeat(43);
+    let config = LocalTransportConfig {
+        max_connections: 1.try_into().unwrap(),
+        ..Default::default()
+    };
+    let server = LocalServer::bind(config, LocalCredential::from_token(&secret).unwrap())
+        .await
+        .unwrap();
+    let (server, mut session, mut socket) = connect_bound(server, &secret).await;
+    ready(&session, &mut socket).await;
+    drop(session.outbound);
+    assert!(matches!(
+        timeout(WAIT, socket.next()).await.unwrap(),
+        Some(Ok(Message::Close(None)))
+    ));
+    assert!(
+        timeout(WAIT, session.inbound.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        timeout(WAIT, session.binary_inbound.recv())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    server.inject_accept_fault(io::Error::from_raw_os_error(libc::EMFILE));
+    let (server, next, mut socket) = connect_bound(server, &secret).await;
+    ready(&next, &mut socket).await;
+    timeout(WAIT, server.shutdown()).await.unwrap().unwrap();
+    assert!(next.outbound.is_closed());
+}

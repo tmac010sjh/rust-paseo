@@ -1716,3 +1716,29 @@ async fn warm_codex_process_is_reused_across_turns_and_evicted_on_cancel() {
 
     dispatcher.shutdown().await;
 }
+
+#[cfg(test)]
+#[path = "admission_boundary_tests.rs"]
+mod admission_boundary_tests;
+
+#[cfg(test)]
+#[path = "provider_input_boundary_tests.rs"]
+mod provider_input_boundary_tests;
+
+#[path = "question_boundary_tests.rs"]
+mod question_boundary_tests;
+
+#[path = "creation_recovery_boundary_tests.rs"]
+mod creation_recovery_boundary_tests;
+
+#[path = "codec_generation_tests.rs"]
+mod codec_generation_tests;
+
+#[cfg(target_os = "linux")]
+#[path = "warm_codex_tests.rs"]
+mod warm_codex;
+
+#[path = "resume_rejection_tests.rs"]
+mod resume_rejection_tests;
+#[path = "provider_cleanup_tests.rs"]
+mod provider_cleanup_tests;

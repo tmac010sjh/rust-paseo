@@ -464,3 +464,30 @@ async fn dropped_start_after_begin() {
     .await
     .expect("dropped startup deadlocked");
 }
+
+#[path = "cancel_receipt_boundary_tests.rs"]
+mod cancel_receipt_boundary_tests;
+
+#[path = "drain_boundary_tests.rs"]
+mod drain_boundary_tests;
+
+#[path = "permission_wait_boundary_tests.rs"]
+mod permission_wait_boundary_tests;
+
+#[path = "question_cancel_tests.rs"]
+mod question_cancel_tests;
+
+#[path = "permission_overflow_tests.rs"]
+mod permission_overflow_tests;
+
+#[path = "queue_steer_tests.rs"]
+mod queue_steer_tests;
+
+#[path = "commit_failure_lifetime_tests.rs"]
+mod commit_failure_lifetime_tests;
+
+#[path = "queue_write_retry_tests.rs"]
+mod queue_write_retry_tests;
+
+#[path = "steer_capacity_tests.rs"]
+mod steer_capacity_tests;

@@ -496,3 +496,12 @@ async fn failed_replacement_preserves_old_owner_and_shutdown_rejects_new_tasks()
     assert_eq!(error.code, "CONFLICT");
     assert!(context.tasks.lock().unwrap().is_empty());
 }
+
+#[cfg(test)]
+#[path = "timeline_session_boundary_tests.rs"]
+mod timeline_session_boundary_tests;
+
+#[path = "directory_subscription_failure_tests.rs"]
+mod subscription_failure_tests;
+#[path = "session_release_tests.rs"]
+mod session_release_tests;

@@ -216,3 +216,6 @@ async fn outbox_prefetch_only_holds_one_extra_escaped_frame() {
     preparing.await.unwrap();
     assert_eq!(g.state.replies.available_permits(), MAX_CONNECTION_REQUESTS);
 }
+
+#[path = "outbox_drain_tests.rs"]
+mod outbox_drain_tests;

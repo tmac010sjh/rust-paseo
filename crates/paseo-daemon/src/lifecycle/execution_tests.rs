@@ -118,3 +118,6 @@ async fn live_prior_owner_and_symlink_journal_are_refused() {
     assert!(begin(&storage).await.is_err());
     assert_eq!(std::fs::read(target).unwrap(), b"protected");
 }
+
+#[path = "takeover_tests.rs"]
+mod takeover_tests;

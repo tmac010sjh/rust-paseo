@@ -27,6 +27,8 @@ releases = {
     '859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f': 'fded2234',
     '5f1cf1911469b350218a766611004c13b005508ecf68d4f0b5544772e9b36317': '5757e964',
     '89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776': '3bed3374',
+    # 561011b5: scripts/qualification/load/evidence/local-arm64-a47f7438.json
+    'c0afaf5730969bb9b17a53091a8ffbbce11ff2bf3d25e8644ec5f0238eb9fde3': 'a47f7438',
 }
 config = BenchConfig(duration=5, idle_seconds=0.5)
 mode = sys.argv[2]
@@ -443,6 +445,36 @@ except BaseException as error:
 finally:
     print(json.dumps(report, allow_nan=False), flush=True)
 "#;
+
+#[test]
+fn release_diagnostic_rejects_unpinned_package_before_startup() {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let binary = temporary.path().join("unrecognized-rust-paseo");
+    fs::write(&binary, b"unrecognized release sample").unwrap();
+
+    let output = Command::new("python3")
+        .current_dir(repo.join("scripts"))
+        .args(["-B", "-c", DRIVER])
+        .arg(&binary)
+        .arg("mixed")
+        .env("TMPDIR", temporary.path())
+        .env_remove("PYTHONPATH")
+        .output()
+        .expect("run isolated release diagnostic guard");
+
+    assert!(!output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["failure"][0], "unrecognized_package_digest");
+    assert_eq!(report["failure"][1], "not_started");
+    assert_eq!(report["failure"][2], "ValueError");
+    assert_eq!(report["eligible"], false);
+    assert!(report["phases"].as_object().unwrap().is_empty());
+    assert!(report.get("preflight").is_none());
+}
 
 #[test]
 #[ignore = "requires a pinned historical Linux ARM64 package via RP13N_BINARY"]

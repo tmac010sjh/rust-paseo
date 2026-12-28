@@ -308,3 +308,6 @@ async fn independent_collection_queries_are_bounded_and_exact_cancellation_frees
     assert!(collection.state.lock().unwrap().queries.is_empty());
     service.shutdown().await;
 }
+
+#[path = "collection_retirement_tests.rs"]
+mod collection_retirement_tests;

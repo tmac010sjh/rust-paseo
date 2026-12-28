@@ -242,3 +242,6 @@ async fn cleanup_initialization_failure_joins_server_and_removes_unix_socket_bef
     tokio::task::yield_now().await;
     assert!(socket.exists());
 }
+
+#[path = "lifecycle_service/shutdown_boundary_tests.rs"]
+mod shutdown_boundary_tests;

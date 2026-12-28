@@ -355,3 +355,6 @@ async fn paced_replay_unsubscribe_releases_blocked_reservation_and_fences_old_ow
     fast.shutdown();
     service.shutdown().await;
 }
+
+#[path = "terminal_delivery_tests.rs"]
+mod terminal_delivery_tests;

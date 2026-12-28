@@ -14,9 +14,7 @@ mod advance;
 const HOME: &str = "RP5C_V3_CRASH_CHILD_HOME";
 const PHASE: &str = "RP5C_V3_CRASH_PHASE";
 
-#[path = "isolated_cleanup.rs"]
-mod isolated_cleanup;
-pub(super) use isolated_cleanup::run_cleanup_in_child;
+pub(super) use crate::isolated_cleanup::run_cleanup_in_child;
 
 pub(super) fn checkpoint(directory: &Path, phase: &str) {
     if std::env::var_os(HOME).as_deref() == Some(directory.as_os_str())

@@ -1276,10 +1276,15 @@ async fn run_writer(
         .await
     {
         // Raw reads remain available even when projection metadata exceeds its
-        // independent budget. All other commands still require admitted state.
+        // independent budget. A failed append must not prevent the writer
+        // from fencing a run and settling its independent registry status.
+        // Finish loads the projection only when appending a diagnostic row.
         let loaded = if matches!(
             &command,
-            Command::CanonicalSnapshot(_) | Command::ChildActivity(_)
+            Command::CanonicalSnapshot(_)
+                | Command::ChildActivity(_)
+                | Command::Finish(..)
+                | Command::Cancel(..)
         ) {
             Ok(())
         } else {

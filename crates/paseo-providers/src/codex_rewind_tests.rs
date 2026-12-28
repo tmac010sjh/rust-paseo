@@ -163,14 +163,15 @@ fn malformed_native_pages_never_rebind_the_source_thread() {
     state.stage = Stage::Items;
     c.rewind = Some(state);
     for i in 1..=MAX_PAGES {
+        let cursor = i.to_string();
         let a = c
-            .rewind_response(&json!({"data":[],"nextCursor":i.to_string()}))
+            .rewind_response(&json!({"data":[],"nextCursor":cursor}))
             .unwrap();
         if i == MAX_PAGES {
             assert_eq!(a, [unavailable(9, false)]);
         } else {
             assert!(
-                matches!(&a[..],[Action::WriteJson(v)] if v["params"]["cursor"]==i.to_string())
+                matches!(&a[..], [Action::WriteJson(v)] if v["params"]["cursor"].as_str() == Some(cursor.as_str()))
             );
         }
     }

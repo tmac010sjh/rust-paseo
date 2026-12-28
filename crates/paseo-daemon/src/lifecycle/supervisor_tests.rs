@@ -128,3 +128,15 @@ async fn incomplete_publication_is_safe_and_directory_symlinks_are_refused() {
     assert!(recover(home.path(), &owner).is_err());
     assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
 }
+
+#[path = "registration_boundary_tests.rs"]
+mod registration_boundary_tests;
+
+#[path = "supervisor_failure_tests.rs"]
+mod supervisor_failure_tests;
+
+#[path = "recovery_timeout_tests.rs"]
+mod recovery_timeout_tests;
+
+#[path = "poll_failure_tests.rs"]
+mod poll_failure_tests;

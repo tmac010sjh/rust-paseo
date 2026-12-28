@@ -340,3 +340,7 @@ impl AgentManager {
         Ok(self.cell(id).await?.lock().await.timeline.subscribe(after))
     }
 }
+
+#[cfg(test)]
+#[path = "manager_boundary_tests.rs"]
+mod manager_boundary_tests;

@@ -242,3 +242,73 @@ async fn claude_ask_user_question_round_trip_uses_the_original_question_text() {
     fixture.dispatcher.shutdown().await;
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dismiss_restored_question_once_without_launching_an_answer_turn() {
+    let mut f = Fixture::new(1).await;
+    let agent = f.create("codex").await;
+    accepted(
+        &f.dispatcher
+            .dispatch(send(&agent, "initial", "question-async"))
+            .await,
+    );
+    f.wait_idle(&agent).await;
+    f.dispatcher.shutdown().await;
+    let launches = f.logs("spawn").await;
+    assert_eq!(launches.len(), 1);
+    reaped(launches.clone()).await;
+    f.dispatcher = SessionDispatcher::open_with_providers(f.home.path(), f.config.clone())
+        .await
+        .unwrap();
+    let server = f.server().await;
+    let mut control = connect(server.local_addr()).await;
+    let requests = pending(&mut control, &agent).await;
+    assert_eq!(requests.as_array().unwrap().len(), 1);
+    let request = &requests[0];
+    assert_eq!(request["name"], "request_user_input_async");
+    let response = json!({"behavior":"deny","interrupt":true});
+    assert_eq!(
+        answer(&mut control, &agent, request, response.clone()).await,
+        json!({"type":"agent_permission_resolved","payload":{"agentId":agent,"requestId":request["id"],"resolution":response}})
+    );
+    assert_eq!(pending(&mut control, &agent).await, json!([]));
+    let repeated = answer(&mut control, &agent, request, response).await;
+    assert_eq!(repeated["type"], "rpc_error");
+    assert_eq!(repeated["payload"]["requestId"], request["id"]);
+    assert_eq!(repeated["payload"]["code"], "NOT_FOUND");
+    assert_eq!(
+        repeated["payload"]["error"],
+        "No active run waiting for permission"
+    );
+    let page = f
+        .dispatcher
+        .storage()
+        .timelines
+        .tail(&agent, 16)
+        .await
+        .unwrap();
+    let dismissed = page
+        .rows
+        .iter()
+        .filter(|row| {
+            row.entry.item["detail"]["text"]
+                .as_str()
+                .is_some_and(|s| s.ends_with("Dismissed"))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(dismissed.len(), 1);
+    assert_eq!(dismissed[0].entry.item["status"], "completed");
+    control.close(None).await.unwrap();
+    server.shutdown().await.unwrap();
+    assert_eq!(f.logs("spawn").await, launches);
+    assert_eq!(f.logs("prompt").await.len(), 1);
+    f.dispatcher = SessionDispatcher::open_with_providers(f.home.path(), f.config.clone())
+        .await
+        .unwrap();
+    let fetched = f
+        .dispatcher
+        .dispatch(json!({"type":"fetch_agent_request","requestId":"final","agentId":agent}))
+        .await;
+    assert_eq!(fetched["payload"]["agent"]["pendingPermissions"], json!([]));
+    f.dispatcher.shutdown().await;
+}

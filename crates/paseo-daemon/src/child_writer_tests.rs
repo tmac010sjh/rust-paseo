@@ -448,3 +448,74 @@ async fn committed_retirement_pushes_ordered_child_removes_and_rejects_resurrect
     assert!(events.try_recv().is_err());
     assert!(timeline.child_activity().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn child_terminal_and_remove_updates_release_activity_even_across_resubscription() {
+    let (_home, timeline, token) = fixture().await;
+    let before = timeline
+        .storage
+        .timelines
+        .snapshot(PARENT)
+        .await
+        .unwrap()
+        .head;
+    timeline
+        .publish_child(PARENT, token, "claude", declare("active"))
+        .await
+        .unwrap();
+    assert_eq!(timeline.child_activity().await.unwrap().len(), 1);
+    let mut events = timeline.child_events();
+    for child in ["active", "already-done"] {
+        let mut done = declare(child);
+        done["status"] = json!("completed");
+        timeline
+            .publish_child(PARENT, token, "claude", done)
+            .await
+            .unwrap();
+        let event = events.try_recv().unwrap();
+        assert_eq!(event["payload"]["kind"], "upsert");
+        assert_eq!(event["payload"]["subagent"]["status"], "completed");
+        assert!(timeline.child_activity().await.unwrap().is_empty());
+    }
+    timeline
+        .publish_child(PARENT, token, "claude", declare("third"))
+        .await
+        .unwrap();
+    assert_eq!(events.try_recv().unwrap()["payload"]["kind"], "upsert");
+    assert_eq!(timeline.child_activity().await.unwrap().len(), 1);
+    timeline
+        .publish_child(
+            PARENT,
+            token,
+            "claude",
+            json!({"type":"remove","id":"third"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        events.try_recv().unwrap()["payload"],
+        json!({"kind":"remove","parentAgentId":PARENT,"subagentId":"third"})
+    );
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+    let error = timeline
+        .fetch_child(&json!({"parentAgentId":PARENT,"subagentId":"third"}))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "NOT_FOUND");
+    assert!(events.try_recv().is_err());
+    assert_eq!(
+        timeline
+            .storage
+            .timelines
+            .snapshot(PARENT)
+            .await
+            .unwrap()
+            .head,
+        before
+    );
+    timeline.cancel_run(PARENT).await.unwrap();
+    timeline.retire(PARENT).await;
+}
+
+#[path = "child_reload_tests.rs"]
+mod child_reload_tests;

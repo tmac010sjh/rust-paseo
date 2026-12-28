@@ -172,3 +172,5 @@ fn node_cursor_errors_and_deleted_row_continuation_match() {
         "fetch_agents cursor does not match current sort"
     );
 }
+#[path = "discovery_limits_tests.rs"]
+mod discovery_limits_tests;

@@ -495,10 +495,11 @@ impl SessionDispatcher {
 
     /// Both ingress and egress pass the same schemas as the official Node client.
     /// Unsupported requests fail explicitly and do not perform a partial side effect.
+    /// Successful one-way requests have no response and return JSON null.
     pub async fn dispatch(&self, request: Value) -> Value {
         self.dispatch_inner(request, None, None)
             .await
-            .expect("standalone response")
+            .unwrap_or(Value::Null)
     }
 
     pub(crate) fn attach_checkout(
@@ -1637,10 +1638,10 @@ impl SessionDispatcher {
                         "cwd": text(config, "cwd")?,
                         "action": "branch-off",
                     });
-                    if let Some(v) = worktree.get("branchName").filter(|v| v.is_string()) {
+                    if let Some(v) = worktree.get("newBranch").filter(|v| v.is_string()) {
                         s["branchName"] = v.clone();
                     }
-                    if let Some(v) = worktree.get("baseBranch").filter(|v| v.is_string()) {
+                    if let Some(v) = worktree.get("base").filter(|v| v.is_string()) {
                         s["baseBranch"] = v.clone();
                     }
                     if let Some(v) = request.get("worktreeName").filter(|v| v.is_string()) {
@@ -2384,23 +2385,31 @@ impl SessionDispatcher {
             .unwrap_or(session_id);
         let overrides = request.get("overrides").filter(|v| v.is_object());
 
-        let matched_id = self
-            .storage()
-            .agents
-            .list_all()
-            .into_iter()
-            .find_map(|rec| {
-                let matches_id = rec.id == session_id;
-                let matches_native = rec
-                    .extra
-                    .get("providerResume")
-                    .and_then(|v| v["native_id"].as_str())
-                    .is_some_and(|nid| nid == session_id || nid == native_handle);
-                if rec.provider == provider && (matches_id || matches_native) {
-                    Some(rec.id.clone())
-                } else {
-                    None
+        let records = self.storage().agents.list_all();
+        let matched_id = records
+            .iter()
+            .find(|rec| {
+                rec.provider == provider
+                    && (rec.id == session_id
+                        || rec
+                            .extra
+                            .get("providerResume")
+                            .and_then(|v| v["native_id"].as_str())
+                            .is_some_and(|nid| nid == session_id || nid == native_handle))
+            })
+            .map(|rec| rec.id.clone())
+            .or_else(|| {
+                if provider != "pi" {
+                    return None;
                 }
+                records
+                    .iter()
+                    .find(|rec| {
+                        rec.provider == "pi"
+                            && rec.extra.get("importedHandleId").and_then(Value::as_str)
+                                == Some(session_id)
+                    })
+                    .map(|rec| rec.id.clone())
             });
 
         let agent_id = if let Some(existing_id) = matched_id {
@@ -3215,3 +3224,47 @@ mod storage_metrics_tests {
         assert!(!is_storage_backed_rpc("not-a-request"));
     }
 }
+
+#[cfg(test)]
+#[path = "dispatch_boundary_tests.rs"]
+mod dispatch_boundary_tests;
+
+#[cfg(test)]
+#[path = "session_mutation_boundary_tests.rs"]
+mod session_mutation_boundary_tests;
+
+#[cfg(test)]
+#[path = "attention_boundary_tests.rs"]
+mod attention_boundary_tests;
+
+#[cfg(test)]
+#[path = "directory_filter_boundary_tests.rs"]
+mod directory_filter_boundary_tests;
+
+#[cfg(test)]
+#[path = "agent_worktree_boundary_tests.rs"]
+mod agent_worktree_boundary_tests;
+
+#[cfg(test)]
+#[path = "dispatch_subscription_tests.rs"]
+mod dispatch_subscription_tests;
+
+#[cfg(test)]
+#[path = "dispatch_receipt_tests.rs"]
+mod dispatch_receipt_tests;
+
+#[cfg(test)]
+#[path = "dispatch_directory_tests.rs"]
+mod dispatch_directory_tests;
+
+#[cfg(test)]
+#[path = "dispatch_edge_tests.rs"]
+mod dispatch_edge_tests;
+
+#[cfg(test)]
+#[path = "dispatch_storage_edge_tests.rs"]
+mod dispatch_storage_edge_tests;
+
+#[cfg(test)]
+#[path = "isolated_home_tests.rs"]
+mod isolated_home_tests;

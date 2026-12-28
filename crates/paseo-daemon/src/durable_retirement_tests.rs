@@ -810,3 +810,9 @@ async fn real_websocket_dual_rewind_versions_and_independent_marker_capabilities
     server.shutdown().await.unwrap();
     dispatcher.shutdown().await;
 }
+
+#[path = "rewind_reconnect_tests.rs"]
+mod rewind_reconnect_tests;
+
+#[path = "rewind_batch_tests.rs"]
+mod rewind_batch_tests;

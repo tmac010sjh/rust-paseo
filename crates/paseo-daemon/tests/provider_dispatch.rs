@@ -1411,3 +1411,6 @@ async fn wait_for_finish_observes_timeout_completion_and_permission_prompts() {
 
 #[path = "provider_dispatch/questions.rs"]
 mod questions;
+
+#[path = "provider_dispatch/steer.rs"]
+mod steer;

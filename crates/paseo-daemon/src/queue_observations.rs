@@ -43,6 +43,9 @@ impl QueueObservations {
             .as_str()
             .expect("validated queue args")
             .to_owned();
+        // Subscribing opens the file and retains a queue cell. Check visibility
+        // before either side effect, then keep the receiver ahead of the snapshot.
+        providers.visible_queue_agent(&agent)?;
         let changes = queue.subscribe(&agent).await?;
         let mut payload = providers.sync_queue(request).await?;
         payload["requestId"] = request["requestId"].clone();
@@ -161,3 +164,7 @@ impl Drop for QueueObservations {
         self.shutdown();
     }
 }
+
+#[cfg(test)]
+#[path = "queue_owner_exit_tests.rs"]
+mod queue_owner_exit_tests;

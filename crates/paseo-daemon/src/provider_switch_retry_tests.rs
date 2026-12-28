@@ -196,3 +196,50 @@ async fn old_user_receipt_outside_the_memory_and_page_tail_still_rejects_empty_s
     fixture.reaped().await;
     fixture.dispatcher.shutdown().await;
 }
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_retry_of_an_empty_switch_preserves_committed_model_and_history() {
+    let mut f = Fixture::with_limit(1, "").await;
+    source_turn(&f).await;
+    let handle = commit_empty_segment(&f, "codex").await;
+    reopen(&mut f).await;
+    let id = &f.agent;
+    let mut item = turn("codex", "retry", "queued follow-up");
+    item.provider_switch = Some(
+        serde_json::from_value(json!({"provider":"codex","model":"must-not-overwrite"})).unwrap(),
+    );
+    f.runs.queue().enqueue(id, item).await.unwrap();
+    let ack = f
+        .runs
+        .promote_queue(&json!({"agentId":id,"messageId":"retry","activeTurnBehavior":"interrupt"}))
+        .await
+        .unwrap();
+    assert_eq!(ack["dispatchedIds"], json!(["retry"]));
+    settled(&f).await;
+    assert!(f.runs.queue().list(id).await.unwrap().is_empty());
+    let record = f.dispatcher.storage().agents.get(id).unwrap();
+    assert_eq!(record.extra["providerResume"], handle);
+    assert_eq!(record.extra["model"], "committed-model");
+    let prompts = f.logs("prompt").await;
+    assert_eq!(prompts.len(), 2);
+    let delivered = prompts[1]["text"].as_str().unwrap();
+    assert!(delivered.contains("[User] source conversation"));
+    assert!(delivered.ends_with("</chat-history-summary>\n\nqueued follow-up"));
+    let history = rows(&f).await;
+    assert_eq!(
+        history
+            .iter()
+            .filter(|r| r.entry.item["type"] == "provider_switch")
+            .count(),
+        1
+    );
+    assert_eq!(
+        history
+            .iter()
+            .filter(|r| r.entry.item["clientMessageId"] == "retry")
+            .count(),
+        1
+    );
+    f.runs.shutdown().await;
+    f.reaped().await;
+    f.dispatcher.shutdown().await;
+}

@@ -371,14 +371,16 @@ impl SessionContext {
         if self.owned && observing {
             payload["subscriptionId"] = json!(id);
         }
+        // The task lock fences updates. A failed replacement ACK must leave
+        // the previously acknowledged legacy observer in place.
+        self.outbound
+            .try_send(reply("creation.subscribe.response", payload))
+            .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
         if observing && let Some(previous) = tasks.remove(&id) {
             for task in previous {
                 task.abort();
             }
         }
-        self.outbound
-            .try_send(reply("creation.subscribe.response", payload))
-            .map_err(|_| DispatchError::conflict("Session output queue is full"))?;
         if !observing
             || snapshot
                 .as_ref()

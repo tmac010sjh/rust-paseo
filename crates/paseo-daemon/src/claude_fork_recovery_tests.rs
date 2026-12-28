@@ -831,3 +831,6 @@ async fn claude_fork_busy_or_archived_source_rejects_before_file_ownership_or_re
         f.dispatcher.shutdown().await;
     }
 }
+
+#[path = "fork_commit_boundary_tests.rs"]
+mod fork_commit_boundary_tests;

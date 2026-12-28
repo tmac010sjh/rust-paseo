@@ -321,3 +321,7 @@ mod tests {
         JsonLogWriter::open(home.path(), RotationPolicy::default()).unwrap();
     }
 }
+
+#[cfg(test)]
+#[path = "log_retirement_tests.rs"]
+mod log_retirement_tests;

@@ -426,3 +426,11 @@ async fn supervise<H: RelayDataHandler>(
     snapshot.active_sessions = 0;
     status.send_replace(snapshot);
 }
+
+#[cfg(test)]
+#[path = "relay_boundary_tests.rs"]
+mod relay_boundary_tests;
+
+#[cfg(test)]
+#[path = "reconnect_drain_tests.rs"]
+mod reconnect_drain_tests;

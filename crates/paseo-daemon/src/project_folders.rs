@@ -314,3 +314,7 @@ async fn create_project(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "project_folder_tests.rs"]
+mod project_folder_tests;

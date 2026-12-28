@@ -311,3 +311,7 @@ impl Delivery {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "directory_generation_tests.rs"]
+mod directory_generation_tests;

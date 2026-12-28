@@ -288,6 +288,8 @@ for line in sys.stdin:
                 assert text == async_answer
                 emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "async-answered", "delta": "Offline async answer accepted"}})
                 emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
+            elif text == "await-human-steer":
+                emit({"method": "item/agentMessage/delta", "params": {"threadId": native, "turnId": turn, "itemId": "initial", "delta": "waiting for input"}})
             elif text == "perm-request":
                 pending_perm = 77 + ordinal
                 emit({
@@ -304,7 +306,11 @@ for line in sys.stdin:
                     emit({"method": "turn/completed", "params": {"threadId": native, "turnId": turn, "turn": {"id": turn, "status": "completed"}}})
         elif kind == "turn/steer":
             assert message["params"]["expectedTurnId"] == turn
-            assert message["params"]["input"][0]["text"] == async_answer
+            if text == "await-human-steer":
+                assert message["params"]["threadId"] == native
+                log("steer", pid=os.getpid(), turn=turn, text=message["params"]["input"][0]["text"])
+            else:
+                assert message["params"]["input"][0]["text"] == async_answer
             if reject_once:
                 reject_once = False
                 emit({"id": message["id"], "result": {"turnId": "different"}})

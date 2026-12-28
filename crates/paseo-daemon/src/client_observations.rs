@@ -149,3 +149,7 @@ impl Drop for ClientObservations {
         self.shutdown();
     }
 }
+
+#[cfg(test)]
+#[path = "client_observation_fence_tests.rs"]
+mod client_observation_fence_tests;

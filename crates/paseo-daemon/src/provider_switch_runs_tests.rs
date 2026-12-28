@@ -413,3 +413,12 @@ async fn first_turn_failure_preserves_target_marker_receipt_and_native_identity(
         fixture.dispatcher.shutdown().await;
     }
 }
+
+#[path = "provider_admission_tests.rs"]
+mod provider_admission_tests;
+
+#[path = "switch_rejection_tests.rs"]
+mod rejection_tests;
+
+#[path = "prepared_close_tests.rs"]
+mod prepared_close_tests;

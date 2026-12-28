@@ -430,3 +430,7 @@ mod tests {
         assert!(start.send(()).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "startup_drain_tests.rs"]
+mod startup_drain_tests;

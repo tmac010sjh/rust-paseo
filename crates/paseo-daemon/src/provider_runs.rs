@@ -1206,7 +1206,7 @@ impl ProviderRuns {
         self.inner.queues.clone()
     }
 
-    fn visible_queue_agent(&self, id: &str) -> Result<()> {
+    pub(crate) fn visible_queue_agent(&self, id: &str) -> Result<()> {
         let record = self
             .inner
             .storage
@@ -1588,12 +1588,16 @@ impl ProviderRuns {
         for mut old in evicted {
             let _ = old.close().await;
         }
-        let runs = self.clone();
+        // An idle timer must not keep the daemon owner alive after shutdown.
+        let owner = Arc::downgrade(&self.inner);
         let agent_key = agent_id.to_owned();
         tokio::spawn(async move {
             tokio::time::sleep(WARM_CODEX_IDLE_TTL).await;
             let expired = {
-                let mut map = runs.inner.warm_codex.lock().await;
+                let Some(owner) = owner.upgrade() else {
+                    return;
+                };
+                let mut map = owner.warm_codex.lock().await;
                 if map
                     .get(&agent_key)
                     .is_some_and(|s| s.generation == generation)
@@ -2655,10 +2659,22 @@ async fn next_event(provider: &mut RunningProvider, run: &Run) -> Result<Option<
                 }
                 CodecEvent::PermissionRequest {
                     request_id,
+                    turn_id,
                     tool_name,
                     input,
                     ..
                 } => {
+                    // Permission requests may be emitted after a turn has
+                    // been replaced. A request with an explicit old turn id
+                    // must not occupy the active turn's permission queue or
+                    // leak a prompt to the client. A missing turn id is the
+                    // session-level form and remains valid.
+                    if turn_id
+                        .as_deref()
+                        .is_some_and(|turn_id| turn_id != run.turn_id.as_str())
+                    {
+                        continue;
+                    }
                     let mut perm_req = json!({
                         "id": request_id,
                         "provider": run.provider_name,

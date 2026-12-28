@@ -1,6 +1,5 @@
-#[path = "isolated_cleanup.rs"]
-mod isolated_cleanup;
 use super::*;
+use crate::isolated_cleanup;
 
 #[tokio::test]
 async fn invalid_updates_cannot_change_receipt_or_reassign_identity() {

@@ -119,3 +119,10 @@ async fn creation_read_only_and_multiple_owned_observations_are_releasable() {
     recv(&mut rx).await;
     assert!(context.creation_tasks.lock().unwrap().is_empty());
 }
+
+#[cfg(test)]
+#[path = "creation_boundary_tests.rs"]
+mod creation_boundary_tests;
+
+#[path = "observer_drain_tests.rs"]
+mod observer_drain_tests;

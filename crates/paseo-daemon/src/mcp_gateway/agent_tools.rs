@@ -385,3 +385,7 @@ fn activity_summary(entries: &[Value], has_older: bool) -> String {
     }
     content
 }
+
+#[cfg(test)]
+#[path = "projection_boundary_tests.rs"]
+mod projection_boundary_tests;

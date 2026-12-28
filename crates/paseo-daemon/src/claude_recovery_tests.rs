@@ -402,3 +402,6 @@ async fn claude_missing_trusted_resume_does_not_launch_or_bypass_pending_rewind(
     dispatcher.shutdown().await;
     f.reaped();
 }
+
+#[path = "claude_identity_tests.rs"]
+mod identity_tests;

@@ -1049,3 +1049,22 @@ async fn failed_turn_without_turn_id_persists_a_readable_diagnostic_row() {
             .any(|row| row.entry.item["type"] == "error")
     );
 }
+
+#[cfg(test)]
+#[path = "wait_boundary_tests.rs"]
+mod wait_boundary_tests;
+
+#[path = "history_boundary_tests.rs"]
+mod history_boundary_tests;
+
+#[path = "failure_receipt_tests.rs"]
+mod failure_receipt_tests;
+
+#[path = "terminal_storage_tests.rs"]
+mod terminal_storage_tests;
+
+#[path = "admission_storage_tests.rs"]
+mod admission_storage_tests;
+
+#[path = "timeline_generation_tests.rs"]
+mod timeline_generation_tests;

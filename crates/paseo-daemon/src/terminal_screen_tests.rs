@@ -854,3 +854,6 @@ fn bounded_scrollback_and_large_alternating_styles_reject_oversized_responses_ex
     assert!(capture(model.screen(), &request(Some(-1), Some(-1))).is_ok());
     assert!(serialize(model.screen(), 0, &model.wraps()).is_ok());
 }
+
+#[path = "terminal_rendition_tests.rs"]
+mod terminal_rendition_tests;

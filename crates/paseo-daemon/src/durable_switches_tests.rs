@@ -804,3 +804,11 @@ async fn pi_recovery_rejects_missing_foreign_empty_or_mismatched_files_without_c
         );
     }
 }
+
+#[path = "switch_writer_boundary_tests.rs"]
+mod switch_writer_boundary_tests;
+#[path = "switch_replay_tests.rs"]
+mod switch_replay_tests;
+
+#[path = "switch_retirement_tests.rs"]
+mod switch_retirement_tests;

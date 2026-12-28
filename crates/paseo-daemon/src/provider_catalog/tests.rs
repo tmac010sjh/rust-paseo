@@ -113,3 +113,6 @@ async fn shutdown_racing_admission_and_budget_waits_never_starts_late_work() {
         Err(ProviderError::TaskStopped)
     ));
 }
+
+#[path = "catalog_error_tests.rs"]
+mod catalog_error_tests;

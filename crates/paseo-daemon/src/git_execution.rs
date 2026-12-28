@@ -746,3 +746,7 @@ fn parse_range(range: &str, prefix: char) -> std::result::Result<(u64, u64), Dif
         .map_err(|_| DiffError::Failed)?;
     Ok((start, count))
 }
+
+#[cfg(test)]
+#[path = "git_diff_boundary_tests.rs"]
+mod git_diff_boundary_tests;

@@ -250,3 +250,6 @@ async fn rejected_queued_switch_holds_suffix_and_can_be_withdrawn_without_source
     fixture.reaped().await;
     fixture.dispatcher.shutdown().await;
 }
+
+#[path = "switch_prefix_tests.rs"]
+mod switch_prefix_tests;

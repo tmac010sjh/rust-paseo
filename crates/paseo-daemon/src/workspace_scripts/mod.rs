@@ -475,3 +475,7 @@ impl Scripts {
         futures_util::future::join_all(self.services.iter().map(|s| self.finish(s, None))).await;
     }
 }
+
+#[cfg(test)]
+#[path = "lifecycle_route_tests.rs"]
+mod lifecycle_route_tests;

@@ -657,3 +657,7 @@ async fn serve_ordered_requests(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "server_teardown_tests.rs"]
+mod server_teardown_tests;

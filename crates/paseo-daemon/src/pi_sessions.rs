@@ -148,3 +148,7 @@ pub(crate) async fn validate_resume_file(handle: &Value) -> Result<()> {
     .await
     .map_err(|_| invalid())?
 }
+
+#[cfg(test)]
+#[path = "pi_session_boundary_tests.rs"]
+mod pi_session_boundary_tests;

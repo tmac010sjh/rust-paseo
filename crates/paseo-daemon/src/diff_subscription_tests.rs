@@ -238,3 +238,62 @@ async fn full_initial_output_and_closed_state_never_publish_a_polling_slot() {
     );
     assert_eq!(execution.metrics().2, loads);
 }
+
+#[tokio::test]
+async fn disconnect_during_real_diff_bootstrap_never_publishes_the_late_ack() {
+    let repository = repo().await;
+    let execution = GitExecution::new(service().await);
+    let (output, mut rx) = SessionOutput::channel(4);
+    let stop = watch::channel(false).0;
+    let subscriptions = DiffSubscriptions::new(output, stop.clone());
+    let input = request(repository.path());
+    let pending = subscriptions.subscribe(execution.clone(), &input);
+    tokio::pin!(pending);
+    // The serial lock is uncontended. The first pending poll is in the
+    // asynchronous Git bootstrap after validation and before owner publication.
+    tokio::select! {
+        biased;
+        _=&mut pending=>panic!("bootstrap completed inline"),
+        _=std::future::ready(())=>{}
+    }
+    assert!(subscriptions.serial.try_lock().is_err());
+    subscriptions.shutdown();
+    let error = timeout(WAIT, pending).await.unwrap().unwrap_err();
+    assert_eq!(error.code, "CONFLICT");
+    assert_eq!(error.message, "Session is closing");
+    assert!(subscriptions.state.lock().unwrap().slots.is_empty());
+    assert!(matches!(
+        rx.try_recv(),
+        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+    ));
+    idle(&execution).await;
+    let (output, mut rx) = SessionOutput::channel(4);
+    let replacement = DiffSubscriptions::new(output, stop.clone());
+    replacement
+        .subscribe(execution.clone(), &input)
+        .await
+        .unwrap();
+    let response = receive(&mut rx).await;
+    assert_eq!(response["payload"]["requestId"], "initial");
+    assert_eq!(response["payload"]["files"], json!([]));
+    stop.send_replace(true);
+    timeout(WAIT, async {
+        while stop.receiver_count() != 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        replacement.unsubscribe(&input).await.unwrap();
+    }
+    assert!(replacement.state.lock().unwrap().slots.is_empty());
+    assert!(matches!(
+        rx.try_recv(),
+        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+    ));
+    idle(&execution).await;
+}
+
+#[path = "diff_retirement_tests.rs"]
+mod diff_retirement_tests;

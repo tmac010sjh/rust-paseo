@@ -223,3 +223,7 @@ impl Approved {
         options
     }
 }
+
+#[cfg(test)]
+#[path = "policy_boundary_tests.rs"]
+mod policy_boundary_tests;

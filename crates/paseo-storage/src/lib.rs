@@ -8,6 +8,8 @@
 // expand to the original operations, with no path checks or runtime switches.
 #[cfg(test)]
 mod io_recovery;
+#[cfg(test)]
+mod isolated_cleanup;
 
 macro_rules! storage_io {
     ($site:expr, $operation:expr) => {{

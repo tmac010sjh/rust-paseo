@@ -489,3 +489,7 @@ fn valid_hostname(host: &str) -> bool {
             .iter()
             .all(|&b| b.is_ascii_alphanumeric() || b == b'_' || b == b'.' || b == b'-')
 }
+
+#[cfg(test)]
+#[path = "host_boundary_tests.rs"]
+mod host_boundary_tests;

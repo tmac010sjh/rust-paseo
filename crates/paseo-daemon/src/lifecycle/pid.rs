@@ -356,3 +356,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "pid_boundary_tests.rs"]
+mod pid_boundary_tests;

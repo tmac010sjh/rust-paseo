@@ -118,3 +118,7 @@ fn load_pairing_config(
     let document: Value = serde_json::from_slice(bytes).map_err(|_| PairingError)?;
     parse_config(&document)
 }
+
+#[cfg(test)]
+#[path = "pairing_boundary_tests.rs"]
+mod pairing_boundary_tests;

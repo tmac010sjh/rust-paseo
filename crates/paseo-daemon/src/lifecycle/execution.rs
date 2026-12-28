@@ -169,3 +169,7 @@ fn matches_owner(record: &paseo_storage::AgentRecord, owner: &ExecutionOwner) ->
 #[cfg(test)]
 #[path = "execution_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ownership_boundary_tests.rs"]
+mod ownership_boundary_tests;

@@ -1359,3 +1359,15 @@ mod queue_budget_tests {
         assert_eq!(output.queued_bytes(), 0);
     }
 }
+
+#[cfg(test)]
+#[path = "output_boundary_tests.rs"]
+mod output_boundary_tests;
+
+#[cfg(test)]
+#[path = "transport/teardown_tests.rs"]
+mod teardown_tests;
+
+#[cfg(test)]
+#[path = "transport/shutdown_boundary_tests.rs"]
+mod shutdown_boundary_tests;

@@ -733,3 +733,6 @@ async fn noise_deadline_releases_capacity_and_remote_admission_survives_full_loc
     );
     fixture.server.shutdown().await.unwrap();
 }
+
+#[path = "support/relay_session_limits.rs"]
+mod relay_session_limits;

@@ -743,3 +743,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "failure_detail_tests.rs"]
+mod failure_detail_tests;

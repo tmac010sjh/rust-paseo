@@ -169,3 +169,7 @@ mod tests {
         assert!(healthy_rx.try_recv().is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "publication_boundary_tests.rs"]
+mod publication_boundary_tests;

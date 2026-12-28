@@ -291,3 +291,7 @@ impl Sequence {
         )
     }
 }
+
+#[cfg(test)]
+#[path = "label_cursor_tests.rs"]
+mod label_cursor_tests;

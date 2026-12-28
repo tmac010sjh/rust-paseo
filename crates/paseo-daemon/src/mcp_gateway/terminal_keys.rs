@@ -207,3 +207,7 @@ mod tests {
         assert_eq!(encode("C-Enter", model.input_mode()), "\r");
     }
 }
+
+#[cfg(test)]
+#[path = "keyboard_boundary_tests.rs"]
+mod keyboard_boundary_tests;

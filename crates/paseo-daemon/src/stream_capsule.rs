@@ -236,3 +236,7 @@ mod tests {
         assert_eq!(substituted_len(usize::MAX, 4, 4), Some(usize::MAX));
     }
 }
+
+#[cfg(test)]
+#[path = "rewind_routing_tests.rs"]
+mod rewind_routing_tests;

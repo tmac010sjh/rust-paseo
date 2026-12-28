@@ -106,3 +106,7 @@ impl Drop for CreationCleanup {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "sweep_drain_tests.rs"]
+mod sweep_drain_tests;

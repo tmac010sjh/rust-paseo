@@ -446,3 +446,7 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "terminal_admission_tests.rs"]
+mod terminal_admission_tests;

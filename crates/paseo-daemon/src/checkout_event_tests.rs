@@ -351,3 +351,6 @@ async fn child_release_and_slow_connection_fences_preserve_other_owners() {
     emit_child(&owners.lock().unwrap(), &output, &wire).unwrap();
     assert!(receiver.try_recv().is_err());
 }
+
+#[path = "subscription_failure_tests.rs"]
+mod subscription_failure_tests;

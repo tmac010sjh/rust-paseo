@@ -1267,3 +1267,7 @@ mod tests {
         assert_eq!(workspace["name"], "main");
     }
 }
+
+#[cfg(test)]
+#[path = "directory_boundary_tests.rs"]
+mod directory_boundary_tests;

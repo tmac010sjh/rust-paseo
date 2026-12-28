@@ -448,3 +448,18 @@ fn tombstone_expiry_and_commands_preserve_upstream_boundaries() {
         assert_eq!(is_command(text), command);
     }
 }
+
+#[cfg(test)]
+#[path = "queue_recovery_tests.rs"]
+mod queue_recovery_tests;
+
+#[cfg(test)]
+#[path = "queue_session_tests.rs"]
+mod queue_session_tests;
+
+#[cfg(test)]
+#[path = "receipt_boundary_tests.rs"]
+mod receipt_boundary_tests;
+
+#[path = "queue_size_boundary_tests.rs"]
+mod queue_size_boundary_tests;

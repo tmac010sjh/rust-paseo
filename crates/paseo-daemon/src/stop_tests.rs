@@ -255,3 +255,42 @@ async fn abandoned_stop_keeps_its_owner_and_join_failure_is_never_replayed_as_su
     }
     f.dispatcher.shutdown().await;
 }
+
+#[tokio::test]
+async fn failed_join_fences_repeated_provider_switch_before_target_preparation() {
+    let f = Fixture::new("").await;
+    let (runs, release, _) = gated_run(&f).await;
+    release
+        .send(Err(DispatchError::conflict("Peer cleanup failed")))
+        .unwrap();
+    timeout(Duration::from_secs(2), async {
+        while !runs
+            .inner
+            .active
+            .read(&f.agent, |v| v.unwrap().task.is_finished())
+            .await
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    let before = f.dispatcher.storage().agents.get(&f.agent).unwrap();
+    for key in ["first", "second"] {
+        let result = f
+            .dispatcher
+            .dispatch(
+                json!({"type":"agent.provider.switch.request","requestId":key,
+            "messageId":"switch","provider":"codex","agentId":f.agent,"text":"never sent"}),
+            )
+            .await;
+        assert_eq!(result["type"], "agent.provider.switch.response");
+        assert_eq!(result["payload"]["accepted"], false);
+        assert_eq!(result["payload"]["error"], "Peer cleanup failed");
+        assert!(runs.inner.active.read(&f.agent, |v| v.is_some()).await);
+        f.assert_source_unchanged(&before).await;
+        assert!(f.logs("spawn").await.is_empty());
+    }
+    f.dispatcher.shutdown().await;
+    assert!(runs.inner.active.read(&f.agent, |v| v.is_none()).await);
+}

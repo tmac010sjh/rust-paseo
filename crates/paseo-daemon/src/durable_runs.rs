@@ -168,7 +168,7 @@ impl State {
         manager.finish_run(id, token).await.map_err(manager_error)?;
         self.turn_id = None;
         persisted?;
-        if let Some(diagnostic) = &failure {
+        let history = if let Some(diagnostic) = &failure {
             // A failure without a turn id must omit the field entirely; explicit
             // JSON null is not accepted by the public timeline wire type.
             let mut error_event = json!({
@@ -179,13 +179,24 @@ impl State {
             if let Some(turn_id) = &diagnostic.turn_id {
                 error_event["turnId"] = json!(turn_id);
             }
-            self.publish(storage, id, error_event, None).await?;
+            let history = match self.load(storage, id).await {
+                Ok(()) => self
+                    .publish(storage, id, error_event, None)
+                    .await
+                    .map(|_| ()),
+                Err(error) => Err(error),
+            };
             if let Some(log) = failure_log {
                 let _ = log.try_session_failure(diagnostic.clone());
             }
-        }
+            history
+        } else {
+            Ok(())
+        };
+        // Waiters need the unsequenced terminal for the committed status even
+        // when the diagnostic row could not be written. Preserve the I/O error.
         self.publish(storage, id, event, None).await?;
-        Ok(())
+        history
     }
 
     pub(super) async fn cancel_run(

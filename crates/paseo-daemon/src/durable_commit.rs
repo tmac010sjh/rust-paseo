@@ -276,3 +276,7 @@ fn prepare(
         row: Some(row),
     })
 }
+
+#[cfg(test)]
+#[path = "commit_boundary_tests.rs"]
+mod commit_boundary_tests;

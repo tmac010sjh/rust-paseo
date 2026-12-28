@@ -360,3 +360,7 @@ fn legacy_user_agents_and_sanitization_match_node_metadata() {
         Some("foo\u{0085}bar baz".into())
     );
 }
+
+#[cfg(test)]
+#[path = "client_boundary_tests.rs"]
+mod client_boundary_tests;

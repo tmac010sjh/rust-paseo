@@ -236,3 +236,6 @@ async fn identity_is_created_once_and_reused() {
     );
     assert_eq!(mode & 0o077, 0, "keypair stays private");
 }
+
+#[path = "qr_boundary_tests.rs"]
+mod qr_boundary_tests;
