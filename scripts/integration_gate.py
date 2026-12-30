@@ -119,8 +119,8 @@ def resolve(branch):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def is_ancestor(sha):
-    result = git("merge-base", "--is-ancestor", sha, "HEAD", check=False)
+def is_ancestor(sha, tip="HEAD"):
+    result = git("merge-base", "--is-ancestor", sha, tip, check=False)
     if result.returncode not in (0, 1):
         raise IntegrationError(result.stderr.strip())
     return result.returncode == 0
@@ -137,7 +137,7 @@ def fingerprint():
 
 
 def candidate():
-    """Identify the tree and ordered parents a commit would record in this worktree."""
+    """Pin the staged tree, ordered parents and fetched main for this gate."""
     if git("branch", "--show-current").stdout.strip() != f"pi-dev/{INTEGRATOR}":
         raise IntegrationError("gate requires the isolated pi-dev/merge-integration-main branch")
     head = git("rev-parse", "HEAD").stdout.strip()
@@ -157,7 +157,15 @@ def candidate():
                 or source == head or git("cat-file", "-t", source, check=False).stdout.strip() != "commit"):
             raise IntegrationError("MERGE_HEAD must identify a distinct source commit")
         parents.append(source)
-    return {"tree": git("write-tree").stdout.strip(), "parents": parents}
+    # Remote-tracking refs are shared across worktrees. Another fetch can
+    # advance main without changing this worktree's HEAD, index or MERGE_HEAD.
+    main = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}", check=False)
+    if main.returncode:
+        raise IntegrationError("cannot resolve origin/main; run git fetch origin main before the gate")
+    origin_main = main.stdout.strip()
+    if origin_main not in parents and not is_ancestor(origin_main, head):
+        raise IntegrationError(f"merge origin/main ({origin_main}) into the integration branch first")
+    return {"tree": git("write-tree").stdout.strip(), "parents": parents, "origin_main": origin_main}
 
 
 def run_gate(report_path):

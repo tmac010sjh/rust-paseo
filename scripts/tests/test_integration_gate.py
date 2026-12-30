@@ -179,6 +179,38 @@ class PlanTests(unittest.TestCase):
 WORKSPACE = ["--locked", "--workspace", "--config", "scripts/integration-cargo.toml"]
 
 
+class MainlineTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(gate, "ROOT", root))
+        self.enterContext(patch.dict(gate.os.environ, HOME=str(root)))
+        gate.git("init", "-q", "-b", f"pi-dev/{gate.INTEGRATOR}")
+        gate.git("config", "user.name", "test")
+        gate.git("config", "user.email", "test@example.invalid")
+        gate.git("commit", "--allow-empty", "-qm", "base")
+        self.main = "refs/remotes/origin/main"
+
+    def test_missing_main_requires_fetch(self):
+        with self.assertRaisesRegex(gate.IntegrationError, "git fetch origin main"):
+            gate.candidate()
+
+    def test_promoted_main_requires_reverse_merge_even_with_identical_tree(self):
+        gate.git("switch", "-qc", "promotion")
+        gate.git("commit", "--allow-empty", "-qm", "promote")
+        promoted = gate.git("rev-parse", "HEAD").stdout.strip()
+        gate.git("update-ref", self.main, promoted)
+        gate.git("switch", "-q", f"pi-dev/{gate.INTEGRATOR}")
+        with self.assertRaisesRegex(gate.IntegrationError, "origin/main"):
+            gate.candidate()
+
+        gate.git("merge", "--no-commit", "--no-ff", promoted)
+        pending = gate.candidate()
+        self.assertEqual(pending["parents"][1], promoted)
+        self.assertEqual(pending["origin_main"], promoted)
+        gate.git("commit", "-qm", "sync main")
+        self.assertEqual(gate.candidate()["origin_main"], promoted)
+
+
 class GateTests(unittest.TestCase):
     def setUp(self):
         # Discovery runs inside a real gate. Keep simulated commands and report
@@ -197,6 +229,7 @@ class GateTests(unittest.TestCase):
         self.untracked = ""
         self.unstaged = ""
         self.head = "a" * 40
+        self.origin_main = self.head
         self.source = "b" * 40
         self.tree = "tree-sha"
         self.merge_head = self.root / "MERGE_HEAD"
@@ -213,6 +246,8 @@ class GateTests(unittest.TestCase):
                   ("ls-files", "--others", "--exclude-standard"): self.untracked,
                   ("diff", "--name-only"): self.unstaged,
                   ("rev-parse", "HEAD"): self.head,
+                  ("rev-parse", "--verify", "refs/remotes/origin/main^{commit}"): self.origin_main,
+                  ("merge-base", "--is-ancestor", self.origin_main, self.head): "",
                   ("write-tree",): self.tree,
                   ("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"): str(self.merge_head),
                   ("cat-file", "-t", self.source): "commit",
@@ -320,7 +355,8 @@ class GateTests(unittest.TestCase):
             ):
                 self.assertEqual(gate.run_gate(self.report), 0)
                 report = json.loads(self.report.read_text())
-                self.assertEqual(report["candidate"], {"tree": self.tree, "parents": parents})
+                self.assertEqual(report["candidate"], {"tree": self.tree, "parents": parents,
+                                                       "origin_main": self.origin_main})
                 self.assertEqual(report["after_candidate"], report["candidate"])
 
     def test_merge_parent_changes_fail_even_with_identical_files_and_index(self):
@@ -355,8 +391,8 @@ class GateTests(unittest.TestCase):
                     gate.run_gate(self.report)
                 run.assert_not_called()
 
-    def test_branch_and_index_are_rechecked_even_if_worktree_fingerprint_matches(self):
-        for attr in ["branch", "head", "tree"]:
+    def test_branch_index_and_main_are_rechecked_even_if_worktree_fingerprint_matches(self):
+        for attr in ["branch", "head", "tree", "origin_main"]:
             original = getattr(self, attr)
 
             def execute(command, **kwargs):
