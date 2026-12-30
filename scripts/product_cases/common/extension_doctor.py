@@ -80,7 +80,8 @@ def identity(name):
 def read_cli_hello(stream, conn, pid):
     upgrade(stream, conn)
     hello = dict(type='hello', clientId=f'rust-cli-{pid}', clientType='cli', protocolVersion=1,
-                 capabilities=dict(selective_agent_timeline=True, owned_subscriptions=True))
+                 capabilities=dict(selective_agent_timeline=True, owned_subscriptions=True,
+                                   agent_active_turn_behaviors=True))
     if digest(receive(stream)) != digest(hello):
         raise ValueError('unexpected Rust CLI hello')
 

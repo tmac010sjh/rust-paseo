@@ -43,8 +43,8 @@
     "../common/process.py": "cd9febc07c034fb9350fd5345dbfae9a1f1a21705c730ba1a20510ac11636c4e",
     "../common/dispatch.py": "43517f9e5599e03919673cbae43661146ba89c567e0c9774f023e9fa79dff466",
     "../run.py": "b0aa3d4a50c5f3e0e524f9838279e415b626440393440075fe16c6c82fc825a9",
-    "history.json": "95f6e2700d26b86444f2cc632f0c292e809c0280f2e7725f7f3c185ddbd2e86e",
-    "../common/regressions.py": "3ad3b6b8a082fdd20e9796f31846f78541cb80aa107782f817938f3527a2a605",
+    "history.json": "572a8a95a8ebb12788b03e68ce0829203a5e87ad54a2cdb8794ef6df6c67e6ee",
+    "../common/regressions.py": "26cd1338fcff596b8c97e6480d03016ac4b88fc503bf85280d837f23478df83d",
     "../common/restart_inspect.py": "27f342fe6bfd7cfd8600f8130ad089ff71fdda1a76c00487c297895bcb08da5c",
     "../common/prompt_file.py": "12f23019a0865c4b4094b7363809ef01ba77c595646733af692278ef8859d529",
     "../common/reverse.py": "3806440a3052c8d39894340024434c1ee29b5c69d3ff00dd07b0860e94e30a74",
@@ -54,7 +54,7 @@
     "../common/extension_daemon.py": "d32fc778f283e8d1bafb5beb88e8a1d80d3023ffd2adbce106a09dc48f21c382",
     "../common/extension_restart.py": "b9daa3f8bbbdbb71b6d2f2491acc0503f97cabd3b4c9ee735fd7e8944f8074fe",
     "../common/extension_remote.py": "8a6d20d805600a79f015c02237610f8b1b8be88990867c9d2a7d951ef2a986d4",
-    "../common/extension_doctor.py": "82353c6e5951b63322b53a3465dd299479014d8959d52f20f74e15ece3fbc8ed",
+    "../common/extension_doctor.py": "e7ab3da8b6445dc49a8434ca6c58f669f78306c12401884c05532bb2dd19f8bf",
     "../../cli_outcomes/peer.py": "936a47cea2cc306e3e43b888dfc2110b9aee5e029bba7c21bf04050a48021f7a",
     "../common/extension_placements.py": "fd98c3d3099b25c48384a861d9fe0d70660e1a41284f77cbe8f394b416e9f5c9",
     "../common/extension_worker.py": "682884dd879b515243bd34b844321efc2ff19808f8a054177af521de6b845685",
@@ -77,8 +77,10 @@
     "../common/candidate.py": "190ab4565cfd1268f2970898ef77b77c0081e5bd9ae851f6f00a86bd73aab7bd",
     "../common/api.py": "d0aa5f533be57a243234aaf45b86397ec41d42d7f8418d50f9e7d55c2b295bf8",
     "../common/config.py": "b1da9e7dd7bac9bb707d204059893771ca30508932a582cf3e20e89f9665eae7",
-    "../common/wire.py": "0b583147ed2db3cc473ea9e86bfc923d3b1799aaf108ccdce0d50997bda89cb7"
+    "../common/wire.py": "0b583147ed2db3cc473ea9e86bfc923d3b1799aaf108ccdce0d50997bda89cb7",
+    "../common/history_sources.py": "7e9eb2c07bd925c2e067314da918427ce2759d484160b3831aa976c14472191e",
+    "archived-sources.json": "bc64fd50b0f57cdeb22375e95f45ba5db03a820a9c7404c8362062a9b2eccd24"
   },
   "schema_version": 2,
-  "plan_sha256": "ecb28d34fdb0912806924727276e737012a919253ee42814a40cf7c3d1660f6f"
+  "plan_sha256": "7e4e92961128ad12d6c15494b865b648e7ffe517491d641bb7d540430af0bcec"
 }

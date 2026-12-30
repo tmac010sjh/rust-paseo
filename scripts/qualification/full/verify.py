@@ -1066,7 +1066,10 @@ def history_change_controls(tree):
     missing = docs / 'bug-20261202-de5678.md'
     changed.write_bytes(b'original')
     missing.write_bytes(b'original')
-    pins = {p.name: bundle.sha256(p) for p in (changed, missing)}
+    archive = tree.root / CAT / 'archived-sources.json'
+    (root / CAT / archive.name).write_bytes(archive.read_bytes())
+    pins = json.loads(archive.read_bytes())
+    pins.update({p.name: bundle.sha256(p) for p in (changed, missing)})
     (root / CAT / 'history.json').write_text(json.dumps(dict(sources_sha256=pins)))
     clean = review_history(root)
     check(not clean.failure and clean.drift == [] and clean.note()['history_changes'] ==

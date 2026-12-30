@@ -4,6 +4,7 @@ import json
 import re
 
 from oracle import CATALOG, LEGACY_VERSION, VERSION
+from history_sources import archived_sources
 import prompt_file
 import restart_inspect
 
@@ -11,7 +12,7 @@ PRDS = CATALOG.parents[2] / 'docs/prd'
 
 
 def sources():
-    found = {}
+    found = archived_sources(CATALOG)
     for path in PRDS.glob('bug-*.md'):
         if path.is_symlink() or not path.is_file():
             raise ValueError('historical source must be a regular file')

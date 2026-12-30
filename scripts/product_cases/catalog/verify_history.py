@@ -17,12 +17,12 @@ def check_sources(plan, rejects, legacy):
     files = regressions.sources()
     prefix = 'legacy:' if legacy else ''
     history = [i for i in plan if i['behavior_id'].startswith(prefix + 'history:')]
-    if (len(history) != 33 or sum(len(i['unimplemented']) for i in history) != 36
+    if (len(history) != 39 or sum(len(i['unimplemented']) for i in history) != 42
             or {i['source'] for i in history} != files.keys()):
         raise AssertionError('missing historical obligation')
     index = {i['behavior_id']: i for i in plan}
     reserved = {value for item in history for value in item['pending_case_ids'].values()}
-    if (len(reserved) != 36 or any(not name.endswith('.v0182.r1' if legacy else '.v021.r1')
+    if (len(reserved) != 42 or any(not name.endswith('.v0182.r1' if legacy else '.v021.r1')
                                    for name in reserved)
             or not reserved.isdisjoint(c['case_id'] for i in plan for c in i['cases'])):
         raise AssertionError('overlapping or unversioned replay IDs')
@@ -89,7 +89,7 @@ def check_history(plan, binary, oracle, rejects, *, legacy=False):
 
     rows = run.execute(history, binary, oracle)
     summary = report(rows)
-    if (summary['unimplemented_count'] != 36 or len(summary['unimplemented']) != 33
+    if (summary['unimplemented_count'] != 42 or len(summary['unimplemented']) != 39
             or any(not i.get('anchor') or not i.get('source')
                    or list(i['pending_case_ids']) != i['unimplemented'] for i in summary['unimplemented'])
             or sum(r['node']['success'] for r in rows) != 7

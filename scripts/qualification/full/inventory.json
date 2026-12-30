@@ -245,6 +245,7 @@
       "scripts/product_cases/common/extension_worker.py",
       "scripts/product_cases/common/extensions.py",
       "scripts/product_cases/common/folder-journey.mjs",
+      "scripts/product_cases/common/history_sources.py",
       "scripts/product_cases/common/legacy.py",
       "scripts/product_cases/common/obligations.py",
       "scripts/product_cases/common/oracle.py",
@@ -631,6 +632,10 @@
       "scripts/metrics_window/test_window.py": [
         7,
         "60f46aa4b10f30a42ed23b5db2b6f4487ce436a7aed2fddcde79df2c7c463f1c"
+      ],
+      "scripts/qualification/full/test_history.py": [
+        3,
+        "fd98936a7f739c6494226cf21388c89b05cffc27b465853b134551f9dd442574"
       ],
       "scripts/qualification/full/test_reconcile.py": [
         14,

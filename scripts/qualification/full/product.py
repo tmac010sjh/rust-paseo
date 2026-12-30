@@ -2,10 +2,17 @@
 from dataclasses import dataclass
 from functools import partial
 import re
+import sys
 
 from discover import FULL, signature
 from ledger import Evidence, reason
-from runtime import PY, CAT, SmokeError, bundle, check, decode
+from runtime import PY, CAT, ROOT, SmokeError, bundle, check, decode
+
+sys.path.insert(0, str(ROOT / 'scripts/product_cases/common'))
+try:
+    from history_sources import archived_sources
+finally:
+    sys.path.pop(0)
 
 DOMAINS = {'daemon', 'agents', 'projects', 'terminal', 'transport', 'services'}
 # Match the behavior ID in product_cases/common/regressions.py. The optional
@@ -83,7 +90,7 @@ def review_history(root):
         check(isinstance(history, dict) and history and
               all(isinstance(v, str) and re.fullmatch('[a-f0-9]{64}', v) for v in history.values()),
               'invalid_history_pins')
-        found = {}
+        found = archived_sources(root / CAT)
         for path in (root / 'docs/prd').glob('bug-*.md'):
             # Match the catalog's input boundary before opening any link target.
             if path.is_symlink() or not path.is_file():
