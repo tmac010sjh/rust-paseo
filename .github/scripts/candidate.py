@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts' / 'release'))
 import pipeline
 
-SUITES = ('full', 'smoke', 'load')
+# Measure before the expensive regression build fills the runner's disk cache.
+SUITES = ('smoke', 'load', 'full')
 
 
 def archive(arch: str) -> Path:
@@ -78,12 +79,24 @@ def qualify(arch: str) -> None:
             continue
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / 'result.json'
-            subprocess.run([sys.executable, '-B', runner, '--archive', archive(arch),
-                            '--sha', expected['sha'], '--target', expected['target'], '--out', out],
-                           cwd=ROOT, check=True)
-            results[suite] = check_result(json.loads(out.read_text()), suite, expected)
+            print(f'Running {suite} on {arch}', flush=True)
+            result = subprocess.run(
+                [sys.executable, '-B', runner, '--archive', archive(arch),
+                 '--sha', expected['sha'], '--target', expected['target'], '--out', out],
+                cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if identity(arch) != expected:
                 raise ValueError(f'{suite}: archive changed during verification')
+            try:
+                report = json.loads(out.read_text())
+                if not isinstance(report, dict) or result.returncode != 0:
+                    raise ValueError('runner failed')
+                results[suite] = check_result(report, suite, expected)
+            except (ValueError, OSError):
+                # A red gate must block admission but should not hide failures
+                # in other suites. Never send child output to the workflow log.
+                print(f'::error::{suite} failed on {arch} (exit {result.returncode})', flush=True)
+                continue
+            print(f"{suite}: {results[suite]['passed']} checks passed", flush=True)
     if set(results) != set(SUITES):
         raise ValueError('missing mandatory qualification evidence; release blocked')
     Path(f'checks-{arch}.json').write_text(json.dumps(results, sort_keys=True) + '\n')

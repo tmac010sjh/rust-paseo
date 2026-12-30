@@ -1,0 +1,2990 @@
+{
+  "groups": {
+    "aggregate": {
+      "crates/paseo-providers/validation/verify_w22.py": "paseo-providers + run_w22.py. Omit release performance rerun.",
+      "crates/paseo-providers/validation/w23_verify.py": "validate fresh w23_run.py output, no historical timing reports",
+      "scripts/bug_f17465_acceptance.py": "provider_startup integration and workspace tests. Exclude lint and release build.",
+      "scripts/integration_gate.py": "workspace tests and Python modules. No nested build gates.",
+      "scripts/product_cases/catalog/export_plan.py": "product discovery for both versions",
+      "scripts/product_cases/catalog/verify_report.py": "product post-run integrity for both versions",
+      "scripts/product_cases/host_operator/verify.py": "Workspace tests, delivery oracle and 10 default offline probes. Exclude partial diagnostics and optional older Git build.",
+      "scripts/product_cases/run.py": "product:0.21.0 + product:0.18.2",
+      "scripts/rp-3f-verify.py": "paseo-git, paseo-daemon and rp-3f-pr-checkout-oracle. Exclude private task configuration checks.",
+      "scripts/rp-3h-round14-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round16-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round18-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round19-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round20-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round21-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round22-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round24-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round26-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round27-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round29-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round30-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round31-full-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round31-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round33-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round34-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round35-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round39-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round41-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round42-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round43-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round44-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round45-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round47-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round48-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round49-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round51-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/rp-3h-round53-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
+      "scripts/run_acceptance_r110.sh": "workspace tests; exclude detached build queue and clippy",
+      "scripts/verify_workspace.py": "workspace all targets and doctests; changes-only selection forbidden",
+      "sdk/rust/verify.py": "sdk all targets, status example and run_real via sdk_daemon.py"
+    },
+    "helpers": [
+      "crates/paseo-cli/tests/fixtures/agent_swarm_logs.py",
+      "crates/paseo-cli/tests/fixtures/lifecycle_peer.py",
+      "crates/paseo-cli/tests/fixtures/password_tty.py",
+      "crates/paseo-cli/tests/fixtures/quota_429_pi.py",
+      "crates/paseo-cli/tests/fixtures/settled_error_peer.py",
+      "crates/paseo-cli/tests/fixtures/startup_fault.py",
+      "crates/paseo-cli/tests/fixtures/structured_peer.py",
+      "crates/paseo-cli/tests/fixtures/upstream_error_pi.py",
+      "crates/paseo-cli/tests/fixtures/watchdog_pi.py",
+      "crates/paseo-daemon/tests/fixtures/async_lifetime_gate.py",
+      "crates/paseo-daemon/tests/fixtures/claude_children.py",
+      "crates/paseo-daemon/tests/fixtures/mcp_keys_peer.py",
+      "crates/paseo-daemon/tests/fixtures/pi_incomplete_tool.py",
+      "crates/paseo-daemon/tests/fixtures/pi_large_output.py",
+      "crates/paseo-daemon/tests/fixtures/provider_peer.py",
+      "crates/paseo-daemon/tests/fixtures/terminal_peer.py",
+      "crates/paseo-daemon/tests/frame_codecs.mjs",
+      "crates/paseo-daemon/tests/workspace_script_tunnels/peer.py",
+      "crates/paseo-daemon/tests/workspace_script_tunnels/sdk.mjs",
+      "crates/paseo-providers/tests/fixtures/agy_discovery.py",
+      "crates/paseo-providers/tests/fixtures/catalog_stop.py",
+      "crates/paseo-providers/tests/fixtures/codex_compact.py",
+      "crates/paseo-providers/tests/fixtures/codex_launcher.py",
+      "crates/paseo-providers/tests/fixtures/fake_agy.py",
+      "crates/paseo-providers/tests/fixtures/fake_pi.py",
+      "crates/paseo-providers/tests/fixtures/history_claude.py",
+      "crates/paseo-providers/tests/fixtures/history_codex.py",
+      "crates/paseo-providers/tests/fixtures/invariant_peer.py",
+      "crates/paseo-providers/tests/fixtures/pi_control.py",
+      "crates/paseo-providers/tests/fixtures/pi_correlation.py",
+      "crates/paseo-providers/tests/fixtures/pi_handshake_exit.py",
+      "crates/paseo-providers/tests/fixtures/pi_identity.py",
+      "crates/paseo-providers/tests/fixtures/pi_rewind_drain.py",
+      "crates/paseo-providers/tests/fixtures/rewind_codex.py",
+      "crates/paseo-providers/tests/fixtures/startup_verdict.py",
+      "crates/paseo-providers/tests/pi_tail/writer.py",
+      "crates/paseo-providers/tests/pipe_chunks/writer.py",
+      "crates/paseo-providers/tests/support/mock_peer.py",
+      "crates/paseo-providers/tools/pi_real_oracle.mjs",
+      "crates/paseo-providers/validation/node_oracle.mjs",
+      "crates/paseo-providers/validation/w23_oracle.mjs",
+      "crates/paseo-pty/tests/compat_cancel_matrix/tree.sh",
+      "crates/paseo-relay/tests/node_interop.mjs",
+      "crates/paseo-storage/tests/node_oracle.mjs",
+      "scripts/abort_drain/raw_pipe.py",
+      "scripts/artifact_pin/pin.py",
+      "scripts/benchlib/__init__.py",
+      "scripts/benchlib/cpu.py",
+      "scripts/benchlib/cpu_lifecycle.py",
+      "scripts/benchlib/cpu_lifecycle_worker.py",
+      "scripts/benchlib/cpu_report.py",
+      "scripts/benchlib/daemon_profile.py",
+      "scripts/benchlib/fixture.py",
+      "scripts/benchlib/fixture_cli.py",
+      "scripts/benchlib/integrity.py",
+      "scripts/benchlib/load.py",
+      "scripts/benchlib/model.py",
+      "scripts/benchlib/process.py",
+      "scripts/benchlib/profile.py",
+      "scripts/benchlib/real.py",
+      "scripts/benchlib/release.py",
+      "scripts/benchlib/rss.py",
+      "scripts/benchlib/rss_live.py",
+      "scripts/benchlib/target.py",
+      "scripts/benchlib/tree_clock.py",
+      "scripts/benchlib/websocket.py",
+      "scripts/chaos_cadence/audit.py",
+      "scripts/chaos_cadence/checks.py",
+      "scripts/chaos_cadence/metrics.py",
+      "scripts/chaos_publish/reconcile.py",
+      "scripts/chaos_publish/worker.py",
+      "scripts/chaos_resume/checkpoint.py",
+      "scripts/cli_follow/gate.py",
+      "scripts/cli_follow/oracle.py",
+      "scripts/cli_follow/peer.py",
+      "scripts/cli_history/oracle.py",
+      "scripts/cli_history/peer.py",
+      "scripts/cli_manual/generate.py",
+      "scripts/cli_outcomes/peer.py",
+      "scripts/cli_outcomes/provider.py",
+      "scripts/cli_pipe/fixture.py",
+      "scripts/cli_pipe/pipe_cases.py",
+      "scripts/cli_tty/contract.py",
+      "scripts/completions/_rust-paseo",
+      "scripts/completions/generate.py",
+      "scripts/completions/rust-paseo.bash",
+      "scripts/completions/rust-paseo.fish",
+      "scripts/counter_reset/accounting.py",
+      "scripts/coverage95/build.py",
+      "scripts/coverage95/common.py",
+      "scripts/coverage95/execute.py",
+      "scripts/coverage95/instrument.py",
+      "scripts/coverage95/measure.py",
+      "scripts/coverage95/probe.py",
+      "scripts/crash_history/oracle.py",
+      "scripts/crash_history/peer.py",
+      "scripts/cutover_proxy.py",
+      "scripts/cutover_route.py",
+      "scripts/fixtures/bench_pi_peer.py",
+      "scripts/gate_evidence/check.py",
+      "scripts/git_merge_map/merge_map.py",
+      "scripts/invariant_mutation/audit.py",
+      "scripts/invariant_mutation/batch.py",
+      "scripts/invariant_mutation/oracle.py",
+      "scripts/invariant_mutation/panel.py",
+      "scripts/invariant_mutation/runner.py",
+      "scripts/io_recovery/archive.py",
+      "scripts/io_recovery/matrix.py",
+      "scripts/io_recovery/oracle.py",
+      "scripts/io_recovery/probe.py",
+      "scripts/latency_budget/analyze.py",
+      "scripts/log_rotation/collect.py",
+      "scripts/log_rotation/ledger.py",
+      "scripts/log_rotation/writer.py",
+      "scripts/merge_preview/preview.py",
+      "scripts/metrics_contract/contract.py",
+      "scripts/metrics_gaps/replay.py",
+      "scripts/metrics_series/series.py",
+      "scripts/metrics_window/window.py",
+      "scripts/parity/agent_missing.py",
+      "scripts/parity/archive_cli.py",
+      "scripts/parity/cli_behavior.py",
+      "scripts/parity/config_cli.py",
+      "scripts/parity/config_paths.mjs",
+      "scripts/parity/config_paths.py",
+      "scripts/parity/coverage_report.py",
+      "scripts/parity/directory_behavior.py",
+      "scripts/parity/history_cli.py",
+      "scripts/parity/host_behavior.py",
+      "scripts/parity/host_cli.py",
+      "scripts/parity/label_behavior.py",
+      "scripts/parity/label_replica.py",
+      "scripts/parity/label_replica_worker.mjs",
+      "scripts/parity/list_behavior.py",
+      "scripts/parity/matrix.py",
+      "scripts/parity/node_daemon_worker.mjs",
+      "scripts/parity/project_behavior.py",
+      "scripts/parity/script_behavior.py",
+      "scripts/parity/script_cli.py",
+      "scripts/parity/status_cli.py",
+      "scripts/parity/terminal_behavior.py",
+      "scripts/parity/terminal_cli.py",
+      "scripts/parity/timeline_behavior.py",
+      "scripts/parity/upstream_errors.py",
+      "scripts/parity/usage_behavior.py",
+      "scripts/parity/usage_cli.py",
+      "scripts/parity/workspace_relations.py",
+      "scripts/patch_audit/audit.py",
+      "scripts/peer_turns/transcript.py",
+      "scripts/product_cases/catalog/export-api.mjs",
+      "scripts/product_cases/catalog/export-cli.mjs",
+      "scripts/product_cases/catalog/export-config.mjs",
+      "scripts/product_cases/catalog/export-ws.mjs",
+      "scripts/product_cases/catalog/verify_actions.py",
+      "scripts/product_cases/catalog/verify_browser.py",
+      "scripts/product_cases/catalog/verify_cli_config.py",
+      "scripts/product_cases/catalog/verify_cli_host.py",
+      "scripts/product_cases/catalog/verify_cli_list.py",
+      "scripts/product_cases/catalog/verify_cli_plugin.py",
+      "scripts/product_cases/catalog/verify_config.py",
+      "scripts/product_cases/catalog/verify_connections.py",
+      "scripts/product_cases/catalog/verify_dispatch.py",
+      "scripts/product_cases/catalog/verify_doctor.py",
+      "scripts/product_cases/catalog/verify_export.py",
+      "scripts/product_cases/catalog/verify_folder.py",
+      "scripts/product_cases/catalog/verify_history.py",
+      "scripts/product_cases/catalog/verify_inspect.py",
+      "scripts/product_cases/catalog/verify_legacy_sdk.py",
+      "scripts/product_cases/catalog/verify_lists.py",
+      "scripts/product_cases/catalog/verify_local.py",
+      "scripts/product_cases/catalog/verify_placements.py",
+      "scripts/product_cases/catalog/verify_restart.py",
+      "scripts/product_cases/catalog/verify_schedule.py",
+      "scripts/product_cases/catalog/verify_signals.py",
+      "scripts/product_cases/catalog/verify_worker.py",
+      "scripts/product_cases/catalog/verify_workspace_title.py",
+      "scripts/product_cases/catalog/verify_workspace_watch.py",
+      "scripts/product_cases/common/agent-connections.mjs",
+      "scripts/product_cases/common/agent_connections.py",
+      "scripts/product_cases/common/api.py",
+      "scripts/product_cases/common/browser-host.mjs",
+      "scripts/product_cases/common/browser_host.py",
+      "scripts/product_cases/common/candidate.py",
+      "scripts/product_cases/common/catalog.py",
+      "scripts/product_cases/common/cli-peer.mjs",
+      "scripts/product_cases/common/cli_config.py",
+      "scripts/product_cases/common/cli_host.py",
+      "scripts/product_cases/common/cli_list.py",
+      "scripts/product_cases/common/cli_plugin.py",
+      "scripts/product_cases/common/config-journey.mjs",
+      "scripts/product_cases/common/config.py",
+      "scripts/product_cases/common/dispatch.py",
+      "scripts/product_cases/common/extension_actions.py",
+      "scripts/product_cases/common/extension_daemon.py",
+      "scripts/product_cases/common/extension_doctor.py",
+      "scripts/product_cases/common/extension_lists.py",
+      "scripts/product_cases/common/extension_placements.py",
+      "scripts/product_cases/common/extension_remote.py",
+      "scripts/product_cases/common/extension_restart.py",
+      "scripts/product_cases/common/extension_worker.py",
+      "scripts/product_cases/common/extensions.py",
+      "scripts/product_cases/common/folder-journey.mjs",
+      "scripts/product_cases/common/legacy.py",
+      "scripts/product_cases/common/obligations.py",
+      "scripts/product_cases/common/oracle.py",
+      "scripts/product_cases/common/process.py",
+      "scripts/product_cases/common/prompt_file.py",
+      "scripts/product_cases/common/regressions.py",
+      "scripts/product_cases/common/restart_inspect.py",
+      "scripts/product_cases/common/reverse.py",
+      "scripts/product_cases/common/schedule.mjs",
+      "scripts/product_cases/common/schedule.py",
+      "scripts/product_cases/common/sdk.mjs",
+      "scripts/product_cases/common/sdk.py",
+      "scripts/product_cases/common/session-signals.mjs",
+      "scripts/product_cases/common/session_signals.py",
+      "scripts/product_cases/common/stored_agents.py",
+      "scripts/product_cases/common/wire.py",
+      "scripts/product_cases/common/workspace-title.mjs",
+      "scripts/product_cases/common/workspace-watch.mjs",
+      "scripts/product_cases/common/workspace_title.py",
+      "scripts/product_cases/common/workspace_watch.py",
+      "scripts/product_cases/host_operator/behaviors.mjs",
+      "scripts/product_cases/host_operator/lookup.mjs",
+      "scripts/product_cases/host_operator/ownership.mjs",
+      "scripts/product_cases/host_operator/qualified.mjs",
+      "scripts/product_cases/host_operator/receipts.mjs",
+      "scripts/product_cases/host_operator/release.mjs",
+      "scripts/product_cases/host_operator/reordered.mjs",
+      "scripts/product_cases/host_operator/replay.mjs",
+      "scripts/product_cases/host_operator/restart.mjs",
+      "scripts/product_cases/host_operator/routes.mjs",
+      "scripts/product_cases/host_operator/scope.mjs",
+      "scripts/promote_delta/delta.py",
+      "scripts/qualification/full/adapt.py",
+      "scripts/qualification/full/browser.py",
+      "scripts/qualification/full/discover.py",
+      "scripts/qualification/full/extension_plan.py",
+      "scripts/qualification/full/host_operator.py",
+      "scripts/qualification/full/interop.py",
+      "scripts/qualification/full/ledger.py",
+      "scripts/qualification/full/line_cases.py",
+      "scripts/qualification/full/matrices.py",
+      "scripts/qualification/full/product.py",
+      "scripts/qualification/full/python_leaf.py",
+      "scripts/qualification/full/reconcile.py",
+      "scripts/qualification/full/reporter.mjs",
+      "scripts/qualification/full/runner.py",
+      "scripts/qualification/full/runtime.py",
+      "scripts/qualification/full/rust.py",
+      "scripts/qualification/full/scenarios.py",
+      "scripts/qualification/full/sdk_daemon.py",
+      "scripts/qualification/load/checks.py",
+      "scripts/qualification/load/cli_control.py",
+      "scripts/qualification/load/diagnostics.py",
+      "scripts/qualification/load/observe.py",
+      "scripts/qualification/load/reader_control.py",
+      "scripts/qualification/smoke/bundle.py",
+      "scripts/qualification/smoke/driver.mjs",
+      "scripts/qualification/smoke/peer.py",
+      "scripts/qualification/smoke/supervise.py",
+      "scripts/relay_bridge_harness.mjs",
+      "scripts/relay_pages/pages.mjs",
+      "scripts/release_abi/check.py",
+      "scripts/release_layout/layout.py",
+      "scripts/release_notices/notices.py",
+      "scripts/release_repro/compare.py",
+      "scripts/release_sbom/sbom.py",
+      "scripts/restart_perf/audit.py",
+      "scripts/restart_perf/build.py",
+      "scripts/restart_perf/fixture.py",
+      "scripts/restart_perf/measure.py",
+      "scripts/restart_perf/recovery.py",
+      "scripts/rp-3h-child-live-wire.mjs",
+      "scripts/rp-3h-child-pages-wire.mjs",
+      "scripts/rp-3h-claude-fork-reader.mjs",
+      "scripts/rp-3h-node-worker.mjs",
+      "scripts/rss_evidence/audit.py",
+      "scripts/rss_evidence/series.py",
+      "scripts/rss_ready/check.py",
+      "scripts/rss_ready/evidence.py",
+      "scripts/schema_diff/diff.py",
+      "scripts/schema_diff/graph.py",
+      "scripts/sdk_archive/directory.mjs",
+      "scripts/sdk_archive/git.mjs",
+      "scripts/sdk_archive/observer.mjs",
+      "scripts/sdk_archive/scenario.mjs",
+      "scripts/sdk_branches/git.mjs",
+      "scripts/sdk_branches/report.mjs",
+      "scripts/sdk_branches/scenario.mjs",
+      "scripts/sdk_checkout/scenario.mjs",
+      "scripts/sdk_commit/git.mjs",
+      "scripts/sdk_commit/scenario.mjs",
+      "scripts/sdk_commits/git.mjs",
+      "scripts/sdk_commits/scenario.mjs",
+      "scripts/sdk_diff/git.mjs",
+      "scripts/sdk_diff/scenario.mjs",
+      "scripts/sdk_directory/directory.mjs",
+      "scripts/sdk_file/fixture.mjs",
+      "scripts/sdk_file/observe.mjs",
+      "scripts/sdk_file/reference.mjs",
+      "scripts/sdk_file/scenario.mjs",
+      "scripts/sdk_folder/scenario.mjs",
+      "scripts/sdk_folder/tree.mjs",
+      "scripts/sdk_inflight/scenario.mjs",
+      "scripts/sdk_labels/observations.mjs",
+      "scripts/sdk_labels/scenario.mjs",
+      "scripts/sdk_managed/fixture.mjs",
+      "scripts/sdk_managed/report.mjs",
+      "scripts/sdk_managed/scenario.mjs",
+      "scripts/sdk_merge_base/git.mjs",
+      "scripts/sdk_merge_base/report.mjs",
+      "scripts/sdk_merge_base/scenario.mjs",
+      "scripts/sdk_order/peer.mjs",
+      "scripts/sdk_order/replay.mjs",
+      "scripts/sdk_pin/checks.mjs",
+      "scripts/sdk_pin/scenario.mjs",
+      "scripts/sdk_pty/audit.mjs",
+      "scripts/sdk_pty/peer.py",
+      "scripts/sdk_pty/run.py",
+      "scripts/sdk_pty/scenario.mjs",
+      "scripts/sdk_rename/contract.mjs",
+      "scripts/sdk_rename/scenario.mjs",
+      "scripts/sdk_stash/git.mjs",
+      "scripts/sdk_stash/scenario.mjs",
+      "scripts/sdk_switch/git.mjs",
+      "scripts/sdk_switch/oracle.mjs",
+      "scripts/sdk_switch/report.mjs",
+      "scripts/sdk_switch/scenario.mjs",
+      "scripts/sdk_trees/compare.mjs",
+      "scripts/sdk_trees/git.mjs",
+      "scripts/sdk_trees/scenario.mjs",
+      "scripts/sdk_workspace/workspace.mjs",
+      "scripts/shell_context/capture.bash",
+      "scripts/shell_context/capture.zsh",
+      "scripts/soak_audit/audit.py",
+      "scripts/soak_audit/trends.py",
+      "scripts/soak_quantiles/analyze.py",
+      "scripts/soak_quantiles/quantiles.py",
+      "scripts/stream_closure/audit.py",
+      "scripts/stream_closure/drain.py",
+      "scripts/stream_fences/evidence.py",
+      "scripts/stream_fences/peer.py",
+      "scripts/tests/mock_live_agy.py",
+      "scripts/tty_claim/exercise.mjs",
+      "scripts/tty_claim/peer.py",
+      "scripts/tty_wrap/cases.mjs",
+      "scripts/tty_wrap/exercise.mjs",
+      "scripts/tty_wrap/peer.py",
+      "scripts/tui/interaction.py",
+      "scripts/tui/offline.py",
+      "scripts/tui_retention/replay.py",
+      "scripts/tui_retention/terminal.py",
+      "scripts/upgrade_data/history.py",
+      "scripts/upgrade_drain/loopback.py",
+      "scripts/upgrade_drain/probes.py",
+      "scripts/upgrade_recovery/fixtures.py",
+      "scripts/upgrade_recovery/interrupt.py",
+      "scripts/upgrade_revert/observations.py",
+      "scripts/verify_preflight/preflight.py",
+      "scripts/wire_catalog/catalog.py",
+      "scripts/ws_fairness/metrics.py",
+      "scripts/ws_fairness/peer.py",
+      "scripts/ws_fd_cycle/control.py",
+      "scripts/ws_fd_cycle/sampling.py",
+      "scripts/ws_fragments/peer.py",
+      "scripts/ws_metrics/client.py",
+      "scripts/ws_metrics/ledger.py",
+      "scripts/ws_rejoin/oracle.py",
+      "tests/cutover_live.mjs",
+      "tests/cutover_node_oracle.mjs",
+      "tests/node_compat/controlled-provider.py",
+      "tests/node_compat/daemon.mjs",
+      "tests/node_compat/harness.mjs",
+      "tests/node_compat/integration.mjs",
+      "tests/node_compat/node-daemon-worker.mjs",
+      "tests/node_compat/oracle.mjs",
+      "tests/node_compat/relay.mjs",
+      "tests/node_compat/wire.mjs",
+      "tests/rp-3g-node-worker.mjs",
+      "tests/rp-3i-native-oracle.mjs",
+      "tests/rp-3i-provider-fixture.py",
+      "tests/web-project-folders.mjs"
+    ],
+    "manual": {
+      ".github/scripts/candidate.py": "Release management, packaging or deployment. Unit tests are separate.",
+      ".github/scripts/generate_release_notes.py": "Release management, packaging or deployment. Unit tests are separate.",
+      ".github/scripts/publish-candidate.sh": "Release management, packaging or deployment. Unit tests are separate.",
+      ".github/scripts/resolve_release_version.py": "Release management, packaging or deployment. Unit tests are separate.",
+      "crates/paseo-protocol/tools/export-oracle.mjs": "Golden generation only. Golden comparisons run in Rust.",
+      "crates/paseo-providers/tools/compare_pi_tools.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "crates/paseo-providers/tools/pi_tool_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_audit_stream_integrity.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_cli_requests.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_cli_startup.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_audit.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_evidence.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_hotspots.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_index_oracle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_lifecycle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_lifecycle_oracle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_node_projection.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_oracle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_profile.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_cpu_series.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_rss.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_daemon_rss_oracle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_high_concurrency.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_high_concurrency_oracle.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_high_concurrency_probe.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_node_target.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_oracle_node.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_p3.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_projection_replay.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_stream_capsule.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_stream_capsule_chain.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_timeline_group_commit.py": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/bench_timeline_tail_oracle.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/build_p3.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/chaos/harness.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/chaos_cadence/run.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/chaos_resume/run.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/coverage95/verify.py": "Separate instrumentation and source mutation campaigns",
+      "scripts/invariant_mutation/verify.py": "Separate instrumentation and source mutation campaigns",
+      "scripts/lifecycle_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/live_approval.py": "Production cutover, hosted site, live evidence or credentialed provider",
+      "scripts/live_browser_e2e.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
+      "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/load/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/load/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/smoke/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/smoke/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/relay_bridge_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/release/deploy.py": "Release management, packaging or deployment. Unit tests are separate.",
+      "scripts/release/pipeline.py": "Release management, packaging or deployment. Unit tests are separate.",
+      "scripts/reproduce_closed_session_gc.py": "External agent-swarm GC module, outside the published product.",
+      "scripts/restart_perf/observe.py": "Host load and quiet-window observer for the restart performance driver",
+      "scripts/restart_perf/profile_reads.py": "Opt-in Linux perf tracepoint diagnostic for a historical release, may invoke sudo",
+      "scripts/restart_perf/test_profile_reads.py": "Opt-in Linux perf tracepoint probes requiring kernel permissions and a private historical release",
+      "scripts/restart_perf/verify.py": "Formal paired restart benchmark, historical release build and host quiet-window checks",
+      "scripts/rp-3h-perf.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/rss_evidence/workload.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/tests/test_release_deploy_live.py": "Private host control or privileged deployment",
+      "tests/cutover_official_page.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
+      "tests/node_compat/benchmark.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
+    },
+    "node": {
+      "scripts/sdk_branches/report.test.mjs": [
+        6,
+        "1d850f9f259b0712570733904d8e39760ef6497b3d9df470f69ef89d4e2aa7a7"
+      ],
+      "scripts/sdk_folder/lifecycle.test.mjs": [
+        2,
+        "cac7b1b234153c7ba26d0ee67265bb89e899465e596f3533b80495097be2d7a7"
+      ],
+      "scripts/sdk_folder/tree.test.mjs": [
+        2,
+        "ce768110640a5ff1dfe55f9f400e65629ee327848ef5e28251b3b1da63295104"
+      ],
+      "scripts/sdk_managed/report.test.mjs": [
+        4,
+        "8efbbf84298c9cca5078981c1c9a9dfa0f19ee0ca13a1abdfe38fa0da3415f5b"
+      ],
+      "scripts/sdk_merge_base/lifecycle.test.mjs": [
+        4,
+        "dc23ece4acbffbe5c467a8715a61227d36e39b8878a95ae77648a83b461833c0"
+      ],
+      "scripts/sdk_merge_base/report.test.mjs": [
+        3,
+        "0e85cd4801fa8b4a4e210864816f5b7c51e444543c56022b82ff9dd5290ac1f3"
+      ],
+      "scripts/sdk_pin/checks.test.mjs": [
+        7,
+        "a5a89fd0bfbc370bc1c5edb00e96b8f9c528b5ffc4680e1480bc8c0e0202bbcf"
+      ],
+      "scripts/sdk_pty/audit.test.mjs": [
+        9,
+        "8e9d9232f2a98cd247b672abad003c7d36095e9ab2749b20e0e0d137a58a88a0"
+      ],
+      "scripts/sdk_rename/contract.test.mjs": [
+        5,
+        "a3c1482401dc200cc07f5751bff3e73dd040fda99c2212219b2c68f7eaaa38cc"
+      ],
+      "scripts/sdk_rename/lifecycle.test.mjs": [
+        4,
+        "014de49c13cba6361b2cfe363a8d36b1b8c8ab9a0dd73dbbf35ca734863f3089"
+      ],
+      "scripts/sdk_switch/report.test.mjs": [
+        3,
+        "c73f225bbd97a025e69e2f390319e9523417b73f15c40c6aa33427636477ea73"
+      ],
+      "scripts/sdk_trees/compare.test.mjs": [
+        4,
+        "12e7d8f742acab082e1a12b96584832f839334a8aa01529fae35ab4f980f4551"
+      ],
+      "scripts/sdk_trees/lifecycle.test.mjs": [
+        3,
+        "948d13c7734a5e90f627090a6b9855b95e8edbe142b1b37271aa3ceb99aa3e65"
+      ],
+      "tests/node_compat/contract.test.mjs": [
+        33,
+        "caf876f740342518fe058e63ca9e8a20d549b540aaa6eb88a5845a3aa531590e"
+      ],
+      "tests/node_compat/daemon.test.mjs": [
+        11,
+        "3cd957bd8babe67f7dd86ddb4d17376fa7670275ee66cb0eda62b118f523b9e2"
+      ],
+      "tests/node_compat/wire.test.mjs": [
+        3,
+        "473d6e4d1af7136989a79d1fdf8caa1626a93e6e934efb272a9fbc0a75d360a5"
+      ]
+    },
+    "python": {
+      "scripts/abort_drain/test_stall.py": [
+        1,
+        "9e69bccbd70797dc44d426df4ecf12239e9c3dba8e507b318d8a0aea9695f7f3"
+      ],
+      "scripts/artifact_pin/test_pin.py": [
+        9,
+        "4103fdd516de4bff8ad3f0a7aee15fd68c2fe892ea4308dab013afa3e2a9516f"
+      ],
+      "scripts/cli_pipe/test_pipe_cases.py": [
+        3,
+        "9aa80677c158c0028f35da071149c60edfc1bf2038cf82219631b1124fe25fe5"
+      ],
+      "scripts/counter_reset/test_accounting.py": [
+        11,
+        "5d09e3021a3d6371a16af2a403e8ffbba93b6f4df589d013e860d59f01d3f64e"
+      ],
+      "scripts/coverage95/test_build_timeout.py": [
+        4,
+        "eded3ee00cd862e30b30b5ac3a57024d5ff18b007986e6a147da073ddabb81a6"
+      ],
+      "scripts/coverage95/test_fixture.py": [
+        4,
+        "72d5a16713ae38210ffc5e78d502cc711d50a9b3a4c0ba36e4e614c4924577ec"
+      ],
+      "scripts/coverage95/test_gates.py": [
+        5,
+        "651a4b121a16b3a0b6c3d4d105622882d2f8f7fd4f348c1b7210a0c10576b44b"
+      ],
+      "scripts/coverage95/test_measure.py": [
+        9,
+        "851671e75f29cfc82ac55d94955b9f3afede861808f7b951c7594ab44e453199"
+      ],
+      "scripts/coverage95/test_timeout.py": [
+        3,
+        "2a1e66d8cf0e95b74ece2594bec5e4de336c06ceb4d5b9c24687aca39ecfb8ca"
+      ],
+      "scripts/crash_history/test_oracle.py": [
+        4,
+        "1be69c3b9b40c35c5d6706176b168567302cbd98384916dc842bc28c380cfc1b"
+      ],
+      "scripts/deploy_tx/verify.py": [
+        18,
+        "b1928a06e475afd99d642961c56eef8ea36e65b959f24062c32796335a8a6eff"
+      ],
+      "scripts/gate_evidence/verify.py": [
+        13,
+        "8fb7b57393c10c4f5cc7521787d6f4ffdc2c97042b127074635ddb2d27fdb12e"
+      ],
+      "scripts/install_prefix/verify.py": [
+        2,
+        "506e69c24c8ddd9e9b2841ab614aad7f9bcff01e8e745cf04450864648a5fff8"
+      ],
+      "scripts/latency_budget/verify.py": [
+        11,
+        "e2978f0794a121de2dbe7ef08014dc643ac550737c0d4edd9b737f62377068a0"
+      ],
+      "scripts/metrics_contract/test_contract.py": [
+        9,
+        "a2456621152372d55b05dfc3eea0704c574751b3301280d4fe100f4f9b9ab046"
+      ],
+      "scripts/metrics_gaps/test_replay.py": [
+        11,
+        "c7d0d95d276e0c39fade91585e2e08542cfc33370dc0ab7f90f2171d09b31aca"
+      ],
+      "scripts/metrics_series/test_series.py": [
+        5,
+        "2d33aa1d1247bde98541e99af8280a3f18bfb7bf9ea724351c56a7f941139b00"
+      ],
+      "scripts/metrics_window/test_window.py": [
+        7,
+        "60f46aa4b10f30a42ed23b5db2b6f4487ce436a7aed2fddcde79df2c7c463f1c"
+      ],
+      "scripts/qualification/full/test_reconcile.py": [
+        14,
+        "b7c06c15ecee7a63a617426048744478d64b71e9a3518f0653b7f1f0a49bbd4f"
+      ],
+      "scripts/qualification/load/test_checks.py": [
+        24,
+        "4c7f29b60fa3999baec3c00e330c00e0bc8f008730e9e4bcf8019c96cdbcc513"
+      ],
+      "scripts/qualification/load/test_cli_control.py": [
+        4,
+        "e939dea5ce8ff7139aefbdf0dbad54a93de8e19e9b9c2264eaf768f4150bc588"
+      ],
+      "scripts/qualification/load/test_controls.py": [
+        6,
+        "3025f6dba581cfee7097dbf0a9ed8d92fcd3f6c89953ef41beb0d07c4e250bdf"
+      ],
+      "scripts/qualification/load/test_diagnostics.py": [
+        2,
+        "0361d2ece31728eeead4d70198486ef5308e279973a10c4e5a03cc5408d961ae"
+      ],
+      "scripts/qualification/load/test_observe.py": [
+        8,
+        "02644295d963d799237e447e77911ad25f0e1dbfedb07323e9c7726c2cd0ae50"
+      ],
+      "scripts/qualification/load/test_package.py": [
+        13,
+        "cb33d19bad03cc597a5498e09a3281c436e226203f0326f13d584454b16590b7"
+      ],
+      "scripts/qualification/load/test_peer_progress.py": [
+        4,
+        "2b2187310f5efe0409f377352bfaa212746af26cdf48a7550733142b1f3b0e83"
+      ],
+      "scripts/qualification/smoke/test_verify.py": [
+        14,
+        "3ef550f78698dc76efce94f4861e88e54f1e5ea495186aa9be42a380eb2fb817"
+      ],
+      "scripts/release_abi/verify.py": [
+        9,
+        "3bc35636f87b1f2f69cf1c838029d879599eb00a2d76cbc70db4d39c537c12aa"
+      ],
+      "scripts/release_repro/verify.py": [
+        7,
+        "6322a5e31c1c50606d458868b8b1e153e9aa9645c859c78f914ed1fa5448c7db"
+      ],
+      "scripts/restart_perf/test_audit.py": [
+        20,
+        "1eb6d8578672014a9d2b610c8275a5d3bb9189a8bdc63c6269c060300be60fbe"
+      ],
+      "scripts/restart_perf/test_recovery.py": [
+        2,
+        "c2aa576f0b5dc5e40159d63db8cdb566a5f28622a23a702279bf58e71612da59"
+      ],
+      "scripts/rss_evidence/verify.py": [
+        7,
+        "b51e2bb264c23cbf49c0420bbefbc9de39030949ad5fc1b019cb78577c15f3ce"
+      ],
+      "scripts/rss_ready/verify.py": [
+        15,
+        "64be2596fc8f9b89ff9932c5a92ff52754242975cefb2f5127b7865d0f05ef96"
+      ],
+      "scripts/soak_quantiles/verify.py": [
+        10,
+        "5a98be44ea86b6616050f7a374d0402ed3f73cf0b30c096a626312f3d23c3ad9"
+      ],
+      "scripts/stream_fences/test_evidence.py": [
+        8,
+        "cdbda7b1a150751dde43a1cbb77c91f1517e77fba9f2f1302d6f78774e6fdd25"
+      ],
+      "scripts/tests/test_acceptance_r110.py": [
+        3,
+        "3b4a576e3c78872a46894e60352c74415eee88bdbec1cb572f26f18f18e3e9cf"
+      ],
+      "scripts/tests/test_auto_deploy_preview.py": [
+        3,
+        "8caf021ed9c4166bf48d40251f52abe69a1f5ef548759a23c257d8270c807974"
+      ],
+      "scripts/tests/test_bench_compare.py": [
+        5,
+        "58e15e70b49e4cda2511caf3d6686c1818c98338767196c85977de240b4e2bcf"
+      ],
+      "scripts/tests/test_bench_compare_failures.py": [
+        4,
+        "596312eb16e00cd013d74d16f088101949e86365b02b87694f5d05a004f0fff9"
+      ],
+      "scripts/tests/test_bench_cpu.py": [
+        19,
+        "7e039d5795e78d986f092a12d3c2fe6f77f9f3f19f455405a4e71445a6dfe614"
+      ],
+      "scripts/tests/test_bench_cpu_audit.py": [
+        7,
+        "4262545aecc440a065e0ca99085f6aabcfe6a18c9657d45e727afd73a921d17a"
+      ],
+      "scripts/tests/test_bench_cpu_cancel.py": [
+        3,
+        "24a207857b6863950e28f8629e1b8b8156ddffa84b072e3ae5a527d6543f1d8d"
+      ],
+      "scripts/tests/test_bench_cpu_diagnostic.py": [
+        4,
+        "e045dad4861de01dcac4a8ba8331d72deb89d94ea6c3f80a4c9d580ea1d5c17b"
+      ],
+      "scripts/tests/test_bench_cpu_evidence.py": [
+        10,
+        "88b011d49fa915ffc2f1a91410e53b2b47ed156255bbf8b7332cf896397ca251"
+      ],
+      "scripts/tests/test_bench_cpu_hotspots.py": [
+        6,
+        "08542fec15284786f60f25b7db8d318e76b305e2923e6e6ccbef1d0f8a09e05b"
+      ],
+      "scripts/tests/test_bench_cpu_index_oracle.py": [
+        3,
+        "79baa5ee5834e30491b8eb67bafc085983adda4acf9ffab996d83c63728c95ce"
+      ],
+      "scripts/tests/test_bench_cpu_intervals.py": [
+        2,
+        "dbc632ba951f4839ae48027a9a1af768960782f1e88e7fee80a42d91518a1134"
+      ],
+      "scripts/tests/test_bench_cpu_lifecycle.py": [
+        5,
+        "f519c3f3545ce630046efe35f5a562c1f7ed86ea67ea39f31cfe4c456f733d0b"
+      ],
+      "scripts/tests/test_bench_cpu_node_projection.py": [
+        3,
+        "de69c896adf69834aa9ee3e2f1358edc21d85cf7d47a21d1216ecbee4eea174e"
+      ],
+      "scripts/tests/test_bench_cpu_profile.py": [
+        31,
+        "4c9abfc47d2654189a1594114ce8c3ffa38561438ac0edffdc07b863943bd055"
+      ],
+      "scripts/tests/test_bench_cpu_profile_intervals.py": [
+        4,
+        "3e1c598aaf17e9d7c62c248fd74e7bc4ba906e9dd31ba51ddff9482ae73306ab"
+      ],
+      "scripts/tests/test_bench_cpu_report.py": [
+        23,
+        "a54498f94be30010b91e913531a9517b96ccdf961cdd0bf9bd79f155041acb7c"
+      ],
+      "scripts/tests/test_bench_cpu_series.py": [
+        4,
+        "b877b9837e11fc7596d1453fc68dcf088fc34cbc3167f6104a7e57494ef50507"
+      ],
+      "scripts/tests/test_bench_cpu_tail.py": [
+        6,
+        "5ca46f8bf9e7c35bfd9227f303acb88ef964f42536cfaff0d5714011bd1cad0c"
+      ],
+      "scripts/tests/test_bench_cpu_timeout_phases.py": [
+        4,
+        "ebc64f5617714a78c2477879d2c40e0daec314faf710abbfb75d5b658ab0706e"
+      ],
+      "scripts/tests/test_bench_cpu_tree_clock.py": [
+        4,
+        "f9b3889e49b8ffd6df0bdebed073f589f49479f53667c9c86e288bf88a993b55"
+      ],
+      "scripts/tests/test_bench_cpu_window.py": [
+        5,
+        "47c374a74a6aaeafee7efafafdbbcfb65afbf021afbf6d1b85cb287b7d92e9b8"
+      ],
+      "scripts/tests/test_bench_cpu_workers.py": [
+        7,
+        "6d917f1319dde6b5a97120a02b1a35f915309e92e4ba4de0d7fcdac169449467"
+      ],
+      "scripts/tests/test_bench_daemon_rss.py": [
+        43,
+        "6e63f6f804cf16370e54db35a1a98e58a34ba54d9876ebc0dec98c2717f871ba"
+      ],
+      "scripts/tests/test_bench_formal_audit.py": [
+        28,
+        "352a1c18de884bbec1a5838d24d8e3996a3e9eb9152400823d41c9c4d7cb923c"
+      ],
+      "scripts/tests/test_bench_high_concurrency.py": [
+        22,
+        "c27c115df8fb0ce93c37fe67a1cea4630c1932937471285d1fbdd88ae6580849"
+      ],
+      "scripts/tests/test_bench_oracle.py": [
+        9,
+        "14e7b1c9bee8927bc5c176bf9452081a826683da41ba014dc033becbb6b6a49c"
+      ],
+      "scripts/tests/test_bench_p3.py": [
+        14,
+        "93b6b102373d0f2d493dedc38d05c4cbc490707ea5a0f7d6bf43c40e06360c86"
+      ],
+      "scripts/tests/test_bench_pi_peer.py": [
+        1,
+        "81e044137e0b2d0ab6a09ce5a87aeb5f6908c171502a390b16429fc8ae97e5ed"
+      ],
+      "scripts/tests/test_bench_process.py": [
+        2,
+        "70c9444176ebdacebd5e1cf93c7c851814c7a8f259dec919608e97bf25c3f133"
+      ],
+      "scripts/tests/test_bench_real.py": [
+        21,
+        "ac5f62493bc0e7ea8c2696ed0fddb19ffab3f1d22c8c813b45647a1eeea6193a"
+      ],
+      "scripts/tests/test_bench_release.py": [
+        10,
+        "9b2db209033c829f50c9cad311ee7ed66e9868d46c1d6cf230d69b0f72b1f45c"
+      ],
+      "scripts/tests/test_bench_stream_integrity.py": [
+        20,
+        "821964d9f9c1e47f3ba8825fdbc21d8744e03b80705f8725a387bd38cbd83592"
+      ],
+      "scripts/tests/test_bench_timeline_group_commit.py": [
+        3,
+        "6ace588d66d13f5ace45cccf567eb3acb4cc5765ebed6421311eb1cbdb912013"
+      ],
+      "scripts/tests/test_build_p3.py": [
+        8,
+        "6368ee592cfb782e06a36c734d4c2b841110c1c7152e924887e8fd02cf8b3536"
+      ],
+      "scripts/tests/test_candidate.py": [
+        2,
+        "e652f6126edae7dec14d8ff7d4459d2d4ace35058b938234a4f6e77a16e3cf47"
+      ],
+      "scripts/tests/test_chaos_harness.py": [
+        12,
+        "dd8e7190564cf71ac32e57d92a06a7aa77b75324667267d213a049f9f6db8156"
+      ],
+      "scripts/tests/test_generate_release_notes.py": [
+        1,
+        "c27247c5176655da2d8f48af344d3de694993e68185d4fa53cd44649f13965e1"
+      ],
+      "scripts/tests/test_inspect_persisted_home.py": [
+        2,
+        "2ebf6d86e52987e0703053fc602f5f47081604f68016cd7f0a4c3e718537371b"
+      ],
+      "scripts/tests/test_integration_gate.py": [
+        24,
+        "09ed5378c26bf7a308326d3147b26f22671e42638eced8dbfe034d2d7a9cdfc9"
+      ],
+      "scripts/tests/test_live_approval.py": [
+        5,
+        "710d8e2fff2b8ad0a4a64e8ef80b6148f6cb515fa94d193b97c96926cfe61c68"
+      ],
+      "scripts/tests/test_parity_agent_missing.py": [
+        5,
+        "8d09814804d30b69520d17d1e07ac79b475cf146e61d8a8d43a3a30483750952"
+      ],
+      "scripts/tests/test_parity_archive_cli.py": [
+        5,
+        "10c90ebb3e3dcd0e6ab75b99cb06c578fbbf3bf9e64e6e561c37acf810424d75"
+      ],
+      "scripts/tests/test_parity_config_cli.py": [
+        9,
+        "1cb5f704a52a7a147efd485af82c306670f3d3b1d9913c094a8c41cf9bc4a8d9"
+      ],
+      "scripts/tests/test_parity_config_paths.py": [
+        5,
+        "166b0e98033eb1c1caf997f3670754f390eab8881c141173d3f4369ad5c77814"
+      ],
+      "scripts/tests/test_parity_history_cli.py": [
+        5,
+        "449c4d334db48d12ed675882b400eb771573cd6486dd487e42ff6520119f436a"
+      ],
+      "scripts/tests/test_parity_host_cli.py": [
+        6,
+        "dbe68e0f0be06d2a665fba5d8029d5603dc74acff4906aec7aaf7bee2a525e09"
+      ],
+      "scripts/tests/test_parity_hosts.py": [
+        4,
+        "d0f4d5c90ee4f7e7fd93669d5b3ed5786357e7213d9cd3b7bbdb82b21db99b57"
+      ],
+      "scripts/tests/test_parity_inventory.py": [
+        4,
+        "554dd0caba6aa2c2ced6e1f504798a3927935d42a207a758a461a3ef6b180cde"
+      ],
+      "scripts/tests/test_parity_label_replica.py": [
+        5,
+        "fd5ee59b494690f623084795655573d945f1db2f20cb7641b7e1d5b8dfd755b0"
+      ],
+      "scripts/tests/test_parity_labels.py": [
+        8,
+        "5628d205bc5283c4aef075956071a5f0d56d318a895d7b2f23e13d168b953cfc"
+      ],
+      "scripts/tests/test_parity_lists.py": [
+        11,
+        "e0756e6271d1576da9709b5bba452dcb8d4a5610abaea110be1b98ceddb3b51d"
+      ],
+      "scripts/tests/test_parity_matrix.py": [
+        108,
+        "9470ee399831974a8b7f6ddd990cdbd8d4f0fa2bc3053d10e8bb596dc0d0cfba"
+      ],
+      "scripts/tests/test_parity_script_cli.py": [
+        7,
+        "9f83ee73db1f614707a3354d68567f9d6128e128785983386f2515079597bae8"
+      ],
+      "scripts/tests/test_parity_scripts.py": [
+        5,
+        "78f1d09639a8bf8fa3b7b154ffff4c7a6bcd5afc3d1effcf739f371c01b07526"
+      ],
+      "scripts/tests/test_parity_status_cli.py": [
+        6,
+        "0d79127f9fbefb1324ebb87a80299e5d5b62bda9f8bc86a1e1c969cfc23c7b82"
+      ],
+      "scripts/tests/test_parity_terminal_cli.py": [
+        8,
+        "90ddab6d69819fb65d2a6a681bcddfa1bc7d4629e5b369cf888944c013c6b231"
+      ],
+      "scripts/tests/test_parity_terminals.py": [
+        7,
+        "902738deabc06bf19770fafc2126606cb7af2a645ac22b426a7d24e2f8282013"
+      ],
+      "scripts/tests/test_parity_upstream_errors.py": [
+        6,
+        "122a12896bf7e172bd67aa4331e8fd8c4f49a2982cb1552b5944b48d01e8cfa3"
+      ],
+      "scripts/tests/test_parity_usage.py": [
+        4,
+        "85d9ca7ea618a2f563698b600dee5534364cf3d14790afe446ca3c56c69f12f9"
+      ],
+      "scripts/tests/test_parity_usage_cli.py": [
+        8,
+        "38512cfd9a0f3e694b6471848c51e61b024213a3451b3ccb986a229071f8b775"
+      ],
+      "scripts/tests/test_parity_workspace.py": [
+        10,
+        "59d2550c76939a9830215e009c57b1bb34328a307f60171c6937210924d23214"
+      ],
+      "scripts/tests/test_release_cross_build.py": [
+        11,
+        "756e1d64064e4ae9df201721d6fc38d6e418ee18a32c4ad52928309a4ae3289a"
+      ],
+      "scripts/tests/test_release_deploy.py": [
+        13,
+        "98261dad67c905c788984cc2e5aee154979703b74fabb4c9d1531d058639476a"
+      ],
+      "scripts/tests/test_release_pipeline.py": [
+        20,
+        "e2124174adae749916c7f8410590e822b14db31387a80a382d804f9b69d71aac"
+      ],
+      "scripts/tests/test_resolve_release_version.py": [
+        1,
+        "40e8609989bbb967a9a4726598beead38a469e15630fcec0acdc079a2bccbaa0"
+      ],
+      "scripts/tests/test_restart_inspect_startup.py": [
+        1,
+        "fa367c2e58b7f47c143e7f1206f05a8c053ee41b38f34253f6ca9e01b98c4d3a"
+      ],
+      "scripts/tests/test_round35_verify.py": [
+        3,
+        "f2c4f3d257c92d792ffb2bc5cf0e906bf3184919c9b57264503aed0197c25954"
+      ],
+      "scripts/upgrade_data/test_history.py": [
+        2,
+        "267acfebfc2468576b1d2912a9fdf8926ad34ccae73ade4128828a04a0c4892c"
+      ],
+      "scripts/upgrade_drain/test_probes.py": [
+        3,
+        "e7a11f5578027a3266ecca7d1deaa736a1f1eacb43db4eb9b559739d8f31a37a"
+      ],
+      "scripts/upgrade_revert/test_observations.py": [
+        4,
+        "9ba96874800937a27c2373cdf20de918bac2a96886dac3cda6ffb9d4755db827"
+      ],
+      "scripts/ws_fairness/test_metrics.py": [
+        3,
+        "1bf01e6d5ea21cc2ef97978cf426fc34fa06832efcbba579586322257560121d"
+      ],
+      "scripts/ws_fairness/test_pacing.py": [
+        2,
+        "d26675625e5aa22a23a6a421cc080f4f07a55b7d5254bd7280a1962cafb8ed4e"
+      ],
+      "scripts/ws_fd_cycle/test_sampling.py": [
+        6,
+        "6b155ed31c6d200f9f35b1c066bc7ae032fefca5c8aa3eec86d4e58b9835ff10"
+      ],
+      "scripts/ws_metrics/test_http.py": [
+        5,
+        "97ea3d26155af57659d0b02a8318144d0be2d2a76a08f87149c9e0366962b9a7"
+      ],
+      "scripts/ws_metrics/test_ledger.py": [
+        8,
+        "f038d810a982bde583d1d0a379bf1e8dea9529f326d90e4ec0f5fe382b580f02"
+      ],
+      "scripts/ws_rejoin/test_oracle.py": [
+        3,
+        "62cb05022d914fe3eca4594c4562fd4b8c4904eba47ca745667a256c929cd7ca"
+      ],
+      "tests/test_cutover_live.py": [
+        7,
+        "18ebc83b422823478a4ecacb782aa255110e41af0cf133271749df89d3d47e21"
+      ],
+      "tests/test_cutover_storage.py": [
+        15,
+        "fce8773eb2cdf9ec22445c705d509cd4b1b799d97d53cbb6b5f659caa27362c6"
+      ],
+      "tests/test_cutover_verify.py": [
+        34,
+        "e6ca40e0e141b0c803a29672c98df646373a80d13038adfd3f52dc4488367a10"
+      ]
+    },
+    "scenarios": {
+      "crates/paseo-daemon/scripts/auth_admission_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "positive:cases"
+        }
+      ],
+      "crates/paseo-daemon/tests/queue_reconnect.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "crates/paseo-providers/tools/pi_live_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"matched\""
+        }
+      ],
+      "crates/paseo-providers/tools/pi_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"matched\""
+        }
+      ],
+      "crates/paseo-providers/tools/pi_protocol_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"matched\""
+        }
+      ],
+      "crates/paseo-providers/tools/real_pi_smoke.py": [
+        {
+          "args": [
+            "--binary",
+            "{examples}/pi_local_probe",
+            "--pi",
+            "{pi}",
+            "--output",
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "result=\"matched\""
+        }
+      ],
+      "crates/paseo-providers/validation/run_w22.py": [
+        {
+          "args": [
+            "--rust-bin",
+            "{examples}/w22_probe",
+            "--output",
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "marker:Oracle matched all turns"
+        }
+      ],
+      "crates/paseo-providers/validation/w23_run.py": [
+        {
+          "args": [
+            "--rust-bin",
+            "{examples}/w23_probe",
+            "--output",
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "marker:completed synthetic turns"
+        }
+      ],
+      "scripts/abort_drain/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"PASS\""
+        },
+        {
+          "args": [
+            "--single-page"
+          ],
+          "id": "single-page",
+          "proof": "result=\"PASS\""
+        }
+      ],
+      "scripts/artifact_pin/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "parallel_after_replace=\"ok\""
+        }
+      ],
+      "scripts/async_lifetime/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "matrix"
+        }
+      ],
+      "scripts/chaos_cadence/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/chaos_publish/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/chaos_resume/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cli_follow/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cli_history/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cli_live_oracle.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/cli_manual/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/cli_offline_oracle.mjs": [
+        {
+          "args": [
+            "--rust-json",
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "rust=\"pass\""
+        }
+      ],
+      "scripts/cli_outcomes/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cli_pipe/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cli_structured_oracle.mjs": [
+        {
+          "args": [
+            "{examples}/structured_contract"
+          ],
+          "id": "default",
+          "proof": "result=\"pass\""
+        }
+      ],
+      "scripts/cli_timeline_oracle.mjs": [
+        {
+          "args": [
+            "--rust-driver",
+            "{examples}/cli_contract"
+          ],
+          "id": "default",
+          "proof": "result=\"pass\""
+        }
+      ],
+      "scripts/cli_tty/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/codex-questions-e2e.mjs": [
+        {
+          "args": [
+            "{daemon}",
+            "{upstream}",
+            "{playwright}"
+          ],
+          "id": "default",
+          "proof": "marker:Official Web client passed"
+        }
+      ],
+      "scripts/completions/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/counter_reset/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/crash_history/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/cutover_live.py": [
+        {
+          "args": [
+            "--daemon",
+            "{release}/paseo-daemon"
+          ],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "scripts/cutover_oracle.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "scripts/cutover_storage.py": [
+        {
+          "args": [
+            "--probe",
+            "{examples}/cutover_probe"
+          ],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "scripts/cutover_verify.py": [
+        {
+          "args": [
+            "--dry-run"
+          ],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "scripts/daemon_election/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/doctor_cycle/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/git_merge_map/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "marker:PASS RP-6F:"
+        }
+      ],
+      "scripts/io_recovery/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "matrix"
+        }
+      ],
+      "scripts/lifecycle_oracle.mjs": [
+        {
+          "args": [
+            "--rust-probe",
+            "{examples}/lifecycle_oracle"
+          ],
+          "id": "default",
+          "proof": "positive:checksPassed"
+        }
+      ],
+      "scripts/lifecycle_runtime_oracle.mjs": [
+        {
+          "args": [
+            "--daemon",
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/log_rotation/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/merge_preview/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/metrics_contract/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/metrics_gaps/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/metrics_series/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/metrics_window/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/patch_audit/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/peer_turns/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "matrix"
+        }
+      ],
+      "scripts/product_cases/catalog/verify.py": [
+        {
+          "args": [
+            "--binary",
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "marker:catalog PASS:"
+        }
+      ],
+      "scripts/product_cases/host_operator/delivery.mjs": [
+        {
+          "args": [],
+          "id": "delivery",
+          "proof": "host-operator"
+        }
+      ],
+      "scripts/product_cases/host_operator/probe.mjs": [
+        {
+          "args": [
+            "{debug}"
+          ],
+          "id": "default",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--restart-only"
+          ],
+          "id": "restart-only",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--routed-restart"
+          ],
+          "id": "routed-restart",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--manager-restart"
+          ],
+          "id": "manager-restart",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--lookup-only"
+          ],
+          "id": "lookup-only",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--ownership-only"
+          ],
+          "id": "ownership-only",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--release-only"
+          ],
+          "id": "release-only",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--scope-only"
+          ],
+          "id": "scope-only",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--direct-behaviors"
+          ],
+          "id": "direct-behaviors",
+          "proof": "host-operator"
+        },
+        {
+          "args": [
+            "{debug}",
+            "--receipts-only"
+          ],
+          "id": "receipts-only",
+          "proof": "host-operator"
+        }
+      ],
+      "scripts/promote_delta/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/relay_bridge_admission_oracle.mjs": [
+        {
+          "args": [
+            "--no-write"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/relay_bridge_e2ee_oracle.mjs": [
+        {
+          "args": [
+            "--no-write"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/relay_bridge_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/relay_pages/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/release_layout/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "positive:rejected"
+        }
+      ],
+      "scripts/release_notices/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/release_sbom/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/rp-3a-checkout-status-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-daemon-oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-diff-subscription-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-git-diff-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-git-mutation-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-projection-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-provider-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-saved-cursor-boundary.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-terminal-collection-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-terminal-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-terminal-region-boundary.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-terminal-screen-oracle.mjs": [
+        {
+          "args": [
+            "--daemon",
+            "{daemon}",
+            "--mode",
+            "chain"
+          ],
+          "id": "chain",
+          "proof": "passed=true"
+        },
+        {
+          "args": [
+            "--daemon",
+            "{daemon}",
+            "--mode",
+            "independent"
+          ],
+          "id": "independent",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-terminal-state-oracle.mjs": [
+        {
+          "args": [
+            "--daemon",
+            "{daemon}",
+            "--mode",
+            "chain"
+          ],
+          "id": "chain",
+          "proof": "passed=true"
+        },
+        {
+          "args": [
+            "--daemon",
+            "{daemon}",
+            "--mode",
+            "independent"
+          ],
+          "id": "independent",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3a-timeline-oracle.mjs": [
+        {
+          "args": [
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3f-pr-checkout-oracle.mjs": [
+        {
+          "args": [
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3h-admission-v021-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-agent-config-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-attention-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-attention-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-behavior-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-events-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-live-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-pages-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-retirement-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-search-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-child-sidechain-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-fork-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-history-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-native-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-query-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        },
+        {
+          "args": [
+            "--repeat-rewind"
+          ],
+          "id": "rewind",
+          "proof": "history"
+        },
+        {
+          "args": [
+            "--repeat-rewind",
+            "--metadata"
+          ],
+          "id": "metadata",
+          "proof": "history"
+        },
+        {
+          "args": [
+            "--repeat-rewind",
+            "--compaction"
+          ],
+          "id": "compaction",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-rebind-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-claude-rewind-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-cli-help-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-clients-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-codex-history-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-codex-rewind-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-content-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-content-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-directory-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "positive:results"
+        }
+      ],
+      "scripts/rp-3h-directory-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-discovery-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-discovery-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-owned-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-password-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        },
+        {
+          "args": [
+            "--sdk"
+          ],
+          "id": "sdk",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-password-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-payload-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-pi-identity-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-pi-prepare-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-pi-rewind-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-prompt-batch-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-prompt-identity-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-queue-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-queue-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-retirement-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-rewind-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-subagents-list-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-e2e.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-handoff-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-intent-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-legacy-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-lifecycle-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-queue-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-retry-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-switch-timeline-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-task-progress-repro.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/rp-3h-upstream-inventory.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/rp-3h-workspace-activity-oracle.mjs": [
+        {
+          "args": [
+            "--check"
+          ],
+          "id": "default",
+          "proof": "history"
+        }
+      ],
+      "scripts/schema_diff/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/sdk_archive/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_branches/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_checkout/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_commit/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_commits/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_diff/verify.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_directory/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_file/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk-file"
+        }
+      ],
+      "scripts/sdk_folder/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_inflight/verify.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "sdk-trace"
+        }
+      ],
+      "scripts/sdk_labels/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_managed/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_merge_base/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_order/verify.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "sdk-trace"
+        }
+      ],
+      "scripts/sdk_pin/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_pty/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_rename/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_stash/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_switch/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_trees/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk"
+        }
+      ],
+      "scripts/sdk_workspace/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "sdk-workspace"
+        }
+      ],
+      "scripts/shell_context/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/soak_audit/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/stream_closure/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/stream_fences/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/test_cli_restart_recovery.py": [
+        {
+          "args": [
+            "--binary",
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "iterations=3"
+        }
+      ],
+      "scripts/test_logs_timeline_invalid.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "positive:cases"
+        }
+      ],
+      "scripts/test_logs_timeline_limit.mjs": [
+        {
+          "args": [
+            "{cli}",
+            "0",
+            "{output}",
+            "small"
+          ],
+          "id": "small",
+          "proof": "fixture=\"small\""
+        },
+        {
+          "args": [
+            "{cli}",
+            "0",
+            "{output}",
+            "pagination"
+          ],
+          "id": "pagination",
+          "proof": "fixture=\"pagination\""
+        },
+        {
+          "args": [
+            "{cli}",
+            "0",
+            "{output}",
+            "transitive"
+          ],
+          "id": "transitive",
+          "proof": "fixture=\"transitive\""
+        },
+        {
+          "args": [
+            "{cli}",
+            "0",
+            "{output}",
+            "boundaries"
+          ],
+          "id": "boundaries",
+          "proof": "fixture=\"boundaries\""
+        }
+      ],
+      "scripts/test_logs_timeline_readonly.mjs": [
+        {
+          "args": [],
+          "id": "stored",
+          "proof": "read-only"
+        }
+      ],
+      "scripts/tests/stop_control.mjs": [
+        {
+          "args": [
+            "{cli}",
+            "fixed",
+            "{output}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/tests/test_inspect_endpoint_refresh.py": [
+        {
+          "args": [
+            "--binary",
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "inspect_exit=0"
+        }
+      ],
+      "scripts/tests/test_p3_pid_metadata.mjs": [
+        {
+          "args": [
+            "{upstream}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/tty_claim/verify.mjs": [
+        {
+          "args": [
+            "{cli}",
+            "--suite={digest}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/tty_wrap/verify.mjs": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "passed=true"
+        }
+      ],
+      "scripts/tui/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/tui_resize/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/tui_retention/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/upgrade_data/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/upgrade_drain/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/upgrade_recovery/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "matrix"
+        }
+      ],
+      "scripts/upgrade_revert/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/verify_logs_tail_oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"pass\""
+        }
+      ],
+      "scripts/verify_preflight/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "result=\"ok\""
+        }
+      ],
+      "scripts/wire_catalog/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/ws_fairness/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/ws_fd_cycle/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/ws_fragments/verify.py": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "named-lines"
+        }
+      ],
+      "scripts/ws_metrics/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "scripts/ws_rejoin/verify.py": [
+        {
+          "args": [
+            "{cli}"
+          ],
+          "id": "default",
+          "proof": "ok=true"
+        }
+      ],
+      "tests/cutover_browser_upgrade.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "tests/cutover_relay.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "tests/e2e_node_compat.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "interop"
+        },
+        {
+          "args": [
+            "--oracle",
+            "--rust-cli",
+            "{cli}"
+          ],
+          "id": "differential",
+          "proof": "interop"
+        },
+        {
+          "args": [
+            "--daemon-smoke",
+            "{daemon}"
+          ],
+          "id": "daemon",
+          "proof": "interop"
+        }
+      ],
+      "tests/rp-3g-node-oracle.mjs": [
+        {
+          "args": [],
+          "id": "default",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "tests/rp-3i-node-catalog.mjs": [
+        {
+          "args": [],
+          "id": "basic",
+          "proof": "status=\"passed\""
+        },
+        {
+          "args": [],
+          "id": "native",
+          "proof": "status=\"passed\""
+        },
+        {
+          "args": [],
+          "id": "snapshot",
+          "proof": "status=\"passed\""
+        }
+      ],
+      "tests/web-permission-modes.mjs": [
+        {
+          "args": [
+            "{playwright}"
+          ],
+          "id": "default",
+          "proof": "named-lines"
+        },
+        {
+          "args": [
+            "{playwright}",
+            "--folders"
+          ],
+          "id": "folders",
+          "proof": "named-lines"
+        }
+      ],
+      "tests/web-workspace-sessions.mjs": [
+        {
+          "args": [
+            "{playwright}",
+            "{daemon}"
+          ],
+          "id": "default",
+          "proof": "marker:PASS "
+        }
+      ]
+    }
+  },
+  "host_operator_sources": {
+    "scripts/product_cases/host_operator/behaviors.mjs": "82bc3bdc16bbc4d78338e3290866b5cfe066c358b19e8966c8d421d47d8a6917",
+    "scripts/product_cases/host_operator/delivery.mjs": "c3136829d34d7a40763419a06ac035dcf6fe6c56565530ce689639a9f81558e0",
+    "scripts/product_cases/host_operator/lookup.mjs": "be8d1277bf8032318dd515d8076ad29b91957a1134d2e18812b2be69d5dc3a5b",
+    "scripts/product_cases/host_operator/ownership.mjs": "ec776282fb5edfca344fbb1cb7ac3e32155c6a8fba02fbeead8e00802c2da6d3",
+    "scripts/product_cases/host_operator/probe.mjs": "92c8f888ad0616a1da7dc7725c23a1d749bd2ee55e06c365faf8db45ef5bed8a",
+    "scripts/product_cases/host_operator/qualified.mjs": "7719f80da5971facf6376e5616298035a73e20d6d3b98b651e0602d437068604",
+    "scripts/product_cases/host_operator/receipts.mjs": "e015810785f524d51c0e3c105e7aba0a69644bf1e4802eabe3c99dc11a69425f",
+    "scripts/product_cases/host_operator/release.mjs": "eecbfef5c13b7a67d65c06ed7db46fc6dcecf13e65323395ec9910f7a68fc8fb",
+    "scripts/product_cases/host_operator/reordered.mjs": "0d3836786a81e018c309d01842ad8de3444f11cb7b2e28677cb0fdab600aa292",
+    "scripts/product_cases/host_operator/replay.mjs": "ca5c12b382ed5bcfa532f0f8fec0810ac35b401c1a9c4a7e1a0f42135cddbba7",
+    "scripts/product_cases/host_operator/restart.mjs": "92709774ebcd1adfc39b8dfe75d717dc1429998c0d6dd26e8c6aaaf6f12a1447",
+    "scripts/product_cases/host_operator/routes.mjs": "190abfc2621b7d493250670713b9200e837083f7a1199fc9ebe7030f59194cb6",
+    "scripts/product_cases/host_operator/scope.mjs": "6c40056603a3be035b6402b37010d3d0b644d61be7b0d6eb89c6e2f9b398c0ae",
+    "scripts/product_cases/host_operator/verify.py": "2e6a67e363f59898ee89aaa3a998de2cbf99cfff251b81aa7336ca843a7cda31"
+  },
+  "ignored": {
+    "crates/paseo-daemon/src/durable_timeline_bench.rs#timeline_mixed_load_benchmark": "manual release performance comparison",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_backlog": "release: 160 MiB of fully drained wire data",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_cancellation": "300 x 100ms real-time stopped reader trials",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_escaped": "release throughput and peak RSS; run individually",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_inline_escaped": "release throughput and peak RSS; run individually",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_inline_plain": "release throughput and peak RSS; run individually",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_matrix": "release only: 12 independent 128 MiB samples, backlog and cancellation",
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_plain": "release throughput and peak RSS; run individually",
+    "crates/paseo-daemon/tests/release_load_diag.rs#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence": "requires a pinned historical Linux ARM64 package via RP13N_BINARY",
+    "crates/paseo-daemon/tests/workspace_script_tunnels.rs#official_v021_node_sdk_and_tunnel_manager": "requires the read-only upstream v0.21.0 Node installation",
+    "crates/paseo-git/tests/managed_worktrees.rs#upstream_fixture": "manual RP-10K: requires Node and the local v0.21 SDK fixture",
+    "crates/paseo-git/tests/path_reuse.rs#path_reuse_hundred": "manual RP-8P: serial replacement of 100 linked worktrees",
+    "crates/paseo-git/tests/relocate.rs#relocate_hundred": "manual RP-7E: 100 moves and 100 replacements",
+    "crates/paseo-git/tests/unmerged_views.rs#unmerged_views_hundred": "manual RP-8F matrix: 100 real linked worktrees in serial pairs",
+    "crates/paseo-git/tests/worktree_churn.rs#worktree_churn_hundred": "manual RP-5U matrix: 100 real linked worktrees",
+    "crates/paseo-pty/tests/compat_cancel_matrix.rs#compat_cancel_matrix": "paseo-pty requires Linux devpts, procfs and pidfd_open",
+    "crates/paseo-storage/src/io_recovery_child.rs#child": "subprocess entry point for scripts/io_recovery/verify.py",
+    "crates/paseo-storage/src/timeline_archive_segments_tests.rs#archive_v3_million_window_io": "release-only multi-million row filesystem measurement",
+    "crates/paseo-storage/tests/config_owner_exit.rs#config_child": "subprocess entry point for the two owner-exit tests",
+    "crates/paseo-storage/tests/timeline_commit_latency.rs#r17_warmup_diagnostic": "explicit rp-12d storage replay, one window per writer count",
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_advance_reopen_writers_and_pages": "writes and trims ~110 MiB twice; run explicitly for PRD §3.1.1",
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_archive_index_vs_full_scan": "writes ~210 MiB; run explicitly for the PRD §3.1.1 cold-index measurement",
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_packed_archive_space_and_pages": "writes ~110 MiB plus compressed output; run explicitly for PRD §3.1.1",
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_timeline_index_builds_once_then_serves_ranges_and_appends_incrementally": "writes ~110 MiB; run explicitly for the PRD §3.1.1 measurement",
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_trimmed_reopen_append_and_pages": "writes and trims ~110 MiB; run explicitly for PRD §3.1.1"
+  },
+  "interop_checks": {
+    "daemon": [
+      28,
+      "f535edb7cff3a6f2b6abecc058d39d50582787514930bfa2bae0994557c58395"
+    ],
+    "default": [
+      97,
+      "864ff607c35c538567d6269dd2b92773798c1d984d294dd13818c4f9ed3ae97a"
+    ],
+    "differential": [
+      57,
+      "1ef406ca3c414606e52ef40a458f0dd6d30a48e5352025bd82c3e33d8bf3f9cf"
+    ],
+    "oracle": [
+      37,
+      "50e68ea3975dd39ac4cd40ce1730908bde020c22b3f986c881ba00ed15e7ad99"
+    ]
+  },
+  "line_sources": {
+    "crates/paseo-daemon/tests/fixtures/provider_peer.py": "175e0cb09055f8308adf565a910a75c94713a246b7ff634c838debcc860620df",
+    "crates/paseo-daemon/tests/queue_reconnect.mjs": "29bfa38b5d9f387592c93a0b87116a8145b4ed05e3a27c7b0afe0818ce1e39b0",
+    "scripts/cli_manual/verify.py": "0636696c688a0ff177495d6ef3640a56edd498f16d130f2af3069bd14eef8a06",
+    "scripts/completions/verify.py": "95d133e558b1c63ef4ad462868e209e2cac3bb8c49e8bac827ff3dda0d8fa3bc",
+    "scripts/promote_delta/verify.py": "8a2a5d0f61e5164c3b989d22d525fca992e3a29de615e05d765a1dc60a30c4d9",
+    "scripts/release_notices/verify.py": "f19e9ecd338c1938b9783930b197ef2169b7b90aabf9d21399a91c6acdace3a5",
+    "scripts/release_sbom/verify.py": "77fe65aef7df2f1511a52f22e9efb866f4b0e21e71f8f9c8a3cb092c0379da25",
+    "scripts/schema_diff/verify.py": "397b803643597e0f876445cf1e0ba7d2a5a14964ee14d00f23a656ad67899b52",
+    "scripts/shell_context/verify.py": "621a32c58d64fe6b2bdf50ab8b74a0d64024354aaf43307af23c031d86e42201",
+    "scripts/tui/verify.py": "8c028791c17b6922443dce118a19d116ca9e31651b7c6fa96db532301d00ed8b",
+    "scripts/tui_resize/verify.py": "1ee422fc17eefe02dfa0c6b605f4ee473198f1cdeea1bd5326664df1aa4e5af0",
+    "scripts/tui_retention/replay.py": "11a84516ba85d74d25c4f1921c10aa0b45ed022342642962b29e6f68b51539cf",
+    "scripts/tui_retention/verify.py": "985e156867e3b53f6cd0a06da29af307d3b188fa2cc98d769be434b4469bbfce",
+    "scripts/wire_catalog/verify.py": "0645d1ee03bc58cbee4acb8e711c97993307017d737e704b7ccb27e2967d2f7c",
+    "scripts/ws_fragments/verify.py": "3ad8f1d7904130f522e7dfcbf873526bb6c524e8865f01e11fa60b273709af57",
+    "tests/web-permission-modes.mjs": "390d655bf230168a07e133a134fcb007d334e4c5b17a94a875efb2ae3599374e",
+    "tests/web-project-folders.mjs": "12c3d242f6f4932c729778d888ab5a893cb91cab60bbe525b31bfcc4dcbe7395"
+  },
+  "manual_python": {
+    "scripts/restart_perf/test_profile_reads.py": [
+      "ReadCounters.test_offsets_lengths_and_thread_scope",
+      "ReadCounters.test_pinned_projected_tail"
+    ]
+  },
+  "matrix_cases": {
+    "scripts/async_lifetime/verify.py": [
+      13,
+      "b41ad79a20981d6f6cf1a19538228763312bc5eb685288600a0c807c2db5b69f"
+    ],
+    "scripts/io_recovery/verify.py": [
+      215,
+      "98a79410045f41db85a1ead39aec1b2f1316cba764df33efa4b4b1b4fe62e7aa"
+    ],
+    "scripts/peer_turns/verify.py": [
+      9,
+      "2c3c1d97dca30b45b5001c664964373a2c5366683181d20663668e7b2fb2d488"
+    ],
+    "scripts/upgrade_recovery/verify.py": [
+      50,
+      "dd4bf55b3aa28293eae49a6b582c533a495fa2ef2bf9de71eaedafd084a8957b"
+    ]
+  },
+  "matrix_sha256": "97f35fabd18570093ae27f780fb55e8454b5b1b2884b8aaf63211fd127ddbc24",
+  "matrix_sources": {
+    "scripts/async_lifetime/verify.py": "ef031cbeaebecc527d84ddcfefda59d719e9a379b5fa0a1018fb48f8542b2e6b",
+    "scripts/io_recovery/archive.py": "047b4421c177b6e8ec712c561b3da661bcd0e18284d4c63603a2f1d48d583a2d",
+    "scripts/io_recovery/matrix.py": "21fc761eb8f9ff3a1668a877febebdd75ae1dbb681e8febd87d6e10e36f2ab1f",
+    "scripts/io_recovery/oracle.py": "3cc7a16231377b9f0af51fa3ec1bef3ede886581f95e53f8d80164882fda0c24",
+    "scripts/io_recovery/probe.py": "9976810cb52675318ab7a2d42a5821aa6272d1740b6d1e22b8c09dec315d48ee",
+    "scripts/peer_turns/verify.py": "5c3edc36cf659eb42819bae3b4246975381ae985759b9930d7624ecb5a3c625b",
+    "scripts/upgrade_recovery/fixtures.py": "061971938ecdc22d9bdc7c77728201b5cb74db99d2e3f4fb0f5c757f40128e35",
+    "scripts/upgrade_recovery/interrupt.py": "f23516322f5cf780c9beb7d727117c0244958a38c7869bb8dc1400a80253341c",
+    "scripts/upgrade_recovery/verify.py": "058dce9d690d1feb7adeeebfe225ecacac2c52da23ac60c78f9c67a3b5633a73"
+  },
+  "owners": {
+    "crates/paseo-daemon/src/durable_timeline_bench.rs#timeline_mixed_load_benchmark": [
+      "rust:paseo-daemon:lib:paseo_daemon#durable_timeline::bench::timeline_mixed_load_benchmark",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_backlog": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_backlog",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_cancellation": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_cancellation",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_escaped": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_escaped",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_inline_escaped": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_inline_escaped",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_inline_plain": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_inline_plain",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_matrix": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_matrix",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_plain": [
+      "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_plain",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-daemon/tests/release_load_diag.rs#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence": [
+      "rust:paseo-daemon:test:release_load_diag#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence",
+      "manual historical load diagnostic"
+    ],
+    "crates/paseo-daemon/tests/workspace_script_tunnels.rs#official_v021_node_sdk_and_tunnel_manager": [
+      "rust:paseo-daemon:test:workspace_script_tunnels#official_v021_node_sdk_and_tunnel_manager",
+      "run"
+    ],
+    "crates/paseo-git/tests/managed_worktrees.rs#upstream_fixture": [
+      "rust:paseo-git:test:managed_worktrees#upstream_fixture",
+      "run"
+    ],
+    "crates/paseo-git/tests/path_reuse.rs#path_reuse_hundred": [
+      "rust:paseo-git:test:path_reuse#path_reuse_hundred",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-git/tests/relocate.rs#relocate_hundred": [
+      "rust:paseo-git:test:relocate#relocate_hundred",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-git/tests/unmerged_views.rs#unmerged_views_hundred": [
+      "rust:paseo-git:test:unmerged_views#unmerged_views_hundred",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-git/tests/worktree_churn.rs#worktree_churn_hundred": [
+      "rust:paseo-git:test:worktree_churn#worktree_churn_hundred",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-pty/tests/compat_cancel_matrix.rs#compat_cancel_matrix": [
+      "rust:paseo-pty:test:compat_cancel_matrix#compat_cancel_matrix",
+      "run"
+    ],
+    "crates/paseo-storage/src/io_recovery_child.rs#child": [
+      "rust:paseo-storage:lib:paseo_storage#io_recovery::probe::child",
+      "io_recovery/verify.py"
+    ],
+    "crates/paseo-storage/src/timeline_archive_segments_tests.rs#archive_v3_million_window_io": [
+      "rust:paseo-storage:lib:paseo_storage#timeline_archive::segments_tests::archive_v3_million_window_io",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/config_owner_exit.rs#config_child": [
+      "rust:paseo-storage:test:config_owner_exit#config_child",
+      "config_owner_exit parent tests"
+    ],
+    "crates/paseo-storage/tests/timeline_commit_latency.rs#r17_warmup_diagnostic": [
+      "rust:paseo-storage:test:timeline_commit_latency#r17_warmup_diagnostic",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_advance_reopen_writers_and_pages": [
+      "rust:paseo-storage:test:timeline_scale#million_row_advance_reopen_writers_and_pages",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_archive_index_vs_full_scan": [
+      "rust:paseo-storage:test:timeline_scale#million_row_archive_index_vs_full_scan",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_packed_archive_space_and_pages": [
+      "rust:paseo-storage:test:timeline_scale#million_row_packed_archive_space_and_pages",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_timeline_index_builds_once_then_serves_ranges_and_appends_incrementally": [
+      "rust:paseo-storage:test:timeline_scale#million_row_timeline_index_builds_once_then_serves_ranges_and_appends_incrementally",
+      "manual performance or volume matrix"
+    ],
+    "crates/paseo-storage/tests/timeline_scale.rs#million_row_trimmed_reopen_append_and_pages": [
+      "rust:paseo-storage:test:timeline_scale#million_row_trimmed_reopen_append_and_pages",
+      "manual performance or volume matrix"
+    ]
+  },
+  "product_extensions": [
+    741,
+    "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
+  ],
+  "rust_declarations": "29eb36fa792b4ef1c3a91372921e6f7122d4acf68044c2efcec2988f8ea20525"
+}

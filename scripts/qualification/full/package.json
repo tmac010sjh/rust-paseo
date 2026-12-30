@@ -1,0 +1,1 @@
+{"name":"rp13c-browser-fixtures","private":true,"engines":{"node":"26.13.1"},"dependencies":{"@mariozechner/pi-coding-agent":"0.60.0","playwright":"1.56.1"}}
