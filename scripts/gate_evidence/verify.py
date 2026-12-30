@@ -68,6 +68,9 @@ class EvidenceTests(unittest.TestCase):
         (cls.root / ".gitignore").write_text("/target/\n")
         tests = cls.root / "scripts/tests"
         tests.mkdir(parents=True)
+        # Use the real candidate producer so a gate schema change breaks this check.
+        gate = CHECK.parents[1] / "integration_gate.py"
+        (tests.parent / gate.name).write_bytes(gate.read_bytes())
         (tests / "test_probe.py").write_text(
             "import os, unittest\n"
             "class Probe(unittest.TestCase):\n"
@@ -78,6 +81,11 @@ class EvidenceTests(unittest.TestCase):
         cls.git("-c", "user.email=verify@example.invalid", "-c", "user.name=verify",
                 "commit", "-qm", "fixture")
         cls.head = cls.git("rev-parse", "HEAD").strip()
+        cls.git("update-ref", "refs/remotes/origin/main", cls.head)
+        cls.candidate = json.loads(cls.run_child(
+            sys.executable, "-B", "-c",
+            "import json; from scripts.integration_gate import candidate; print(json.dumps(candidate()))"
+        ).stdout)
         cls.tree_id = cls.git("write-tree").strip()
         cls.other_tree = cls.git("rev-parse", "HEAD:scripts").strip()
         before = (cls.git("rev-parse", "HEAD") + cls.git("diff", "--binary", "HEAD", "--")
@@ -142,7 +150,7 @@ with open('slot.lock', 'rb') as slot:
             if rc:
                 break
         self.log = "\n".join(lines) + "\n" + self.marker
-        candidate = dict(tree=self.tree_id, parents=[self.head])
+        candidate = self.candidate.copy()
         self.report = dict(started_at=start.isoformat(), finished_at=now(), head=self.head, candidate=candidate,
                            target_dir=str(self.root / "target/shared-dev"), incremental="1",
                            before_fingerprint=self.fingerprint, checks=checks, passed=not failed,
@@ -259,15 +267,29 @@ with open('slot.lock', 'rb') as slot:
         self.paths["log"].write_text(prefix)
         self.expect(INSUFFICIENT)
 
+    def test_pinned_main_is_required_and_must_be_a_full_object_id(self):
+        for value in (None, "", "0" * 40, "a" * 64, "G" * 40):
+            with self.subTest(value=value):
+                self.sample()
+                for key in ("candidate", "after_candidate"):
+                    if value is None:
+                        del self.report[key]["origin_main"]
+                    else:
+                        self.report[key]["origin_main"] = value
+                self.save()
+                self.assertEqual(self.expect(INSUFFICIENT), "invalid_candidate")
+
     def test_tree_changes(self):
         self.sample(tree=self.other_tree)
         self.expect("tree_changed")
-        for field in ("tree", "parents", "fingerprint"):
+        for field in ("tree", "parents", "origin_main", "fingerprint"):
             self.sample()
             if field == "fingerprint":
                 self.report["after_fingerprint"] = "b" * 64
             elif field == "parents":
                 self.report["after_candidate"]["parents"] = [self.head, "c" * 40]
+            elif field == "origin_main":
+                self.report["after_candidate"]["origin_main"] = "d" * 40
             else:
                 self.report["after_candidate"]["tree"] = self.other_tree
             self.save()

@@ -96,8 +96,9 @@ def oid(value, size):
 
 
 def validate_candidate(candidate, size):
-    require(type(candidate) is dict and set(candidate) == {"tree", "parents"}
-            and oid(candidate["tree"], size), "invalid_candidate")
+    require(type(candidate) is dict and set(candidate) == {"tree", "parents", "origin_main"}
+            and oid(candidate["tree"], size) and oid(candidate["origin_main"], size),
+            "invalid_candidate")
     parents = candidate["parents"]
     require(type(parents) is list and len(parents) in (1, 2)
             and all(oid(p, size) for p in parents) and len(set(parents)) == len(parents),
