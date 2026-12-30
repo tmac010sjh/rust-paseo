@@ -11,8 +11,12 @@ use std::{
     time::Duration,
 };
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, broadcast};
+use tokio::time::Instant;
 
 const TARGET_LIMIT: usize = 256;
+const RETRY_MIN: Duration = Duration::from_secs(5);
+const RETRY_MAX: Duration = Duration::from_secs(15);
+const POLL_SPACING: Duration = Duration::from_millis(200);
 const POLL: Duration = Duration::from_millis(500);
 
 #[derive(Clone)]
@@ -33,7 +37,13 @@ struct State {
     next_id: u64,
     targets: HashMap<String, Option<String>>,
     discovering: HashMap<String, u64>,
+    retries: HashMap<String, Retry>,
+    next_poll: Option<Instant>,
     roots: HashMap<String, Root>,
+}
+struct Retry {
+    due: Instant,
+    delay: Duration,
 }
 struct Root {
     id: u64,
@@ -56,6 +66,8 @@ impl State {
     fn retire(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.targets.clear();
+        self.retries.clear();
+        self.next_poll = None;
         // In-flight discovery keeps its job budget until Git has completed.
         for root in self.roots.values_mut() {
             root.revoke();
@@ -183,6 +195,7 @@ impl CheckoutPipeline {
                 *id = 0;
             }
         }
+        state.retries.retain(|cwd, _| desired.contains(cwd));
         state.targets.retain(|cwd, _| desired.contains(cwd));
         for cwd in desired {
             state.targets.entry(cwd).or_default();
@@ -196,12 +209,29 @@ impl CheckoutPipeline {
                 false
             }
         });
-        let pending: Vec<String> = state
+        let mut pending: Vec<String> = state
             .targets
             .iter()
-            .filter(|(cwd, root)| root.is_none() && !state.discovering.contains_key(*cwd))
+            .filter(|(cwd, root)| {
+                root.is_none()
+                    && !state.discovering.contains_key(*cwd)
+                    && !state.retries.contains_key(*cwd)
+            })
             .map(|(cwd, _)| cwd.clone())
             .collect();
+        // Admit only the oldest due retry. Newly registered directories never
+        // wait behind missing paths or invalid repositories.
+        let now = Instant::now();
+        if state.next_poll.is_none_or(|next| next <= now)
+            && let Some((cwd, _)) = state
+                .retries
+                .iter()
+                .filter(|(cwd, retry)| retry.due <= now && !state.discovering.contains_key(*cwd))
+                .min_by_key(|(_, retry)| retry.due)
+        {
+            pending.push(cwd.clone());
+            state.next_poll = Some(now + POLL_SPACING);
+        }
         for cwd in pending {
             let Ok(job) = self.0.jobs.clone().try_acquire_owned() else {
                 break;
@@ -242,13 +272,22 @@ impl CheckoutPipeline {
         {
             return;
         }
-        let Some(target) = state.targets.get_mut(&cwd) else {
-            return;
-        };
         let Some((root, common_dir)) = root else {
+            let delay = state
+                .retries
+                .get(&cwd)
+                .map_or(RETRY_MIN, |old| (old.delay * 2).min(RETRY_MAX));
+            state.retries.insert(
+                cwd,
+                Retry {
+                    due: Instant::now() + delay,
+                    delay,
+                },
+            );
             return;
         };
-        *target = Some(root.clone());
+        state.retries.remove(&cwd);
+        state.targets.insert(cwd, Some(root.clone()));
         if state.roots.contains_key(&root) {
             // A newly discovered alias can replay an existing canonical fact.
             let _ = self.0.changed.send(());
@@ -354,7 +393,9 @@ impl CheckoutPipeline {
         self.0.changed.subscribe()
     }
     pub fn invalidate(&self) {
-        for root in self.0.state.lock().unwrap().roots.values_mut() {
+        let mut state = self.0.state.lock().unwrap();
+        state.retries.clear();
+        for root in state.roots.values_mut() {
             root.revoke();
         }
         self.0.wake.notify_waiters();

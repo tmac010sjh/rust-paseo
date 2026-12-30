@@ -287,3 +287,6 @@ sys.exit(out.returncode)
 
 #[path = "checkout_drain_tests.rs"]
 mod checkout_drain_tests;
+
+#[path = "checkout_discovery_tests.rs"]
+mod checkout_discovery_tests;
