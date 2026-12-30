@@ -210,6 +210,31 @@ class MainlineTests(unittest.TestCase):
         gate.git("commit", "-qm", "sync main")
         self.assertEqual(gate.candidate()["origin_main"], promoted)
 
+    def test_sibling_fetch_supersedes_pending_reverse_merge_on_identical_tree(self):
+        sibling = self.enterContext(tempfile.TemporaryDirectory())
+        gate.git("worktree", "add", "-qb", "main", sibling)
+        gate.git("remote", "add", "origin", ".")
+
+        def promote():
+            gate.git("-C", sibling, "commit", "--allow-empty", "-qm", "promote")
+            gate.git("-C", sibling, "fetch", "-q", "origin", "main")
+            return gate.git("rev-parse", self.main).stdout.strip()
+
+        first = promote()
+        gate.git("merge", "--no-commit", "--no-ff", first)
+        pending = gate.candidate()
+        latest = promote()
+        self.assertNotEqual(first, latest)
+        self.assertEqual(gate.git("rev-parse", "HEAD", "MERGE_HEAD").stdout.splitlines(), pending["parents"])
+        self.assertEqual(gate.git("write-tree").stdout.strip(), pending["tree"])
+        with self.assertRaisesRegex(gate.IntegrationError, latest):
+            gate.candidate()
+
+        gate.git("merge", "--abort")
+        gate.git("merge", "--no-commit", "--no-ff", latest)
+        self.assertEqual(gate.candidate(), dict(pending, parents=[pending["parents"][0], latest],
+                                                origin_main=latest))
+
 
 class GateTests(unittest.TestCase):
     def setUp(self):
