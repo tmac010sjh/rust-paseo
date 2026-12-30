@@ -13,11 +13,16 @@ use std::{
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, broadcast};
 use tokio::time::Instant;
 
+#[cfg(target_os = "linux")]
+#[path = "checkout_watch.rs"]
+mod checkout_watch;
+
 const TARGET_LIMIT: usize = 256;
 const RETRY_MIN: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(15);
 const POLL_SPACING: Duration = Duration::from_millis(200);
-const POLL: Duration = Duration::from_millis(500);
+const BACKGROUND_LIMIT: usize = 2;
+const REGISTRY_RETRY: Duration = Duration::from_millis(500);
 
 #[derive(Clone)]
 pub struct CheckoutPipeline(Arc<Inner>);
@@ -26,7 +31,7 @@ struct Inner {
     registry: WorkspaceRegistry,
     state: Mutex<State>,
     jobs: Arc<Semaphore>,
-    wake: Notify,
+    background: Semaphore,
     changed: broadcast::Sender<()>,
 }
 #[derive(Default)]
@@ -39,6 +44,8 @@ struct State {
     discovering: HashMap<String, u64>,
     retries: HashMap<String, Retry>,
     next_poll: Option<Instant>,
+    #[cfg(target_os = "linux")]
+    watches: checkout_watch::Watches,
     roots: HashMap<String, Root>,
 }
 struct Retry {
@@ -49,6 +56,11 @@ struct Root {
     id: u64,
     version: u64,
     payload: Option<Fact>,
+    wake: Arc<Notify>,
+    #[cfg(target_os = "linux")]
+    edited: Arc<std::sync::atomic::AtomicBool>,
+    due: Option<Instant>,
+    delay: Duration,
 }
 struct Fact {
     value: Value,
@@ -62,16 +74,54 @@ impl Root {
         }
     }
 }
+impl Drop for Root {
+    fn drop(&mut self) {
+        self.revoke();
+        // Release a retired worker even if its next poll was far in the future.
+        self.wake.notify_one();
+    }
+}
 impl State {
+    // Failed probes and status reads share one slot per 200ms. Always pick
+    // the earliest deadline so neither class can starve the other.
+    fn poll_due(&mut self, now: Instant, pending: &mut Vec<String>) {
+        if self.next_poll.is_some_and(|next| next > now) {
+            return;
+        }
+        let retry = self
+            .retries
+            .iter()
+            .filter(|(cwd, retry)| retry.due <= now && !self.discovering.contains_key(*cwd))
+            .min_by_key(|(_, retry)| retry.due);
+        let status = self
+            .roots
+            .values_mut()
+            .filter_map(|root| Some((root.due.filter(|due| *due <= now)?, root)))
+            .min_by_key(|(due, _)| *due);
+        if let Some((due, root)) = status
+            && retry.is_none_or(|(_, retry)| due <= retry.due)
+        {
+            root.due = None;
+            root.delay = (root.delay * 2).min(RETRY_MAX);
+            root.wake.notify_one();
+        } else if let Some((cwd, _)) = retry {
+            pending.push(cwd.clone());
+        } else {
+            return;
+        }
+        self.next_poll = Some(now + POLL_SPACING);
+    }
+
     fn retire(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.targets.clear();
         self.retries.clear();
         self.next_poll = None;
-        // In-flight discovery keeps its job budget until Git has completed.
-        for root in self.roots.values_mut() {
-            root.revoke();
+        #[cfg(target_os = "linux")]
+        {
+            self.watches = checkout_watch::Watches::default();
         }
+        // In-flight discovery keeps its job budget until Git has completed.
         self.roots.clear();
     }
 }
@@ -88,7 +138,6 @@ impl Drop for CheckoutObservation {
         state.observers -= 1;
         if state.observers == 0 {
             state.retire();
-            inner.wake.notify_waiters();
         }
     }
 }
@@ -100,7 +149,7 @@ impl CheckoutPipeline {
             registry: registry.into(),
             state: Mutex::new(State::default()),
             jobs: Arc::new(Semaphore::new(TARGET_LIMIT)),
-            wake: Notify::new(),
+            background: Semaphore::new(BACKGROUND_LIMIT),
             changed: broadcast::channel(256).0,
         }));
         let mut invalidations = pipeline.0.execution.subscribe_invalidations();
@@ -160,7 +209,7 @@ impl CheckoutPipeline {
                 };
                 if !patches.is_empty() && inner.registry.patch_branches(patches).await.is_err() {
                     // Retry from fresh records/facts after a shared backoff.
-                    tokio::time::sleep(POLL).await;
+                    tokio::time::sleep(REGISTRY_RETRY).await;
                 }
             }
         });
@@ -175,6 +224,11 @@ impl CheckoutPipeline {
     // Only memory snapshots and short critical sections; all path/Git work is
     // performed by independently admitted jobs after releasing this lock.
     fn reconcile(&self) {
+        #[cfg(target_os = "linux")]
+        {
+            let watches = self.0.state.lock().unwrap().watches.clone();
+            watches.poll();
+        }
         let desired: HashSet<String> = self
             .0
             .registry
@@ -201,14 +255,7 @@ impl CheckoutPipeline {
             state.targets.entry(cwd).or_default();
         }
         let roots: HashSet<String> = state.targets.values().flatten().cloned().collect();
-        state.roots.retain(|root, fact| {
-            if roots.contains(root) {
-                true
-            } else {
-                fact.revoke();
-                false
-            }
-        });
+        state.roots.retain(|root, _| roots.contains(root));
         let mut pending: Vec<String> = state
             .targets
             .iter()
@@ -219,19 +266,20 @@ impl CheckoutPipeline {
             })
             .map(|(cwd, _)| cwd.clone())
             .collect();
-        // Admit only the oldest due retry. Newly registered directories never
-        // wait behind missing paths or invalid repositories.
         let now = Instant::now();
-        if state.next_poll.is_none_or(|next| next <= now)
-            && let Some((cwd, _)) = state
-                .retries
-                .iter()
-                .filter(|(cwd, retry)| retry.due <= now && !state.discovering.contains_key(*cwd))
-                .min_by_key(|(_, retry)| retry.due)
-        {
-            pending.push(cwd.clone());
-            state.next_poll = Some(now + POLL_SPACING);
+        #[cfg(target_os = "linux")]
+        for root in state.roots.values_mut() {
+            // Coalesce bursts without pushing back an existing deadline.
+            // Keep hints that arrive during a read for the next tick.
+            if let Some(due) = &mut root.due
+                && root
+                    .edited
+                    .swap(false, std::sync::atomic::Ordering::Relaxed)
+            {
+                *due = (*due).min(now + Duration::from_millis(600));
+            }
         }
+        state.poll_due(now, &mut pending);
         for cwd in pending {
             let Ok(job) = self.0.jobs.clone().try_acquire_owned() else {
                 break;
@@ -249,19 +297,9 @@ impl CheckoutPipeline {
 
     async fn discover(&self, cwd: String, id: u64, generation: u64, job: OwnedSemaphorePermit) {
         let root = {
+            let _background = self.0.background.acquire().await.unwrap();
             let _permit = self.0.execution.permit().await;
-            self.0
-                .execution
-                .service()
-                .probe(&cwd)
-                .await
-                .ok()
-                .map(|repo| {
-                    (
-                        repo.root.to_string_lossy().into_owned(),
-                        repo.common_dir.clone(),
-                    )
-                })
+            self.0.execution.service().probe(&cwd).await.ok()
         };
         let mut state = self.0.state.lock().unwrap();
         let current_discovery = state.discovering.remove(&cwd) == Some(id);
@@ -272,7 +310,7 @@ impl CheckoutPipeline {
         {
             return;
         }
-        let Some((root, common_dir)) = root else {
+        let Some(repo) = root else {
             let delay = state
                 .retries
                 .get(&cwd)
@@ -286,6 +324,7 @@ impl CheckoutPipeline {
             );
             return;
         };
+        let root = repo.root.to_string_lossy().into_owned();
         state.retries.remove(&cwd);
         state.targets.insert(cwd, Some(root.clone()));
         if state.roots.contains_key(&root) {
@@ -293,27 +332,48 @@ impl CheckoutPipeline {
             let _ = self.0.changed.send(());
             return;
         }
+        let wake = Arc::new(Notify::new());
+        #[cfg(target_os = "linux")]
+        let edited = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(target_os = "linux")]
+        let watches = state.watches.clone();
         state.roots.insert(
             root.clone(),
             Root {
                 id,
                 version: 0,
                 payload: None,
+                wake: wake.clone(),
+                #[cfg(target_os = "linux")]
+                edited: edited.clone(),
+                due: None,
+                delay: RETRY_MIN,
             },
         );
         let weak = Arc::downgrade(&self.0);
         tokio::spawn(async move {
             let _job = job;
+            #[cfg(target_os = "linux")]
+            {
+                watches
+                    .register(
+                        repo.root.clone(),
+                        repo.git_dir.clone(),
+                        Arc::downgrade(&edited),
+                    )
+                    .await;
+                drop(edited);
+                drop(watches);
+            }
             loop {
                 let Some(inner) = weak.upgrade() else { break };
+                let background = inner.background.acquire().await.unwrap();
                 let (fence, version) = {
-                    let state = inner.state.lock().unwrap();
-                    let Some(current) = state.roots.get(&root).filter(|r| r.id == id) else {
+                    let mut state = inner.state.lock().unwrap();
+                    let Some(current) = state.roots.get_mut(&root).filter(|r| r.id == id) else {
                         break;
                     };
-                    if state.stopped {
-                        break;
-                    }
+                    current.due = None;
                     (
                         BranchPatchFence::from_epoch(inner.execution.fact_epoch()),
                         current.version,
@@ -321,7 +381,9 @@ impl CheckoutPipeline {
                 };
                 let request =
                     json!({"type":"checkout_status_request", "requestId":"pump", "cwd":root});
-                if let Ok(response) = crate::git_routes::route(&inner.execution, &request).await {
+                let response = crate::git_routes::route(&inner.execution, &request).await;
+                drop(background);
+                if let Ok(response) = response {
                     let payload = response["payload"].clone();
                     // A rename can expose intermediate refs. Serialize only
                     // publication with writes, after releasing the Git permit.
@@ -329,7 +391,7 @@ impl CheckoutPipeline {
                     let _queue = inner
                         .execution
                         .mutations()
-                        .lock_repository(&common_dir)
+                        .lock_repository(&repo.common_dir)
                         .await;
                     let mut state = inner.state.lock().unwrap();
                     let Some(current) = state.roots.get_mut(&root).filter(|r| r.id == id) else {
@@ -346,6 +408,7 @@ impl CheckoutPipeline {
                             .as_ref()
                             .is_none_or(|old| !old.fence.is_current() || old.value != payload);
                         if changed {
+                            current.delay = RETRY_MIN;
                             current.revoke();
                             current.payload = Some(Fact {
                                 value: payload,
@@ -355,10 +418,17 @@ impl CheckoutPipeline {
                         }
                     }
                 }
-                tokio::select! {
-                    _ = tokio::time::sleep(POLL) => {},
-                    _ = inner.wake.notified() => {},
+                {
+                    let mut state = inner.state.lock().unwrap();
+                    let Some(current) = state.roots.get_mut(&root).filter(|r| r.id == id) else {
+                        break;
+                    };
+                    current.due = Some(Instant::now() + current.delay);
                 }
+                // notify_one retains a permit if invalidation or retirement
+                // happened while Git was running. Do not keep the daemon alive.
+                drop(inner);
+                wake.notified().await;
             }
         });
     }
@@ -397,14 +467,15 @@ impl CheckoutPipeline {
         state.retries.clear();
         for root in state.roots.values_mut() {
             root.revoke();
+            root.delay = RETRY_MIN;
+            root.due = None;
+            root.wake.notify_one();
         }
-        self.0.wake.notify_waiters();
     }
     pub fn shutdown(&self) {
         let mut state = self.0.state.lock().unwrap();
         state.stopped = true;
         state.retire();
-        self.0.wake.notify_waiters();
     }
 }
 
