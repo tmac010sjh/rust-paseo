@@ -153,24 +153,6 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(gate.IntegrationError, "depends on non-source task"):
             self.plan([projects[0], project("source", ["guardian"])], statuses)
 
-    def test_cli_uses_explicit_snapshot_and_records_exact_input_hashes(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            config = root / "config.json"
-            state = root / "state.json"
-            config.write_text(json.dumps({"subprojects": [project("source")]}))
-            state.write_text(json.dumps({"subprojects": [done("source")]}))
-            argv = ["integration_gate.py", "plan", "--config", str(config), "--state", str(state)]
-            output = io.StringIO()
-            with patch.object(gate.sys, "argv", argv), contextlib.redirect_stdout(output), \
-                    patch.object(gate, "resolve", return_value="source-sha"), \
-                    patch.object(gate, "is_ancestor", return_value=False):
-                self.assertEqual(gate.main(), 0)
-            result = json.loads(output.getvalue())
-            self.assertEqual(result["ready"][0]["sha"], "source-sha")
-            self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
-            self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
-
     def test_integrator_is_never_a_source(self):
         result = self.plan([project(gate.INTEGRATOR)], [done(gate.INTEGRATOR)])
         self.assertEqual(result["ready"], [])
@@ -189,6 +171,45 @@ class MainlineTests(unittest.TestCase):
         gate.git("config", "user.email", "test@example.invalid")
         gate.git("commit", "--allow-empty", "-qm", "base")
         self.main = "refs/remotes/origin/main"
+
+    def plan_inputs(self):
+        gate.git("switch", "-qc", "pi-dev/source")
+        gate.git("commit", "--allow-empty", "-qm", "source")
+        gate.git("switch", "-q", f"pi-dev/{gate.INTEGRATOR}")
+        config = gate.ROOT / "config.json"
+        state = gate.ROOT / "state.json"
+        config.write_text(json.dumps({"subprojects": [project("source")]}))
+        state.write_text(json.dumps({"subprojects": [done("source")]}))
+        argv = ["integration_gate.py", "plan", "--config", str(config), "--state", str(state)]
+        self.enterContext(patch.object(gate.sys, "argv", argv))
+        return config, state
+
+    def test_cli_uses_explicit_snapshot_and_records_exact_input_hashes(self):
+        config, state = self.plan_inputs()
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(gate.main(), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["head"], gate.git("rev-parse", "HEAD").stdout.strip())
+        self.assertEqual(result["ready"][0]["sha"], gate.resolve("pi-dev/source"))
+        self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
+        self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
+
+    def test_plan_rejects_head_change_even_with_identical_tree(self):
+        self.plan_inputs()
+        original = gate.is_ancestor
+
+        def advance_head(sha, tip="HEAD"):
+            gate.git("merge", "--ff-only", "-q", sha)
+            integrated = original(sha, tip)
+            self.assertFalse(integrated, "the plan must still use the pre-merge HEAD")
+            return integrated
+
+        with patch.object(gate, "is_ancestor", advance_head), \
+                contextlib.redirect_stdout(io.StringIO()) as output, \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(gate.main(), 1)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("HEAD changed", errors.getvalue())
 
     def test_missing_main_requires_fetch(self):
         with self.assertRaisesRegex(gate.IntegrationError, "git fetch origin main"):

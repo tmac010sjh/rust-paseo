@@ -263,9 +263,15 @@ def main():
             return run_gate(args.report)
         config_bytes = args.config.read_bytes()
         state_bytes = args.state.read_bytes()
-        result = integration_plan(json.loads(config_bytes), json.loads(state_bytes), resolve, is_ancestor)
+        # A long scan must classify every source against the same integration commit.
+        head = git("rev-parse", "--verify", "HEAD").stdout.strip()
+        result = integration_plan(json.loads(config_bytes), json.loads(state_bytes), resolve,
+                                  lambda sha: is_ancestor(sha, head))
+        result["head"] = head
         result["config_sha256"] = hashlib.sha256(config_bytes).hexdigest()
         result["state_sha256"] = hashlib.sha256(state_bytes).hexdigest()
+        if git("rev-parse", "--verify", "HEAD").stdout.strip() != head:
+            raise IntegrationError("HEAD changed during planning; rerun the integration plan")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 0
     except (IntegrationError, OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
