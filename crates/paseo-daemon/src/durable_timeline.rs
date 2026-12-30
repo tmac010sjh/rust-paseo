@@ -270,7 +270,8 @@ impl State {
             .map_or_else(|| "unknown".into(), |record| record.provider.clone());
         let snapshot = manifest.clone();
         let (view, rows) = tokio::task::spawn_blocking(move || {
-            let view = snapshot.replay(provider)?;
+            let mut view = snapshot.replay(provider)?;
+            view.trim_live_assistant_tail(HISTORY);
             let mut page = Page::new("tail", None, HISTORY, HISTORY_BYTES);
             snapshot.scan(|row| {
                 page.push(row)
@@ -1095,16 +1096,22 @@ impl DurableTimeline {
             let permit = self.acquire_reader().await?;
             let direction = actual_direction.to_owned();
             let read_view = view.as_ref().expect("projected read version").clone();
-            // A page whose window sits inside the folded prefix has no resident
-            // rows to read. Rebuild exactly that window from the pinned
-            // persistence snapshot instead of returning an empty page; the
-            // bounded replay keeps only the request window plus merge context.
-            let in_folded_prefix = read_view.needs_replay(actual_direction, cursor_seq, limit);
-            let page = manifest;
             let selected = tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                if in_folded_prefix {
-                    return page.replay_page(
+                // A whole turn can extend past the cache even for limit=1.
+                // Restore the normal reducer first: post-cursor merges can
+                // change earlier rows and must be visible to a before page.
+                let rebuilt;
+                let read_view = if read_view.needs_replay(&direction, cursor_seq, limit)
+                    || (whole_turns && read_view.folded_rows() != 0)
+                {
+                    rebuilt = manifest.replay(read_view.provider().to_owned())?;
+                    &rebuilt
+                } else {
+                    read_view.as_ref()
+                };
+                if read_view.needs_replay(&direction, cursor_seq, limit) {
+                    return manifest.replay_page(
                         read_view.provider().to_owned(),
                         &direction,
                         cursor_seq,

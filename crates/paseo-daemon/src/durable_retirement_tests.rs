@@ -816,3 +816,94 @@ mod rewind_reconnect_tests;
 
 #[path = "rewind_batch_tests.rs"]
 mod rewind_batch_tests;
+
+#[tokio::test]
+async fn live_assistant_window_preserves_pages_restart_continuation_and_rewind() {
+    let (_home, timeline) = fixture().await;
+    timeline.publish(AGENT, user("first")).await.unwrap();
+    let message = |id: usize| {
+        json!({"type":"timeline","provider":"pi","turnId":"first",
+        "item":{"type":"assistant_message","messageId":format!("m-{id}"),"text":"part"}})
+    };
+    let total = HISTORY * 3;
+    for first in (1..=total).step_by(COMMIT_ROWS) {
+        let sends = (first..first + COMMIT_ROWS).map(|i| timeline.publish(AGENT, message(i)));
+        futures_util::future::try_join_all(sends).await.unwrap();
+    }
+    let pinned = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert!(pinned.view.size() < HISTORY * 2);
+    assert_eq!(
+        pinned.view.folded_rows() + pinned.view.size() as u64,
+        pinned.head
+    );
+    timeline.publish(AGENT, message(total)).await.unwrap();
+    let latest = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    let full = latest.manifest.replay("pi".into()).unwrap();
+    assert_eq!(full.size(), total + 1);
+    assert_eq!(
+        full.rows().unwrap().last().unwrap()["item"]["text"],
+        "partpart"
+    );
+    assert_eq!(
+        pinned.view.rows().unwrap().last().unwrap()["item"]["text"],
+        "part"
+    );
+    let restarted = DurableTimeline::new(timeline.storage.clone(), timeline.manager.clone());
+    for service in [&timeline, &restarted] {
+        let snap = service.request(AGENT, Command::Snapshot).await.unwrap();
+        assert!(snap.view.size() < HISTORY * 2);
+        let boundary = snap.view.folded_through();
+        assert!(boundary > 1);
+        for (direction, cursor, limit, whole) in [
+            ("tail", None, 18, false),
+            ("tail", None, 0, false),
+            ("tail", None, 1, true),
+            ("before", Some(boundary + 1), 18, false),
+            ("before", Some(boundary + 5), 18, false),
+            ("before", Some(boundary + 5), 2, true),
+            ("after", Some(boundary - 2), 18, false),
+            ("after", Some(boundary), 18, false),
+            ("after", Some(0), 0, false),
+        ] {
+            let expected = full
+                .select(
+                    direction,
+                    cursor,
+                    limit,
+                    whole,
+                    snap.head,
+                    paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES,
+                )
+                .unwrap();
+            let mut request =
+                json!({"agentId":AGENT,"direction":direction,"limit":limit,"wholeTurns":whole});
+            if let Some(seq) = cursor {
+                request["cursor"] = json!({"epoch":snap.epoch,"seq":seq});
+            }
+            let response = service
+                .fetch(&request, json!({"provider":"pi"}))
+                .await
+                .unwrap();
+            let page = &response["payload"];
+            assert_eq!(page["startCursor"]["seq"], json!(expected.start));
+            assert_eq!(page["endCursor"]["seq"], json!(expected.end));
+            assert_eq!(page["hasOlder"], expected.has_older);
+            assert_eq!(page["hasNewer"], expected.has_newer);
+            assert_eq!(page["entries"].as_array().unwrap(), &expected.entries);
+        }
+    }
+    assert_eq!(rewind(&timeline, "long", "first").await["retireFromSeq"], 1);
+    assert!(
+        timeline
+            .publish(AGENT, message(total + 1))
+            .await
+            .unwrap()
+            .is_null()
+    );
+    let after = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(after.view.size(), 0);
+    assert_eq!(
+        pinned.manifest.replay("pi".into()).unwrap().size(),
+        total + 1
+    );
+}

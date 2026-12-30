@@ -454,6 +454,29 @@ impl Projection {
         self.fold_prefix(count.min(self.rows.len().saturating_sub(1)));
     }
 
+    /// Bound the live writer's cache when the tail is an uninterrupted run
+    /// of projected assistant messages. The last assistant (also reachable
+    /// across trailing users) stays resident. No tool/plugin may still point
+    /// into the prefix, and retirement grouping needs its original anchors.
+    /// Cold pages and rewind must use the writer's pinned manifest.
+    pub fn trim_live_assistant_tail(&mut self, keep: usize) {
+        if keep == 0
+            || self.rows.len() < keep.saturating_add(keep / 4)
+            || !self.identities.is_empty()
+            || !self.retirements.is_empty()
+        {
+            return;
+        }
+        let cut = self.rows.len() - keep;
+        if self.rows[cut..]
+            .iter()
+            .rev()
+            .all(|row| row.kind() == "assistant_message")
+        {
+            self.fold_prefix(cut);
+        }
+    }
+
     fn fold_prefix(&mut self, cut: usize) {
         if cut == 0 || cut >= self.rows.len() {
             return;

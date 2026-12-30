@@ -209,7 +209,18 @@ impl State {
                     applied_after_seq: self.view.source_frontier(),
                     intent_id: intent_id.clone(),
                 };
-                let mut candidate = (*self.view).clone();
+                // Even a cut inside the live tail needs the earlier turn
+                // identities to decide which late events become tombstones.
+                let mut candidate = if self.view.folded_rows() == 0 {
+                    (*self.view).clone()
+                } else {
+                    let snapshot = self.manifest.clone().expect("loaded timeline manifest");
+                    let provider = self.view.provider().to_owned();
+                    tokio::task::spawn_blocking(move || snapshot.replay(provider))
+                        .await
+                        .map_err(|_| DispatchError::internal("Timeline reader failed"))?
+                        .map_err(crate::timeline_projection::error)?
+                };
                 candidate
                     .retire(&fact)
                     .map_err(crate::timeline_projection::error)?;

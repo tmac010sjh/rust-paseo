@@ -102,6 +102,9 @@ impl State {
                 }
                 prepared.push(result);
             }
+            if let Some(view) = Arc::get_mut(&mut candidate) {
+                view.trim_live_assistant_tail(HISTORY);
+            }
             Ok::<_, DispatchError>((candidate, prepared))
         })
         .await;

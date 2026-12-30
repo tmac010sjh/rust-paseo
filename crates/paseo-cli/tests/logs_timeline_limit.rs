@@ -284,7 +284,7 @@ async fn polling_tail_18_survives_a_late_update_outside_the_display_window() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn logs_tail_18_handles_fewer_equal_and_more_entries() {
-    for count in [0, 1, 17, 18, 19, 201] {
+    for count in [0, 1, 17, 18, 19, 201, 1001] {
         let rows: Vec<_> = (1..=count).map(message).collect();
         let f = Fixture::seed(&rows).await;
         assert_eq!(
@@ -292,6 +292,13 @@ async fn logs_tail_18_handles_fewer_equal_and_more_entries() {
             rows[count.saturating_sub(18)..]
         );
         assert!(f.snapshot(&["--tail", "0"]).is_empty());
+        if count == 1001 {
+            // Read across the daemon's resident assistant tail in both modes.
+            assert_eq!(f.snapshot(&["--tail", "801"]), rows[200..]);
+            let all = f.logs(&["--json"], true);
+            let snapshot: Value = serde_json::from_slice(&all.stdout).unwrap();
+            assert_eq!(snapshot["items"].as_array().unwrap(), &rows);
+        }
         f.shutdown().await;
     }
 }

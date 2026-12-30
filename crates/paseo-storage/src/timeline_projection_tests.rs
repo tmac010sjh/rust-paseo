@@ -334,3 +334,38 @@ fn retirement_count_budget_preserves_all_eligible_rows_and_allows_a_smaller_retr
     assert_eq!(view.rows().unwrap()[0]["item"]["callId"], "call-1");
     assert_eq!(view.head(), count + 1);
 }
+
+#[test]
+fn live_assistant_trim_keeps_identity_anchors_and_cross_user_merges() {
+    let assistant =
+        |i: u64| json!({"type":"assistant_message","messageId":format!("m{i}"),"text":"a"});
+    for anchor in [
+        tool("tool"),
+        json!({"type":"plugin","pluginId":"p","id":"id","kind":"k","version":1,"data":0}),
+    ] {
+        let mut view = Projection::new("pi".into());
+        view.append(&row(1, "t", anchor.clone())).unwrap();
+        for seq in 2..=20 {
+            view.append(&row(seq, "t", assistant(seq))).unwrap();
+            view.trim_live_assistant_tail(4);
+        }
+        view.append(&row(21, "t", anchor)).unwrap();
+        assert_eq!(view.folded_rows(), 0);
+        assert_eq!(view.rows().unwrap()[0]["seqEnd"], 21);
+    }
+    let mut view = Projection::new("pi".into());
+    for seq in 1..=20 {
+        view.append(&row(seq, "t", assistant(seq))).unwrap();
+        view.trim_live_assistant_tail(4);
+    }
+    assert_eq!(view.folded_through(), 16);
+    for seq in 21..=26 {
+        view.append(&row(seq, "t", json!({"type":"user_message","text":"next"})))
+            .unwrap();
+        view.trim_live_assistant_tail(4);
+    }
+    view.append(&row(27, "t", assistant(20))).unwrap();
+    let page = view.select("tail", None, 1, false, 27, MAX_BYTES).unwrap();
+    assert_eq!(page.start, Some(20));
+    assert_eq!(page.entries[0]["item"]["text"], "aa");
+}
