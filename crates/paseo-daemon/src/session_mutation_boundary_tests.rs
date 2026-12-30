@@ -163,24 +163,36 @@ async fn imported_pi_handle_rejects_duplicate_and_mismatched_archive_directory()
     assert_eq!(d.manager.list(true).await.len(), 1);
     assert!(!d.manager.get(id).await.unwrap().archived);
     let persistence = d.persistence_handle(&d.storage().agents.get(id).unwrap());
-    let resumed = d.dispatch(json!({
-        "type":"resume_agent_request",
-        "requestId":"resume-imported-pi",
-        "handle":persistence,
-    })).await;
+    let resumed = d
+        .dispatch(json!({
+            "type":"resume_agent_request",
+            "requestId":"resume-imported-pi",
+            "handle":persistence,
+        }))
+        .await;
     assert_eq!(resumed["payload"]["agentId"], id);
     assert_eq!(d.manager.list(true).await.len(), 1);
     d.archive_agent(id).await.unwrap();
     d.shutdown().await;
     drop(d);
     let reopened = SessionDispatcher::open(home.path()).await.unwrap();
-    let resumed = reopened.dispatch(json!({
-        "type":"resume_agent_request",
-        "requestId":"resume-imported-pi-after-restart",
-        "handle":persistence,
-    })).await;
+    let resumed = reopened
+        .dispatch(json!({
+            "type":"resume_agent_request",
+            "requestId":"resume-imported-pi-after-restart",
+            "handle":persistence,
+        }))
+        .await;
     assert_eq!(resumed["payload"]["agentId"], id);
-    assert!(reopened.storage().agents.get(id).unwrap().archived_at.is_none());
+    assert!(
+        reopened
+            .storage()
+            .agents
+            .get(id)
+            .unwrap()
+            .archived_at
+            .is_none()
+    );
     assert_eq!(reopened.manager.list(true).await.len(), 1);
     reopened.shutdown().await;
 }

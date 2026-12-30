@@ -1738,7 +1738,7 @@ mod codec_generation_tests;
 #[path = "warm_codex_tests.rs"]
 mod warm_codex;
 
-#[path = "resume_rejection_tests.rs"]
-mod resume_rejection_tests;
 #[path = "provider_cleanup_tests.rs"]
 mod provider_cleanup_tests;
+#[path = "resume_rejection_tests.rs"]
+mod resume_rejection_tests;

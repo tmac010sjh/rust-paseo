@@ -3,7 +3,7 @@ use crate::{
     discovery_query::{cwd_matches, metadata_fields},
     workspace_activity::{History, WorkspaceActivity},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 #[tokio::test]
 async fn rejected_paths_never_reserve_the_project_or_workspace_id() {

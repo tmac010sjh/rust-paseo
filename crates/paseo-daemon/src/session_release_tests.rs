@@ -88,15 +88,17 @@ async fn missed_directory_or_label_change_stops_the_socket_and_reconnect_reads_t
 async fn session_release_routes_all_three_domain_ids_and_acks_each_only_once() {
     let home = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
-    assert!(tokio::process::Command::new("/usr/bin/git")
-        .args(["init", "-q"])
-        .arg(root.path())
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .status()
-        .await
-        .unwrap()
-        .success());
+    assert!(
+        tokio::process::Command::new("/usr/bin/git")
+            .args(["init", "-q"])
+            .arg(root.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .status()
+            .await
+            .unwrap()
+            .success()
+    );
     let d = SessionDispatcher::open(home.path()).await.unwrap();
     let service = TerminalService::new(home.path());
     let guard = ResourceLocks::default().lock("ws".into()).await;
