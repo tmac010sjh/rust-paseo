@@ -204,7 +204,16 @@ def run_owned_tree(argv, *, isolated_helper=False, timeout_seconds=10.0,
         nonlocal all_reaped, root_recorded
         while True:
             try:
-                pid, status, usage = os.wait4(-1, os.WNOHANG)
+                # On Linux an exit can become waitable before the dying task
+                # finishes its last scheduler tick. Reaping in that interval
+                # can give wait4 and RUSAGE_CHILDREN different CPU totals.
+                # Leave the zombie owned by this single-threaded subreaper,
+                # yield once, then collect the very same PID and its usage.
+                pending = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                if pending is None:
+                    return
+                time.sleep(0)
+                pid, status, usage = os.wait4(pending.si_pid, os.WNOHANG)
             except InterruptedError:
                 continue
             except ChildProcessError:

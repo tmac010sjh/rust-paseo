@@ -794,8 +794,8 @@
         "47c374a74a6aaeafee7efafafdbbcfb65afbf021afbf6d1b85cb287b7d92e9b8"
       ],
       "scripts/tests/test_bench_cpu_workers.py": [
-        7,
-        "6d917f1319dde6b5a97120a02b1a35f915309e92e4ba4de0d7fcdac169449467"
+        8,
+        "44d6a744fd4535118937f7b8d8a0c3ac15f22a31b9e829a808aff5eb1f0d4a87"
       ],
       "scripts/tests/test_bench_daemon_rss.py": [
         43,

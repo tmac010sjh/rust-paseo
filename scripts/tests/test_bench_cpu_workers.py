@@ -54,6 +54,21 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         await self.workers.close()
         self.assertFalse(Path(f'/proc/{parent1}').exists())
 
+    async def test_short_exits_match_kernel_and_reject_changed_usage(self):
+        for _ in range(100):
+            result = await run_owned_tree_async(['/usr/bin/true'], cwd=self.root, env=self.env,
+                                                workers=self.workers)
+            self.assertEqual(result.report['root_exit_code'], 0)
+            self.assertTrue(result.trace['all_children_reaped'])
+            self.assertTrue(result.report['workload_successful'], result.report['issues'])
+            self.assertTrue(result.report['kernel_usage_matches'])
+        # Reconciliation must still catch a discrepancy beyond one us per row.
+        trace = result.trace
+        trace['children_usage_after']['user_us'] += 3
+        rejected = account_lifecycle(trace)
+        self.assertFalse(rejected['workload_successful'])
+        self.assertIn('kernel_usage_mismatch', rejected['issues'])
+
     async def test_overlapping_requests_do_not_serialize(self):
         # Each real CLI waits on the other. A single queued collector cannot
         # produce either success. No networking or external daemon involved.
