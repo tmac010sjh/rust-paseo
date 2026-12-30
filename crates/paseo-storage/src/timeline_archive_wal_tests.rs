@@ -39,21 +39,23 @@ async fn prepared_transition_rejects_mixed_receipts_and_foreign_temporaries() {
         ]
         .map(|p| fs::read(p).unwrap())
     };
-    let reject = |bytes: &[u8]| {
+    let reject_as = |bytes: &[u8], expected: &str| {
         fs::write(&wal, bytes).unwrap();
         let before = read();
-        assert!(matches!(
-            recover(&path),
-            Err(StorageError::Invalid("invalid timeline trim transition"))
-        ));
+        let error = recover(&path).unwrap_err();
+        assert!(
+            matches!(error, StorageError::Invalid(reason) if reason == expected),
+            "expected {expected}, got {error:?}"
+        );
         assert_eq!(fs::read(&wal).unwrap(), bytes);
         assert_eq!(read(), before);
     };
+    let reject = |bytes: &[u8]| reject_as(bytes, "invalid timeline trim transition");
     reject(&vec![0; MAX_WAL as usize + 1]);
     let mut stale = load();
     stale.checksum[0] ^= 1;
     reject(&serde_json::to_vec(&stale).unwrap());
-    let changes: [fn(&mut Transition); 10] = [
+    let changes: [fn(&mut Transition); 9] = [
         |t| t.version += 1,
         |t| t.next.cut.version = 1,
         |t| t.next.cut.before[0] ^= 1,
@@ -63,7 +65,6 @@ async fn prepared_transition_rejects_mixed_receipts_and_foreign_temporaries() {
         |t| t.generation += 1,
         |t| t.history[0] ^= 1,
         |t| t.temporary = "agent.jsonl".into(),
-        |t| t.next.cut.after[1] ^= 1,
     ];
     for change in changes {
         let mut j = load();
@@ -73,6 +74,25 @@ async fn prepared_transition_rejects_mixed_receipts_and_foreign_temporaries() {
         }
         j.checksum = j.transition.checksum().unwrap();
         reject(&serde_json::to_vec(&j).unwrap());
+    }
+    // Flipping an inode bit can turn the temporary into the current hot
+    // file on filesystems that assign adjacent inode numbers. A self-swap
+    // fails receipt validation; a distinct foreign file must reach rollback.
+    let foreign = tempfile::tempfile_in(dir).unwrap();
+    let foreign_id = identity(&foreign.metadata().unwrap());
+    let hot_id = identity(&path.metadata().unwrap());
+    for (after, expected) in [
+        (hot_id, "invalid timeline trim receipt or source"),
+        (foreign_id, "invalid timeline trim transition"),
+    ] {
+        let mut j = load();
+        let next = &mut j.transition.next;
+        assert_eq!(next.cut.before, hot_id);
+        assert_ne!(next.cut.after, after);
+        next.cut.after = after;
+        next.token = super::super::commitment(&next.cut).unwrap();
+        j.checksum = j.transition.checksum().unwrap();
+        reject_as(&serde_json::to_vec(&j).unwrap(), expected);
     }
     let receipt = path.with_extension("trim.json");
     let old = fs::read(&receipt).unwrap();
