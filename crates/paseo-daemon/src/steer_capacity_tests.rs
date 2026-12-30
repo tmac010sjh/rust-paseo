@@ -114,7 +114,7 @@ async fn archive_between_visibility_check_and_queue_read_rejects_without_a_recei
         .await
         .unwrap();
     drop(lock);
-    let error = send.await.err().expect("archived agent admitted");
+    let error = send.await.expect_err("archived agent admitted");
     assert_eq!(error.code, "CONFLICT");
     assert_eq!(error.message, "Agent is archived");
     assert!(queue.list(id).await.unwrap().is_empty());

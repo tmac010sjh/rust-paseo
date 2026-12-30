@@ -1091,42 +1091,53 @@ mod tests {
             assert!(output.status.success());
         };
         git(&["init", "-b", "main"]);
-        let marker = temp.path().join("status-called");
-        let wrapper = temp.path().join("git-wrapper");
-        std::fs::write(
-            &wrapper,
-            format!(
-                "#!/bin/sh\nfor arg in \"$@\"; do\n  if [ \"$arg\" = status ]; then\n    touch '{}'\n    sleep 2\n  fi\ndone\nexec /usr/bin/git \"$@\"\n",
-                marker.display()
-            ),
-        )
-        .unwrap();
-        let mut permissions = std::fs::metadata(&wrapper).unwrap().permissions();
-        permissions.set_mode(0o700);
-        std::fs::set_permissions(&wrapper, permissions).unwrap();
-        let git = GitService::new(GitServiceOptions {
-            git_program: wrapper,
-            ..Default::default()
-        })
-        .unwrap();
+        let slow_git = |name: &str| {
+            let marker = temp.path().join(format!("{name}-called"));
+            let wrapper = temp.path().join(name);
+            std::fs::write(
+                &wrapper,
+                r#"#!/bin/sh
+for arg do
+    if [ "$arg" = status ]; then
+        touch "$0-called"
+        sleep 2
+    fi
+done
+exec /usr/bin/git "$@"
+"#,
+            )
+            .unwrap();
+            let mut permissions = std::fs::metadata(&wrapper).unwrap().permissions();
+            permissions.set_mode(0o700);
+            std::fs::set_permissions(&wrapper, permissions).unwrap();
+            let git = GitService::new(GitServiceOptions {
+                git_program: wrapper,
+                ..Default::default()
+            })
+            .unwrap();
+            (git, marker)
+        };
+        // Dropping the waiter need not cancel the singleflight worker. Keep
+        // this probe alive to completion, with separate marker and cache.
+        let (probe, probe_marker) = slow_git("probe");
+        let status = probe.status(&repo);
+        tokio::pin!(status);
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(100), &mut status)
+                .await
+                .is_err(),
+            "the controlled status command must reproduce the old timeout"
+        );
+        tokio::time::timeout(std::time::Duration::from_secs(5), status)
+            .await
+            .expect("slow status probe must terminate")
+            .expect("control must run the real status command");
+        assert!(probe_marker.exists(), "control did not invoke git status");
+
+        let (git, marker) = slow_git("placement");
         let home = tempfile::tempdir().unwrap();
         let storage = Storage::open(home.path()).await.unwrap();
         let directory = PersistentDirectory::new(storage, git);
-
-        // This is the failure mode of the old placement implementation: the
-        // optional status lookup can consume the whole request deadline.
-        assert!(
-            tokio::time::timeout(
-                std::time::Duration::from_millis(100),
-                directory.git.status(&repo),
-            )
-            .await
-            .is_err(),
-            "the controlled status command must reproduce the old timeout"
-        );
-        // Clear any marker created by the timeout-reproduction probe so we strictly
-        // verify that create_workspace itself never invokes git status.
-        let _ = std::fs::remove_file(&marker);
 
         let workspace = tokio::time::timeout(
             std::time::Duration::from_millis(500),

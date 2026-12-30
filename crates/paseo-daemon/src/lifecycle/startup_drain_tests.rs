@@ -54,7 +54,7 @@ async fn shutdown_and_lost_pid_during_startup_never_publish_ready() {
         if stop {
             assert!(result.is_ok());
         } else {
-            let error = result.err().expect("published with lost PID");
+            let error = result.expect_err("published with lost PID");
             assert_eq!(error.stage, "server_identity_publish");
             assert_eq!(error.error.kind(), io::ErrorKind::AlreadyExists);
         }

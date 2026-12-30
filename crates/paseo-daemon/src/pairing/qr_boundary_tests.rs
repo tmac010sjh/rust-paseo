@@ -36,11 +36,13 @@ fn corrupted_format_and_segment_lengths_fail_without_a_partial_payload() {
             broken[y + QR_MARGIN][x + QR_MARGIN] ^= true;
         }
         broken
-            .chunks_exact(2)
-            .map(|pair| {
-                let body: String = pair[0]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[top, bottom]| {
+                let body: String = top
                     .iter()
-                    .zip(&pair[1])
+                    .zip(bottom)
                     .map(|(&a, &b)| match (a, b) {
                         (true, true) => '█',
                         (true, false) => '▀',

@@ -162,7 +162,10 @@ async fn compound_agent_rejection_preserves_one_workspace_and_fences_replay_afte
         )
     );
     assert_eq!(git(&repo, &["worktree", "list", "--porcelain"]), worktrees);
-    assert_eq!(d.storage().workspaces.list_active(), [ws.clone()]);
+    assert_eq!(
+        d.storage().workspaces.list_active(),
+        std::slice::from_ref(&ws)
+    );
     assert!(d.storage().agents.list_all().is_empty());
     let cwd = &ws["cwd"];
     let attached = d

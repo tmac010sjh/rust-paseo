@@ -214,7 +214,7 @@ async fn failed_turn_is_reported_once_even_after_late_cancel_and_reopening() {
     assert_eq!(d.dispatch(wait).await["payload"]["error"], summary);
     let rows = d.storage().timelines.tail(AGENT, 20).await.unwrap().rows;
     assert_eq!(rows.len(), 8);
-    for pair in rows.chunks_exact(2) {
+    for pair in rows.as_chunks::<2>().0 {
         assert_eq!(pair[0].entry.item["type"], "user_message");
         assert_eq!(pair[1].entry.item["type"], "error");
         assert!(
