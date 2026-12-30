@@ -115,6 +115,9 @@ def main():
         env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL=incremental, RUST_TEST_THREADS='1')
         split = env.get('RUST_PASEO_SPLIT_TEST', '1').strip().lower() not in ('0', 'false', 'no')
         if split and Path(__file__).with_name('cargo_queue.py').is_file():
+            # The queue prunes after rustdoc, before launching the collected
+            # test binaries. Keep them all available for this invocation.
+            env['RUST_PASEO_POST_BUILD_PRUNE'] = '0'
             return run_single_pass(base_cmd, env)
         # Portable checkout without the local queue, or an explicit split opt-out.
         for name, seconds, command in phases:

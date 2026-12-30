@@ -670,3 +670,186 @@ async fn request_timeout_maps_to_safe_daemon_timeout_error() {
     );
     task.abort();
 }
+
+#[tokio::test]
+async fn late_success_cannot_complete_the_next_request_after_timeout() {
+    let home = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let target = DaemonTarget::Endpoint {
+        address: format!("ws://{}/ws", listener.local_addr().unwrap()),
+    };
+    let server = async {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut ws = accept_async(stream).await.unwrap();
+        let decode =
+            |frame: Message| serde_json::from_str::<Value>(frame.to_text().unwrap()).unwrap();
+        let hello = decode(ws.next().await.unwrap().unwrap());
+        assert_eq!(hello["type"], "hello");
+        assert!(hello.get("auth").is_none());
+        let frame = |kind: &str, payload: Value| {
+            Message::text(
+                json!({"type":"session","message":{"type":kind,"payload":payload}}).to_string(),
+            )
+        };
+        ws.send(frame("status", json!({"status":"server_info"})))
+            .await
+            .unwrap();
+        let mut ids = Vec::new();
+        // Withhold the first reply until the client has moved on. No timer in
+        // the peer races the client's timeout, even on a loaded machine.
+        for agent in ["first", "second"] {
+            let request = decode(ws.next().await.unwrap().unwrap());
+            let message = &request["message"];
+            assert_eq!(message["type"], "cancel_agent_request");
+            assert_eq!(message["agentId"], agent);
+            ids.push(message["requestId"].as_str().unwrap().to_owned());
+        }
+        assert_ne!(ids[0], ids[1]);
+        for (id, accepted) in ids.into_iter().zip([true, false]) {
+            ws.send(frame(
+                "cancel_agent_response",
+                json!({"requestId":id,"accepted":accepted}),
+            ))
+            .await
+            .unwrap();
+        }
+    };
+    let caller = async {
+        let mut client = Client::connect(&target, home.path()).await.unwrap();
+        let request = |id: &str| json!({"type":"cancel_agent_request","agentId":id});
+        let expired = client
+            .request(request("first"), Duration::from_millis(100))
+            .await
+            .unwrap_err();
+        assert_eq!(expired.code, "DAEMON_REQUEST_TIMEOUT");
+        assert!(client.request_interrupted);
+        let refused = client
+            .request(request("second"), Duration::from_secs(3))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refused,
+            CliError::new("DAEMON_REQUEST_FAILED", "Daemon rejected the request")
+        );
+        assert!(!client.request_interrupted);
+        assert!(client.events.is_empty());
+    };
+    timeout(Duration::from_secs(8), async {
+        tokio::join!(server, caller)
+    })
+    .await
+    .expect("request or late response stalled");
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn zero_heartbeat_keeps_the_request_deadline_and_marks_interruption() {
+    let (mut client, peer) = connected_peer().await;
+    let mut callbacks = 0;
+    let error = client
+        .request_with_heartbeat_callback(
+            json!({"type":"wait_for_finish_request","agentId":"idle"}),
+            Duration::from_millis(50),
+            Duration::ZERO,
+            || callbacks += 1,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "DAEMON_REQUEST_TIMEOUT");
+    assert!(client.request_interrupted);
+    assert_eq!(callbacks, 0);
+    drop(client);
+    timeout(Duration::from_secs(3), peer)
+        .await
+        .unwrap()
+        .unwrap();
+}
+
+#[tokio::test]
+async fn unpublished_endpoint_expires_without_mutating_the_live_record() {
+    let home = tempfile::tempdir().unwrap();
+    let id = paseo_daemon::lifecycle::pid::process_identity(std::process::id()).unwrap();
+    let instance = json!({"pid":id.pid,"uid":id.uid,"startedAt":"now","hostname":"local",
+        "listen":null,"bootId":id.boot_id,"processStartTicks":id.start_ticks});
+    let file = home.path().join("paseo.pid");
+    let original = instance.to_string();
+    std::fs::write(&file, &original).unwrap();
+    let target = DaemonTarget::Local {
+        home: home.path().to_owned(),
+    };
+    let start = Instant::now();
+    let error = timeout(Duration::from_secs(10), endpoint(&target))
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(error.code, "DAEMON_RECOVERING");
+    assert!(start.elapsed() >= ENDPOINT_READINESS_TIMEOUT);
+    assert_eq!(std::fs::read_to_string(file).unwrap(), original);
+}
+
+#[tokio::test]
+async fn a_failed_preferred_socket_does_not_redirect_a_retry_to_tcp() {
+    let home = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let record = json!({"listen":listener.local_addr().unwrap().to_string(),"unixSocket":home.path().join("missing.sock")});
+    std::fs::write(home.path().join("paseo.pid"), record.to_string()).unwrap();
+    let target = DaemonTarget::Local {
+        home: home.path().into(),
+    };
+    let failure = timeout(
+        Duration::from_secs(2),
+        Client::connect_inner(&target, home.path(), false, false),
+    )
+    .await
+    .unwrap()
+    .err()
+    .unwrap();
+    assert_eq!(failure.error.code, "DAEMON_UNREACHABLE");
+    assert!(
+        timeout(Duration::from_millis(100), listener.accept())
+            .await
+            .is_err()
+    );
+    let peer = one_connection_hello(listener).await;
+    let client = Client::probe(&target, home.path()).await.unwrap();
+    assert_eq!(client.info["status"], "server_info");
+    assert_eq!(peer.await.unwrap()["type"], "hello");
+}
+
+#[tokio::test]
+async fn a_closed_socket_marks_delivery_unknown_and_invalid_local_requests_do_not() {
+    let (mut client, peer) = connected_peer().await;
+    client.socket.close(None).await.unwrap();
+    timeout(Duration::from_secs(3), async {
+        assert!(matches!(
+            client.socket.next().await,
+            Some(Ok(Message::Close(_)))
+        ));
+        assert!(client.socket.next().await.is_none());
+    })
+    .await
+    .expect("close handshake did not finish");
+    let failure = client
+        .request(
+            json!({"type":"cancel_agent_request","agentId":"test"}),
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(failure.code, "DAEMON_CONNECTION_LOST");
+    assert!(client.request_interrupted);
+    let failure = client
+        .request(
+            json!({"type":"cancel_agent_request"}),
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(failure.code, "INVALID_REQUEST");
+    assert!(!client.request_interrupted);
+    drop(client);
+    timeout(Duration::from_secs(3), peer)
+        .await
+        .unwrap()
+        .unwrap();
+}

@@ -77,8 +77,11 @@ async fn concurrent_persistent_pi_handshake_timeouts_reap_and_recover() {
     use paseo_providers::{ProviderError, startup::StartupCategory};
     for round in 0..4 {
         let mut starts = tokio::task::JoinSet::new();
-        for _ in 0..4 {
-            starts.spawn(async {
+        // A concurrent fork can briefly inherit another fixture's writable
+        // descriptor and make exec fail with ETXTBSY. Finish every script
+        // before starting any processes, keeping all handshakes concurrent.
+        let fixtures: Vec<_> = (0..4)
+            .map(|_| {
                 let mut h = Harness::with_request_timeout(
                     "stubborn_handshake",
                     8,
@@ -88,6 +91,11 @@ async fn concurrent_persistent_pi_handshake_timeouts_reap_and_recover() {
                     "FAKE_CHILD_PID".into(),
                     h.root.join("child.pid").to_string_lossy().into_owned(),
                 );
+                h
+            })
+            .collect();
+        for h in fixtures {
+            starts.spawn(async move {
                 let result = timeout(
                     Duration::from_secs(5),
                     h.provider.open_session(h.config.clone()),

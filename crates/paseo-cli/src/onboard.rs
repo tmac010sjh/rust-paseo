@@ -7,7 +7,11 @@ use crate::{
     target::DaemonTarget,
 };
 use serde_json::{Value, json};
-use std::{io::IsTerminal, os::unix::fs::OpenOptionsExt, path::Path};
+use std::{
+    io::{IsTerminal, Write},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
 
 const MAX_CONFIG: u64 = 1024 * 1024;
 
@@ -161,14 +165,21 @@ fn write_config(home: &Path, value: &Value) -> Result<(), CliError> {
             "Cannot encode daemon configuration",
         )
     })?;
+    let save_error = || {
+        err(
+            "ONBOARD_CONFIG_WRITE_FAILED",
+            "Cannot save daemon configuration",
+        )
+    };
+    // Only a successful exclusive create gives us a temporary file to remove.
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&tmp)
+        .map_err(|_| save_error())?;
     let result = (|| -> std::io::Result<()> {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&tmp)?;
-        use std::io::Write;
         f.write_all(&bytes)?;
         f.sync_all()?;
         std::fs::rename(&tmp, &path)?;
@@ -176,10 +187,7 @@ fn write_config(home: &Path, value: &Value) -> Result<(), CliError> {
     })();
     if result.is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return Err(err(
-            "ONBOARD_CONFIG_WRITE_FAILED",
-            "Cannot save daemon configuration",
-        ));
+        return Err(save_error());
     }
     Ok(())
 }
@@ -427,26 +435,33 @@ pub async fn execute(
         .map_err(|_| err("ONBOARD_START_FAILED", "Cannot inspect selected daemon"))?
         .and_then(|value| value["listen"].as_str().map(str::to_owned));
     let data = json!({"url":url,"qr":qr,"relayEnabled":offer["relayEnabled"],"listen":listen,"pid":pid,"alreadyRunning":was_running,"note":qr_note});
+    let mut out = std::io::stdout().lock();
+    let failed = |_| err("OUTPUT_FAILED", "Cannot write output");
     if global.json || global.effective_format() == crate::args::Format::Json {
-        println!(
-            "{}",
-            serde_json::to_string(&data).unwrap_or_else(|_| "{}".into())
-        );
+        writeln!(out, "{data}").map_err(failed)?;
     } else {
         if display_qr {
-            println!("Scan to pair:\n{}", qr.unwrap());
+            writeln!(out, "Scan to pair:\n{}", qr.unwrap()).map_err(failed)?;
         }
         if let Some(url) = url {
-            println!(
+            writeln!(out,
                 "Pairing link:\n{url}\nTreat this pairing link like a password; anyone with it can pair a client."
-            );
+            ).map_err(failed)?;
         }
         if let Some(note) = qr_note {
-            println!("{note}");
+            writeln!(out, "{note}").map_err(failed)?;
         } else if args.no_relay {
-            println!("Relay pairing skipped because --no-relay was provided.");
+            writeln!(
+                out,
+                "Relay pairing skipped because --no-relay was provided."
+            )
+            .map_err(failed)?;
         }
-        println!("Next steps: open the Paseo app and scan the QR code or use the pairing link.");
+        writeln!(
+            out,
+            "Next steps: open the Paseo app and scan the QR code or use the pairing link."
+        )
+        .map_err(failed)?;
     }
     Ok(())
 }
@@ -454,6 +469,19 @@ pub async fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn failed_rename_only_removes_our_temporary_file() {
+        let home = tempfile::tempdir().unwrap();
+        let target = home.path().join("config.json");
+        std::fs::create_dir(&target).unwrap();
+        let marker = target.join("keep");
+        std::fs::write(&marker, b"original").unwrap();
+        let error = write_config(home.path(), &serde_json::json!({"version":1})).unwrap_err();
+        assert_eq!(error.code, "ONBOARD_CONFIG_WRITE_FAILED");
+        assert_eq!(std::fs::read(marker).unwrap(), b"original");
+        assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
+    }
+
     #[test]
     fn pairing_rpc_errors_are_stable_and_do_not_echo_remote_details() {
         let result = pairing_offer_result(Err(CliError::new(

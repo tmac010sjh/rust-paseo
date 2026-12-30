@@ -150,3 +150,93 @@ fn process_check_requires_a_verifiable_identity_before_reporting_a_live_process(
     .unwrap();
     assert_eq!(check_process(home.path()).status, Status::Ok);
 }
+
+#[test]
+fn reject_empty_too_long_or_incomplete_versions_and_skip_unknown_disk() {
+    for invalid in ["", "1..3", "1.2", "1.2.3.4", "1.2.1234567890"] {
+        assert!(!safe_version(invalid));
+    }
+    let check = check_disk(Path::new(""));
+    assert_eq!(check.status, Status::Skipped);
+    assert!(check.message.contains("no existing home ancestor"));
+    // procfs reports zero allocatable bytes. Read stats only, never write to it.
+    #[cfg(target_os = "linux")]
+    {
+        let low = check_disk(Path::new("/proc/self"));
+        assert_eq!(low.status, Status::Warning);
+        assert_eq!(low.details.unwrap()["availableBytes"], 0);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn home_access_and_core_file_errors_take_priority_over_mode_warning() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("isolated");
+    fs::create_dir(&home).unwrap();
+    let mode = |bits| fs::set_permissions(&home, fs::Permissions::from_mode(bits)).unwrap();
+    if unsafe { libc::geteuid() } != 0 {
+        for (bits, readable, writable) in [(0o300, false, true), (0o500, true, false)] {
+            mode(bits);
+            let check = check_home(&home);
+            mode(0o700);
+            assert_eq!(check.status, Status::Error);
+            assert_eq!(
+                check.details.unwrap(),
+                json!({"path":home,"readable":readable,"writable":writable})
+            );
+        }
+    }
+    mode(0o770);
+    let file = home.join("config.json");
+    fs::write(&file, b"{}").unwrap();
+    assert_eq!(check_home(&home).status, Status::Warning);
+    let large = fs::File::create(&file).unwrap();
+    large.set_len(1024 * 1024 + 1).unwrap();
+    let check = check_home(&home);
+    assert_eq!(check.status, Status::Error);
+    assert!(check.message.contains("1 MiB"));
+    assert_eq!(large.metadata().unwrap().len(), 1024 * 1024 + 1);
+    let target = root.path().join("original");
+    fs::write(&target, b"{}").unwrap();
+    fs::remove_file(&file).unwrap();
+    symlink(&target, &file).unwrap();
+    assert_eq!(check_home(&home).status, Status::Error);
+    assert_eq!(fs::read_link(&file).unwrap(), target);
+    fs::remove_file(&file).unwrap();
+    symlink(&file, &file).unwrap();
+    let check = check_home(&file);
+    assert_eq!(check.status, Status::Error);
+    assert_eq!(check.message, "Paseo home directory cannot be inspected.");
+}
+
+#[test]
+fn diagnostic_distinguishes_incomplete_and_stale_legacy_owners() {
+    let home = tempfile::tempdir().unwrap();
+    let file = home.path().join("paseo.pid");
+    let id = paseo_daemon::lifecycle::pid::process_identity(std::process::id()).unwrap();
+    let record = json!({"pid":id.pid,"uid":id.uid,"bootId":"old-boot","startTicks":id.start_ticks});
+    for (key, bad) in [
+        ("pid", json!(1)),
+        ("pid", json!(2147483648_u64)),
+        ("uid", Value::Null),
+        ("bootId", json!("")),
+        ("startTicks", json!("")),
+    ] {
+        let mut incomplete = record.clone();
+        incomplete[key] = bad;
+        std::fs::write(&file, incomplete.to_string()).unwrap();
+        let check = check_process(home.path());
+        assert_eq!(check.status, Status::Warning);
+        assert!(check.message.contains("incomplete"));
+    }
+    std::fs::write(&file, record.to_string()).unwrap();
+    let check = check_process(home.path());
+    assert_eq!(check.status, Status::Warning);
+    assert!(check.message.contains("stale"));
+    assert_eq!(std::fs::read_to_string(file).unwrap(), record.to_string());
+}

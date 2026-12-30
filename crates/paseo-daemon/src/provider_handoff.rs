@@ -440,6 +440,105 @@ pub(crate) fn render(handoff: &Value, prompt: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn host_operator_reopened_queue_keeps_human_and_qualified_messages_distinct() {
+        use crate::durable_queue::{DurableQueue, QueuedTurn};
+        use paseo_protocol::host_operator::delivery::{MarkedDelivery, delivery_id};
+
+        let home = tempfile::tempdir().unwrap();
+        let queue = DurableQueue::new(home.path().join("queue"));
+        let sender = json!({"kind":"agent_message","agentId":"peer","serverId":"remote"});
+        for (id, text, sender) in [
+            ("a", "/review", sender),
+            ("b", "ordinary", json!({"kind":"user"})),
+            (
+                "c",
+                "follow up",
+                json!({"kind":"agent_message","agentId":"local","title":"Local agent"}),
+            ),
+        ] {
+            let turn = QueuedTurn {
+                id: id.into(),
+                message_id: Some(id.into()),
+                seq: 0,
+                text: text.into(),
+                sender,
+                fingerprint: format!("fp-{id}"),
+                enqueued_at: crate::dispatch::now(),
+                images: vec![],
+                held: false,
+                dispatching: false,
+                urgent: false,
+                provider_switch: None,
+                session_mode: None,
+            };
+            queue.enqueue("recipient", turn).await.unwrap();
+        }
+        drop(queue);
+        let reopened = DurableQueue::new(home.path().join("queue"));
+        let batch = reopened.claim_batch("recipient", None).await.unwrap();
+        assert_eq!(batch.len(), 3);
+        let mut rows = Vec::new();
+        let mut prompts = Vec::new();
+        for turn in &batch {
+            let sender = serde_json::from_value::<paseo_protocol::QueuedMessageSender>(
+                turn.payload()["sender"].take(),
+            )
+            .unwrap();
+            let sender = serde_json::to_value(sender).unwrap();
+            let marked = MarkedDelivery::from_queued(&sender, &turn.id, &turn.text, true)
+                .unwrap()
+                .unwrap();
+            let item = marked.timeline_item();
+            assert_eq!(delivery_id(&item), turn.message_id.as_deref());
+            rows.push(json!({"item":item}));
+            prompts.push(marked.prompt());
+        }
+        assert_eq!(
+            entries(&rows),
+            [
+                "[Message received] peer",
+                "/review",
+                "[User] ordinary",
+                "[Message received] Local agent",
+                "follow up"
+            ]
+        );
+        assert_eq!(
+            rows[0]["item"]["agentMessage"]["sender"]["serverId"],
+            "remote"
+        );
+        assert!(prompts[0].contains("source-server-id=\"remote\""));
+        assert!(prompts[1].contains("kind=\"user-message\""));
+        assert!(prompts[2].contains("source-agent-title=\"Local agent\""));
+    }
+
+    #[test]
+    fn host_operator_handoff_keeps_agent_and_human_roles_separate() {
+        use paseo_protocol::host_operator::{MessageOrigin, delivery::MarkedDelivery};
+        let origin = MessageOrigin::Agent {
+            id: "sender",
+            server: Some("source-host"),
+        };
+        let message = MarkedDelivery::new(origin, "id", "peer text", None).unwrap();
+        // A human can paste an entire marker. Never infer the sending role
+        // from text, nor look up a qualified sender's title on this host.
+        let copied = message.prompt();
+        let rows = [
+            json!({"item":message.timeline_item()}),
+            json!({"item":{"type":"user_message","text":copied}}),
+        ];
+        assert_eq!(
+            entries(&rows),
+            [
+                "[Message received] sender".to_owned(),
+                "peer text".to_owned(),
+                format!("[User] {copied}"),
+            ]
+        );
+    }
+
     #[test]
     fn released_handoff_oracle_matches_all_attachments_budgets_and_summaries() {
         let fixture: Value = serde_json::from_str(include_str!(

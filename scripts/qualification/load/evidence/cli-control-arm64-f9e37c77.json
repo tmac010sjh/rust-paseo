@@ -1,0 +1,66 @@
+{
+  "kind": "cli_wait4_diagnostic",
+  "eligible": false,
+  "admissible": false,
+  "reproduced": true,
+  "sha": "f9e37c77ea739703ea2149b3dd414dcc37e7c76a",
+  "target": "aarch64-unknown-linux-gnu",
+  "archive_sha256": "97f585520d563cc140fc8e3ef37751117f297f6e3791b693b1640545a25eecc4",
+  "package_binary_sha256": "2022f5c25f837416f9f88e5a2e324b7a492134cd6077c0c1fd5dfd8b1f778930",
+  "live_binary_sha256": "2022f5c25f837416f9f88e5a2e324b7a492134cd6077c0c1fd5dfd8b1f778930",
+  "config": {
+    "duration": 30,
+    "warmup": 5.0,
+    "idle_seconds": 2.0,
+    "connections": 50,
+    "short_rate": 20.0,
+    "request_rate": 1.0,
+    "agents": 10,
+    "stream_hz": 20.0,
+    "payload_bytes": 128,
+    "timeout": 2.0,
+    "max_inflight": 256,
+    "cold_runs": 20
+  },
+  "elapsed_seconds": 30.86774256126955,
+  "lifecycle": {
+    "startup_seconds": 2.1432204423472285,
+    "shutdown_seconds": 1.2149604219011962,
+    "total_wall_seconds": 42.21304809534922,
+    "owned_daemon_reaped": true,
+    "temporary_root_removed": true
+  },
+  "cli": {
+    "offered": 600,
+    "succeeded": 599,
+    "errors": 1,
+    "timeouts": 0,
+    "overload": 0
+  },
+  "ledger": {
+    "accounted_invocations": 600,
+    "failed_invocations": 1,
+    "collection_errors": 0,
+    "cancelled_invocations": 0,
+    "kernel_usage_matches": false
+  },
+  "rejected_results": 1,
+  "accounting_only": 1,
+  "accounting_only_by_operation": {
+    "workspace_ls": 1
+  },
+  "examples": [
+    {
+      "operation": "workspace_ls",
+      "exit_code": 0,
+      "response_valid": true,
+      "wait4_records": 1,
+      "kernel_minus_wait4": {
+        "user_us": -3,
+        "system_us": -4
+      },
+      "accounting_only": true
+    }
+  ],
+  "no_orphans": true
+}

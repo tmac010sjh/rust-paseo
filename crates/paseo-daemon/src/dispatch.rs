@@ -27,6 +27,12 @@ pub(crate) type Result<T> = std::result::Result<T, DispatchError>;
 // Enable only once every owned subscription family is integrated.
 pub(crate) const OWNED_SUBSCRIPTIONS: bool = true;
 
+enum SendPath<'a> {
+    Standalone,
+    Direct(&'a crate::session_context::SessionContext),
+    Link { producer: Option<&'a str> },
+}
+
 #[derive(Clone, Debug, thiserror::Error)]
 #[error("{message}")]
 pub struct DispatchError {
@@ -139,7 +145,7 @@ pub struct SessionDispatcher {
     labels: workspace_labels::Labels,
     git_execution: crate::git_execution::GitExecution,
     checkout_pipeline: crate::checkout_pipeline::CheckoutPipeline,
-    hosts: HostStore,
+    hosts: Arc<HostStore>,
     manager: Arc<AgentManager>,
     timeline: Arc<crate::durable_timeline::DurableTimeline>,
     providers: ProviderRuns,
@@ -404,6 +410,7 @@ impl SessionDispatcher {
     }
 
     pub async fn shutdown(&self) {
+        self.hosts.shutdown().await;
         self.checkout_pipeline.shutdown();
         tokio::join!(
             self.provider_catalog.shutdown(),
@@ -464,7 +471,7 @@ impl SessionDispatcher {
     /// configured daemon policy requires protected relay endpoint security.
     pub fn initial_state_with_relay(&self, relay_protected_security: bool) -> Value {
         let password = self.password_status();
-        json!({"type":"status", "payload": {
+        let mut info = json!({"type":"status", "payload": {
             "status":"server_info", "protocolVersion":1, "serverId":self.server_id,
             "version":env!("CARGO_PKG_VERSION"),
             "passwordConfigured":password.configured, "passwordManagedByEnv":password.managed_by_env,
@@ -475,7 +482,13 @@ impl SessionDispatcher {
                 "workspaceLabels":true, "daemonStatusRpc":true, "backgroundWorkspaces":true, "backgroundAgents":true,
                 "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
-        }})
+        }});
+        info["payload"]["features"]["connectedHosts"] = json!(true);
+        info["payload"]["features"]["hostMultiplexing"] = json!(true);
+        info["payload"]["features"]["agentMessageProvenance"] = json!(true);
+        info["payload"]["features"]["agentMessageBatching"] = json!(true);
+        info["payload"]["features"]["agentActiveTurnBehaviors"] = json!(true);
+        info
     }
 
     pub(crate) fn child_events(&self) -> tokio::sync::broadcast::Receiver<Arc<Value>> {
@@ -537,6 +550,61 @@ impl SessionDispatcher {
         );
     }
 
+    // Check attribution before normalizing optional fields. A link can only
+    // vouch for agents on its producer, never for local agents on this host.
+    fn check_sender(&self, request: &Value, path: SendPath<'_>) -> Result<()> {
+        use paseo_protocol::host_operator::MessageOrigin;
+        if request["type"] != "send_agent_message_request" {
+            return Ok(());
+        }
+        let MessageOrigin::Agent { id, server } =
+            MessageOrigin::parse(request).map_err(DispatchError::invalid)?
+        else {
+            return Ok(());
+        };
+        let allowed = match path {
+            // The embedded API has no host link. Preserve its local sender
+            // contract but never let it vouch for a remote producer.
+            SendPath::Standalone if server.is_none() => return Ok(()),
+            SendPath::Standalone => false,
+            SendPath::Direct(session) => {
+                crate::hosts::authenticated_owner(session)
+                    && server.is_none()
+                    && self
+                        .storage()
+                        .agents
+                        .get(id)
+                        .is_some_and(|r| r.archived_at.is_none())
+            }
+            SendPath::Link { producer } => {
+                server.is_some_and(|s| s != self.server_id && Some(s) == producer)
+            }
+        };
+        if !allowed {
+            return Err(DispatchError::coded(
+                "permission_denied",
+                "Agent sender does not belong to this connection",
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn host_agent_request(
+        &self,
+        request: &Value,
+        producer: Option<&str>,
+        active_turn_behaviors: bool,
+    ) -> Result<Value> {
+        self.check_sender(request, SendPath::Link { producer })?;
+        let parsed = serde_json::from_value::<ClientSessionMessage>(request.clone())
+            .map_err(|_| DispatchError::invalid("Invalid session request"))?;
+        let request = serde_json::to_value(parsed).expect("protocol model serializes");
+        let response = self.route(&request, active_turn_behaviors).await?;
+        let response = serde_json::from_value::<DaemonSessionMessage>(response)
+            .map_err(|_| DispatchError::internal("Invalid daemon response"))?;
+        Ok(serde_json::to_value(response).expect("protocol model serializes"))
+    }
+
     pub(crate) async fn dispatch_session(
         self: &Arc<Self>,
         request: Value,
@@ -589,6 +657,17 @@ impl SessionDispatcher {
             return Some(
                 result.unwrap_or_else(|error| rpc_error(&request_id, &request_type, error)),
             );
+        }
+        let path = if let Some(session) = context {
+            if let Err(error) = crate::hosts::require_owner(session, &request_type) {
+                return Some(rpc_error(&request_id, &request_type, error));
+            }
+            SendPath::Direct(session)
+        } else {
+            SendPath::Standalone
+        };
+        if let Err(error) = self.check_sender(&request, path) {
+            return Some(rpc_error(&request_id, &request_type, error));
         }
         let untracked_attention =
             request_type == "clear_agent_attention" && request.get("requestId").is_none();
@@ -674,6 +753,30 @@ impl SessionDispatcher {
                                 json!({"requestId":request["requestId"],"error":error.message}),
                             )),
                         }
+                    } else if (request_type.starts_with("hosts.link.")
+                        || request_type.starts_with("hosts.route."))
+                        && let Some(context) = context
+                    {
+                        match self
+                            .hosts
+                            .channel_request(
+                                context,
+                                dispatcher.as_ref().expect("live dispatcher"),
+                                &request,
+                            )
+                            .await
+                        {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
+                    } else if request["type"] == "hosts.list.request"
+                        && request["observe"] == true
+                        && let Some(context) = context
+                    {
+                        match self.hosts.observe(context, &request).await {
+                            Ok(()) => return None,
+                            Err(error) => Err(error),
+                        }
                     } else if request["type"] == "daemon.clients.list.request"
                         && let Some(context) = context
                     {
@@ -690,6 +793,9 @@ impl SessionDispatcher {
                     } else if request["type"] == "subscription.release.request"
                         && let Some(context) = context
                     {
+                        if self.hosts.release(context, &request).await {
+                            return None;
+                        }
                         match context.release(&request).and_then(|released| {
                             if released {
                                 Ok(true)
@@ -821,7 +927,7 @@ impl SessionDispatcher {
                     ) {
                         project_folders::route(self, context.map(Arc::as_ref), &request).await
                     } else {
-                        self.route(&request).await
+                        self.route(&request, true).await
                     }
                 }
                 Err(_) => Err(DispatchError::invalid("Invalid session request")),
@@ -932,7 +1038,61 @@ impl SessionDispatcher {
             .await
     }
 
-    async fn route(&self, request: &Value) -> Result<Value> {
+    async fn fetch_agent(&self, request: &Value) -> Result<Value> {
+        use paseo_protocol::host_operator::{agent_query, is_full_agent_id};
+        let id = agent_query(text(request, "agentId")?);
+        if id.is_empty() {
+            return Err(DispatchError::invalid("Agent identifier cannot be empty"));
+        }
+        let agents = &self.storage().agents;
+        let mut record = agents.get(id);
+        let mut error = Value::Null;
+        // Resolve on the destination only. The official host operation fetches
+        // first, then addresses the write by the returned exact ID. Prefixes
+        // take precedence over titles, even when the prefix is ambiguous.
+        if record.is_none() && !is_full_agent_id(id) {
+            let all = agents.list_all();
+            let visible = all
+                .iter()
+                .filter(|agent| agent.extra.get("internal").and_then(Value::as_bool) != Some(true));
+            let mut prefixes = visible.clone().filter(|agent| agent.id.starts_with(id));
+            let mut titles = visible
+                .filter(|agent| agent.extra.get("title").and_then(Value::as_str) == Some(id));
+            let candidate = if let Some(first) = prefixes.next() {
+                if prefixes.next().is_some() {
+                    error = json!("Ambiguous agent ID prefix");
+                }
+                Some(first)
+            } else {
+                let first = titles.next();
+                if titles.next().is_some() {
+                    error = json!("Ambiguous agent title");
+                }
+                first
+            };
+            // A custom ID counts towards ambiguity but must be read exactly.
+            if error.is_null() {
+                record = candidate
+                    .filter(|agent| is_full_agent_id(&agent.id))
+                    .cloned();
+            }
+        }
+        let (agent, project) = if let Some(record) = record {
+            (
+                self.agent_snapshot(&record).await?,
+                self.directory.placement_for_agent(&record),
+            )
+        } else {
+            // Node represents a missing agent as null without an error.
+            (Value::Null, Value::Null)
+        };
+        Ok(reply(
+            "fetch_agent_response",
+            json!({"requestId":request["requestId"],"agent":agent,"project":project,"error":error}),
+        ))
+    }
+
+    async fn route(&self, request: &Value, active_turn_behaviors: bool) -> Result<Value> {
         let id = text(request, "requestId").unwrap_or("untracked");
         let kind = text(request, "type")?;
         match kind {
@@ -1161,24 +1321,7 @@ impl SessionDispatcher {
                 }
                 Ok(reply("agent.create.response", payload))
             }
-            "fetch_agent_request" => {
-                let record = self.storage().agents.get(text(request, "agentId")?);
-                let (agent, project, error) = if let Some(record) = record {
-                    (
-                        self.agent_snapshot(&record).await?,
-                        self.directory.placement_for_agent(&record),
-                        Value::Null,
-                    )
-                } else {
-                    // Node handleFetchAgent treats an unknown identifier as an empty
-                    // result. A non-null error makes the original SDK throw instead.
-                    (Value::Null, Value::Null, Value::Null)
-                };
-                Ok(reply(
-                    "fetch_agent_response",
-                    json!({"requestId":id,"agent":agent,"project":project,"error":error}),
-                ))
-            }
+            "fetch_agent_request" => self.fetch_agent(request).await,
             "archive_agent_request" => {
                 let agent_id = text(request, "agentId")?;
                 let timestamp = self.archive_agent(agent_id).await?;
@@ -1366,9 +1509,13 @@ impl SessionDispatcher {
             "send_agent_message_request" => {
                 let agent_id = text(request, "agentId")?;
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
-                let result = self.providers.send(request).await;
-                let mut payload = match result {
-                    Ok(SendOutcome::Started { behavior }) => {
+                let result = self
+                    .providers
+                    .send_with_receipt(request, active_turn_behaviors)
+                    .await;
+                // Only a queue admission or a verified retry acknowledges a key.
+                let payload = match result {
+                    Ok((SendOutcome::Started { behavior }, _)) => {
                         let mut p =
                             json!({"requestId":id,"agentId":agent_id,"accepted":true,"error":null});
                         if let Some(b) = behavior {
@@ -1376,18 +1523,20 @@ impl SessionDispatcher {
                         }
                         p
                     }
-                    Ok(SendOutcome::Queued { behavior }) => json!({
+                    Ok((SendOutcome::Queued { behavior }, key)) => json!({
                         "requestId": id,
                         "agentId": agent_id,
                         "accepted": true,
+                        "messageId": key,
                         "deliveryStatus": "queued",
                         "activeTurnBehavior": behavior,
                         "error": null,
                     }),
-                    Ok(SendOutcome::Replayed) => json!({
+                    Ok((SendOutcome::Replayed, key)) => json!({
                         "requestId": id,
                         "agentId": agent_id,
                         "accepted": true,
+                        "messageId": key,
                         "guidance": "Message was already admitted; inspect the timeline for its execution outcome",
                         "error": null,
                     }),
@@ -1398,7 +1547,6 @@ impl SessionDispatcher {
                         "error": error.message,
                     }),
                 };
-                let _ = &mut payload;
                 Ok(reply("send_agent_message_response", payload))
             }
             "clear_agent_attention" => self.clear_agent_attention(request).await,
@@ -1433,6 +1581,10 @@ impl SessionDispatcher {
             "daemon.get_status.request" => self.daemon_status(request).await,
             "daemon.get_pairing_offer.request" => self.daemon_pairing_offer(request).await,
             "daemon.config.reload.request" => self.daemon_config_reload(request).await,
+            "hosts.link.open.request" | "hosts.route.open.request" => Err(DispatchError::coded(
+                "unsupported_capability",
+                "Host routes require an authenticated live session",
+            )),
             "hosts.list.request" => self.hosts_list(request).await,
             "hosts.add.request" => self.hosts_add(request).await,
             "hosts.update.request" => self.hosts_update(request).await,
@@ -2330,7 +2482,7 @@ impl SessionDispatcher {
     async fn hosts_list(&self, request: &Value) -> Result<Value> {
         if request["observe"] == true {
             return Err(DispatchError::unsupported(
-                "Host directory observation subscriptions are not integrated yet",
+                "Host directory observation requires a live session",
             ));
         }
         let req_id = text(request, "requestId")?;
@@ -3074,7 +3226,7 @@ pub(crate) fn is_directory_subscription(request: &Value) -> bool {
 pub(crate) fn reply(kind: &str, payload: Value) -> Value {
     json!({"type":kind,"payload":payload})
 }
-fn rpc_error(id: &str, kind: &str, error: DispatchError) -> Value {
+pub(crate) fn rpc_error(id: &str, kind: &str, error: DispatchError) -> Value {
     reply(
         "rpc_error",
         json!({"requestId":id,"requestType":kind,"code":error.code,"error":error.message}),
@@ -3222,6 +3374,298 @@ mod storage_metrics_tests {
             "agent.timeline.set_subscription.request"
         ));
         assert!(!is_storage_backed_rpc("not-a-request"));
+    }
+}
+
+#[cfg(test)]
+mod host_operator_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[tokio::test]
+    async fn standalone_dispatch_cannot_claim_a_remote_producer() {
+        let home = tempfile::tempdir().unwrap();
+        let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        let mut request = json!({"type":"send_agent_message_request","requestId":"standalone",
+            "agentId":"absent","sourceAgentServerId":"remote","text":"must not send"});
+        for (sender, expected) in [
+            (None, "INVALID_REQUEST"),
+            (Some(" sender"), "INVALID_REQUEST"),
+            (Some("sender"), "permission_denied"),
+        ] {
+            if let Some(sender) = sender {
+                request["sourceAgentId"] = json!(sender);
+            }
+            let error = dispatcher.dispatch(request.clone()).await;
+            assert_eq!(error["type"], "rpc_error");
+            assert_eq!(error["payload"]["requestId"], "standalone");
+            assert_eq!(error["payload"]["code"], expected);
+        }
+        dispatcher.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn provenance_advertisement_requires_native_batch_confirmation() {
+        use paseo_protocol::host_operator::{MessageOrigin, delivery::MarkedDelivery};
+
+        // Submit actual admission rows to the writer. Keep the prompt binding
+        // separate from the client receipt and check it again after reopening.
+        let home = tempfile::tempdir().unwrap();
+        let dispatcher = SessionDispatcher::open(home.path()).await.unwrap();
+        let id = Uuid::new_v4().to_string();
+        let created = dispatcher
+            .dispatch(json!({"type":"agent.create.request","requestId":"new",
+            "agentId":id,"config":{"provider":"claude","cwd":home.path()}}))
+            .await;
+        assert_eq!(created["type"], "agent.create.response");
+        let features = &dispatcher.initial_state()["payload"]["features"];
+        let advertised =
+            features["agentMessageProvenance"] == true || features["agentMessageBatching"] == true;
+        let writer = &dispatcher.timeline;
+        let mut results = Vec::new();
+        for layout in ["A", "AU", "UU", "UAU"] {
+            let native = format!("native-{layout}");
+            let mut events = Vec::new();
+            for (index, kind) in layout.bytes().enumerate() {
+                let key = format!("{layout}-{index}");
+                let item = if kind == b'A' {
+                    let origin = MessageOrigin::Agent {
+                        id: "sender",
+                        server: Some("manager"),
+                    };
+                    MarkedDelivery::new(origin, &key, "offline", None)
+                        .unwrap()
+                        .timeline_item()
+                } else {
+                    json!({"type":"user_message","text":"human prompt","messageId":key,"clientMessageId":key})
+                };
+                let event =
+                    json!({"type":"timeline","turnId":layout,"provider":"claude","item":item});
+                let fingerprint = request_fingerprint(&event);
+                events.push((event, fingerprint));
+            }
+            let token = writer.begin_batch(&id, events).await.unwrap();
+            let record = dispatcher.storage().agents.get(&id).unwrap();
+            if layout == "A" {
+                assert!(!record.extra.contains_key("lastUserMessageAt"));
+                assert!(!record.extra.contains_key("title"));
+            } else {
+                assert!(record.extra.contains_key("lastUserMessageAt"));
+                assert_eq!(record.extra["title"], "human prompt");
+            }
+            assert_eq!(
+                writer
+                    .confirm_prompt(&id, token, "wrong", &native)
+                    .await
+                    .unwrap_err()
+                    .code,
+                "CONFLICT"
+            );
+            let confirmed = match writer.confirm_prompt(&id, token, layout, &native).await {
+                Ok(value) => value,
+                Err(e) => {
+                    assert_eq!(e.code, "INVALID_REQUEST");
+                    false
+                }
+            };
+            if confirmed {
+                assert!(
+                    writer
+                        .confirm_prompt(&id, token, layout, &native)
+                        .await
+                        .unwrap()
+                );
+                assert!(
+                    writer
+                        .confirm_prompt(&id, token, layout, "other")
+                        .await
+                        .is_err()
+                );
+            }
+            results.push((layout, native, confirmed));
+            writer
+                .finish_run(
+                    &id,
+                    token,
+                    json!({"type":"turn_completed","turnId":layout,"provider":"claude"}),
+                )
+                .await
+                .unwrap();
+        }
+        dispatcher.shutdown().await;
+        drop(dispatcher);
+
+        let reopened = SessionDispatcher::open(home.path()).await.unwrap();
+        let snapshot = reopened.storage().timelines.snapshot(&id).await.unwrap();
+        let mut rows = Vec::new();
+        snapshot
+            .scan(|row| {
+                rows.push(row.clone());
+                Ok(())
+            })
+            .unwrap();
+        for (layout, native, confirmed) in results {
+            let members: Vec<_> = rows
+                .iter()
+                .filter(|row| row.entry.extra.get("turnId").and_then(Value::as_str) == Some(layout))
+                .collect();
+            assert_eq!(members.len(), layout.len());
+            let mut bound = 0;
+            for (row, kind) in members.iter().zip(layout.bytes()) {
+                assert_eq!(
+                    row.entry.item["type"],
+                    if kind == b'A' {
+                        "tool_call"
+                    } else {
+                        "user_message"
+                    }
+                );
+                if let Some(value) = row.entry.extra.get("providerMessageId") {
+                    assert_eq!(value, &native);
+                    bound += 1;
+                }
+                let receipt = paseo_protocol::host_operator::delivery::agent_receipt(
+                    &row.entry.item,
+                    &row.entry.extra,
+                );
+                assert_eq!(receipt.is_some(), kind == b'A');
+            }
+            eprintln!(
+                "native layout={layout} confirmed={confirmed} bound={bound}/{}",
+                members.len()
+            );
+            if advertised || layout == "UU" {
+                assert!(confirmed && bound == members.len());
+                if members.len() > 1 {
+                    for row in &members {
+                        assert_eq!(
+                            row.entry.extra["providerPromptBatchStartSeq"],
+                            members[0].seq
+                        );
+                    }
+                }
+            }
+        }
+        reopened.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn provenance_advertisement_requires_actual_queued_delivery() {
+        use paseo_protocol::host_operator::delivery::MarkedDelivery;
+
+        // Exercise the provider below the wire admission gate. Keep the first
+        // turn open to inspect the durable sender before promoting the message.
+        let home = tempfile::tempdir().unwrap();
+        let peer = home.path().join("pi-offline");
+        std::fs::write(
+            &peer,
+            include_bytes!("../../../tests/node_compat/controlled-provider.py"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&peer, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let config = ProviderLaunchConfig {
+            pi: peer,
+            claude: home.path().join("no-claude"),
+            codex: home.path().join("no-codex"),
+            antigravity: home.path().join("no-agy"),
+            ..ProviderLaunchConfig::default()
+        };
+        let dispatcher = SessionDispatcher::open_with_providers(home.path(), config)
+            .await
+            .unwrap();
+        let id = Uuid::new_v4().to_string();
+        let created = dispatcher
+            .dispatch(json!({"type":"agent.create.request","requestId":"new",
+            "agentId":id,"config":{"provider":"pi","cwd":home.path()}}))
+            .await;
+        assert_eq!(created["type"], "agent.create.response");
+        let send = |key: &str, text: &str| {
+            json!({"type":"send_agent_message_request",
+            "requestId":key,"agentId":id,"text":text,"messageId":key})
+        };
+        let held = dispatcher.dispatch(send("hold", "compat-hold")).await;
+        assert_eq!(held["payload"]["accepted"], true);
+        let mut request = json!({"type":"send_agent_message_request", "agentId":id,
+            "requestId":"qualified", "text":"from a remote agent", "sourceAgentId":"sender",
+            "sourceAgentServerId":"manager", "activeTurnBehavior":"steer"});
+        let runs = &dispatcher.providers;
+        let queued = dispatcher
+            .host_agent_request(&request, Some("manager"), false)
+            .await
+            .unwrap();
+        assert_eq!(queued["payload"]["deliveryStatus"], "queued");
+        assert_eq!(queued["payload"]["activeTurnBehavior"], "queue");
+        let key = queued["payload"]["messageId"].as_str().unwrap();
+        assert!(Uuid::parse_str(key).is_ok());
+        let pending = runs.queue().list(&id).await.unwrap();
+        assert_eq!(pending.len(), 1);
+        let turn = &pending[0];
+        assert_eq!(turn.id, key);
+        assert_eq!(
+            turn.sender,
+            json!({"kind":"agent_message","agentId":"sender","serverId":"manager"})
+        );
+        let delivery = MarkedDelivery::from_queued(&turn.sender, &turn.id, &turn.text, false)
+            .unwrap()
+            .unwrap();
+        // A newer client can retry the same logical steer on a fresh channel.
+        request["messageId"] = json!(key);
+        request["requestId"] = json!("retry");
+        let retry = dispatcher
+            .host_agent_request(&request, Some("manager"), true)
+            .await
+            .unwrap();
+        assert_eq!(retry["payload"]["messageId"], key);
+        request["sourceAgentServerId"] = json!("another-manager");
+        request["requestId"] = json!("conflict");
+        assert_eq!(
+            dispatcher.route(&request, true).await.unwrap()["payload"]["accepted"],
+            false
+        );
+        assert_eq!(runs.queue().list(&id).await.unwrap().len(), 1);
+        let promoted = dispatcher
+            .dispatch(json!({"type":"agent.queue.promote.request",
+            "agentId":id,"requestId":"promote","messageId":key,"activeTurnBehavior":"interrupt"}))
+            .await;
+        assert_eq!(promoted["payload"]["promoted"], true);
+        let finished = dispatcher
+            .dispatch(json!({"type":"wait_for_finish_request",
+            "agentId":id,"requestId":"wait","timeoutMs":10000}))
+            .await;
+        assert_eq!(finished["payload"]["status"], "idle");
+        let rows = dispatcher
+            .storage()
+            .timelines
+            .tail(&id, 30)
+            .await
+            .unwrap()
+            .rows;
+        let inputs: Vec<_> = rows
+            .iter()
+            .filter(|row| row.entry.extra.contains_key("messageFingerprint"))
+            .collect();
+        assert_eq!(inputs.len(), 2);
+        let item = &inputs[1].entry.item;
+        let projected = item == &delivery.timeline_item();
+        let user_row = item["type"] == "user_message";
+        let log = std::fs::read_to_string(home.path().join("peer.jsonl")).unwrap();
+        let prompts: Vec<_> = log
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|event| event["kind"] == "prompt" && event["text"] != "compat-hold")
+            .collect();
+        assert_eq!(prompts.len(), 1);
+        let marked = prompts[0]["text"] == delivery.prompt();
+        let raw = prompts[0]["text"] == turn.text;
+        let removed = runs.queue().list(&id).await.unwrap().is_empty();
+        let features = &dispatcher.initial_state()["payload"]["features"];
+        let advertised =
+            features["agentMessageProvenance"] == true || features["agentMessageBatching"] == true;
+        dispatcher.shutdown().await;
+        eprintln!(
+            "queued origin=true projected={projected} marked={marked} removed={removed} userRow={user_row} rawPrompt={raw}"
+        );
+        assert!(!advertised || (projected && marked && removed));
     }
 }
 

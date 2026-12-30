@@ -1,0 +1,260 @@
+[
+  {
+    "role": "old",
+    "version": "0.18.2",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "features": {
+      "agentMessageProvenance": true,
+      "agentMessageBatching": true,
+      "agentActiveTurnBehaviors": true,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": true,
+      "hostMultiplexing": true,
+      "ownedSubscriptions": true
+    }
+  },
+  {
+    "caller": "0.18.2",
+    "operation": "host ls",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "code": "ok"
+  },
+  {
+    "role": "old",
+    "operation": "hosts.link.open",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "3d0d177e-74f3-4ad3-8f55-a01b2b58451d",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "code": "ok"
+  },
+  {
+    "role": "old",
+    "requestId": "projection-old-19",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "3d0d177e-74f3-4ad3-8f55-a01b2b58451d",
+    "item": "tool_call",
+    "sender": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd"
+  },
+  {
+    "caller": "0.18.2",
+    "operation": "send",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "behavior": "queue",
+    "status": "queued",
+    "activeTurnBehavior": "queue"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "behavior": "steer",
+    "status": "queued",
+    "activeTurnBehavior": "queue"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_-fyLrdxIwvaO",
+    "agentId": "594933c9-3d5e-4c4e-a523-321386f9f639",
+    "sourceAgentId": "06a33e2d-03bb-451f-a3f7-e2d32afc56fd",
+    "behavior": "interrupt",
+    "status": "queued",
+    "activeTurnBehavior": "interrupt"
+  },
+  {
+    "role": "latest",
+    "version": "0.21.0",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "features": {
+      "agentMessageProvenance": true,
+      "agentMessageBatching": true,
+      "agentActiveTurnBehaviors": true,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": true,
+      "hostMultiplexing": true,
+      "ownedSubscriptions": true
+    }
+  },
+  {
+    "caller": "0.21.0",
+    "operation": "host ls",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "code": "ok"
+  },
+  {
+    "role": "latest",
+    "operation": "hosts.link.open",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "defcd55b-0666-4ae7-8367-2fca31d600e5",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "code": "ok"
+  },
+  {
+    "role": "latest",
+    "requestId": "projection-latest-18",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "defcd55b-0666-4ae7-8367-2fca31d600e5",
+    "item": "tool_call",
+    "sender": "c7530ca2-5173-4c69-ab89-06efd72707f7"
+  },
+  {
+    "caller": "0.21.0",
+    "operation": "send",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "behavior": "queue",
+    "status": "queued",
+    "activeTurnBehavior": "queue"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "behavior": "steer",
+    "status": "queued",
+    "activeTurnBehavior": "queue"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "code": "ok"
+  },
+  {
+    "operation": "active",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "ada613ab-e69a-4604-8dfc-32e7aa47e171",
+    "sourceAgentId": "c7530ca2-5173-4c69-ab89-06efd72707f7",
+    "behavior": "interrupt",
+    "status": "queued",
+    "activeTurnBehavior": "interrupt"
+  },
+  {
+    "operation": "reference-route",
+    "code": "ok",
+    "manager": "srv_-fyLrdxIwvaO",
+    "hostId": "srv_iAjn_uVHhZ36"
+  },
+  {
+    "requestId": "qualified",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "routeId": "4aea1309-8533-4c83-b178-b8c3bb2d8bea",
+    "operation": "send_agent_message_request",
+    "agentId": "74502795-7dd3-4f6d-96de-3ad554a7d112",
+    "messageId": "1c777e26-d23d-458f-ae4a-d201a77745f3",
+    "sourceAgentId": "f40efb62-d1cb-433f-956d-4eeaf8487822",
+    "sourceAgentServerId": "srv_-fyLrdxIwvaO",
+    "accepted": true,
+    "receiptId": "1c777e26-d23d-458f-ae4a-d201a77745f3"
+  },
+  {
+    "operation": "qualified-message",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "74502795-7dd3-4f6d-96de-3ad554a7d112",
+    "version": "0.21.0",
+    "routeId": "4aea1309-8533-4c83-b178-b8c3bb2d8bea",
+    "requestId": "qualified",
+    "sourceAgentId": "f40efb62-d1cb-433f-956d-4eeaf8487822",
+    "sourceAgentServerId": "srv_-fyLrdxIwvaO",
+    "item": "tool_call",
+    "messageId": "1c777e26-d23d-458f-ae4a-d201a77745f3",
+    "callId": "paseo-agent-message:1c777e26-d23d-458f-ae4a-d201a77745f3",
+    "bytes": 17,
+    "receiptId": "1c777e26-d23d-458f-ae4a-d201a77745f3"
+  },
+  {
+    "requestId": "qualified-16k",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "routeId": "4aea1309-8533-4c83-b178-b8c3bb2d8bea",
+    "operation": "send_agent_message_request",
+    "agentId": "74502795-7dd3-4f6d-96de-3ad554a7d112",
+    "messageId": "6399eddf-0915-476f-916e-f845983ed715",
+    "sourceAgentId": "f40efb62-d1cb-433f-956d-4eeaf8487822",
+    "sourceAgentServerId": "srv_-fyLrdxIwvaO",
+    "accepted": true,
+    "receiptId": "6399eddf-0915-476f-916e-f845983ed715"
+  },
+  {
+    "operation": "qualified-message",
+    "hostId": "srv_iAjn_uVHhZ36",
+    "agentId": "74502795-7dd3-4f6d-96de-3ad554a7d112",
+    "version": "0.21.0",
+    "routeId": "4aea1309-8533-4c83-b178-b8c3bb2d8bea",
+    "requestId": "qualified-16k",
+    "sourceAgentId": "f40efb62-d1cb-433f-956d-4eeaf8487822",
+    "sourceAgentServerId": "srv_-fyLrdxIwvaO",
+    "item": "tool_call",
+    "messageId": "6399eddf-0915-476f-916e-f845983ed715",
+    "callId": "paseo-agent-message:6399eddf-0915-476f-916e-f845983ed715",
+    "bytes": 16384,
+    "receiptId": "6399eddf-0915-476f-916e-f845983ed715"
+  }
+]

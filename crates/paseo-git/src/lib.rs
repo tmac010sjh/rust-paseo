@@ -331,6 +331,11 @@ impl GitService {
         let mut roots: Vec<_> = trees.iter().map(|t| t.path.clone()).collect();
         roots.push(destination.clone());
         let _invalidate = Invalidation::new(self.inner.clone(), roots);
+        let expected_branch = match &checkout {
+            WorktreeCheckout::NewBranch { name, .. }
+            | WorktreeCheckout::ExistingBranch { name } => Some(format!("refs/heads/{name}")),
+            WorktreeCheckout::Detached { .. } => None,
+        };
         let mut command = args(&["worktree", "add"]);
         let revision = match checkout {
             WorktreeCheckout::NewBranch { name, start_point } => {
@@ -351,7 +356,8 @@ impl GitService {
             .runner
             .run(&repo.root, "worktree add", command)
             .await?;
-        self.inner
+        let tree = self
+            .inner
             .fresh_worktrees(&repo.root)
             .await?
             .into_iter()
@@ -359,7 +365,13 @@ impl GitService {
             .ok_or_else(|| GitError::Parse {
                 operation: "worktree add",
                 message: "created worktree missing from registry".into(),
-            })
+            })?;
+        // An external writer can move the checkout and reuse its path, even at
+        // the same commit. Never publish or roll back the other writer's tree.
+        if tree.detached != expected_branch.is_none() || tree.branch != expected_branch {
+            return Err(GitError::Conflict);
+        }
+        Ok(tree)
     }
 
     async fn archive_inner(&self, repo: Arc<Repository>, target: PathBuf) -> Result<()> {

@@ -225,6 +225,44 @@ impl Drop for Registration {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn shutdown_waits_for_registration_drop_even_across_notifications() {
+        let manager = TerminalManager::new();
+        let state = manager.0.0.clone();
+        let id = "pending".to_owned();
+        let shard = state.shard(&id);
+        let (done, receiver) = watch::channel(());
+        state.shards[shard]
+            .lock()
+            .unwrap()
+            .insert(id.clone(), Entry::Starting(receiver));
+        let registration = Registration {
+            state,
+            id,
+            shard,
+            done: Some(done),
+        };
+        let mut shutdown = std::pin::pin!(manager.shutdown());
+        for notified in [false, true] {
+            if notified {
+                registration.done.as_ref().unwrap().send(()).unwrap();
+            }
+            std::future::poll_fn(|cx| {
+                assert!(shutdown.as_mut().poll(cx).is_pending());
+                std::task::Poll::Ready(())
+            })
+            .await;
+            assert!(manager.is_shutdown());
+            assert!(manager.remove("pending").is_none());
+            assert_eq!(registration.done.as_ref().unwrap().receiver_count(), 2);
+        }
+        drop(registration);
+        tokio::time::timeout(std::time::Duration::from_secs(2), shutdown)
+            .await
+            .unwrap();
+        assert!(manager.0.0.shards[shard].lock().unwrap().is_empty());
+    }
+
     #[test]
     fn stale_registration_cannot_remove_a_new_reservation_for_the_same_id() {
         let manager = TerminalManager::new();

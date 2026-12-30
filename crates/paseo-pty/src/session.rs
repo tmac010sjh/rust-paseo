@@ -546,3 +546,7 @@ async fn monitor(
     state.request_close();
     result.unwrap_or_else(SessionExit::failed)
 }
+
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

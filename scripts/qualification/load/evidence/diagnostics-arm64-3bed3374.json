@@ -1,0 +1,86 @@
+{
+  "kind": "local_failure_diagnostics",
+  "admissible": false,
+  "source_summary": "local-arm64-3bed3374.json",
+  "source_summary_sha256": "ad21d2fe0e67abd74d1966b1ead0ae4e80502045e1ed71f70201ff917facc460",
+  "run_id": "local-375c8c4e-dcf2-494e-a166-767d3298c800",
+  "source_audit_sha256": "8607ae6caa477c59baf13e299abcdd8cb23daf100a73885e5f38eb8585ad3daf",
+  "source_observation_sha256": "e8e4b458a0009b739fce90dd59d4fb5fc8b4ac22d38effd047d5d576330094b7",
+  "report_sha256": "5f31112f7cd0b87c7cdd805ce2651b783889737f9fa1898fd67840ef635754d5",
+  "started_unix_ns": 1798252050578525098,
+  "finished_unix_ns": 1798252365052923651,
+  "identity": {
+    "archive_sha256": "da465af068998eb12812c9633158e4d863754dd9eb22557352da09dd51b66272",
+    "extracted_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "live_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "private_binary_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "prompt_agents": 10,
+    "prompt_processes": 10,
+    "same_inode": true,
+    "sha": "3bed337496c60509dde8779ee979cd0cc7224311",
+    "target": "aarch64-unknown-linux-gnu"
+  },
+  "requests": {
+    "unsuccessful": 1309,
+    "awaiting_result_timeouts": {
+      "cli.workspace_ls": 9,
+      "persistent.workspace_ls": 22
+    },
+    "ws_successes_at_or_above_50ms": 6364,
+    "first_failed_request": null,
+    "first_ws_at_or_above_50ms": null
+  },
+  "streams": {
+    "started_at_one": 50,
+    "last_matches_count": 50,
+    "latest_first_ms": 176.03571712970734,
+    "below_minimum": 24,
+    "minimum_minus_smallest": 1199,
+    "total_minimum_minus_received": 25422,
+    "first_failed_subscription": null,
+    "first_failure_time": null,
+    "consumer_stop_lower_bound_seconds_since_peer_epoch": 210.05
+  },
+  "processes": {
+    "cli_cold_children": {
+      "accounted_invocations": 20,
+      "cancelled_invocations": 0,
+      "collection_errors": 0,
+      "complete": true,
+      "failed_invocations": 0,
+      "invocations": 20,
+      "kernel_usage_matches": true,
+      "successful_invocations": 20,
+      "timed_out_invocations": 0,
+      "workload_successful": true
+    },
+    "cli_children": {
+      "accounted_invocations": 6000,
+      "cancelled_during_acquire": 0,
+      "cancelled_invocations": 9,
+      "collection_errors": 0,
+      "complete": false,
+      "failed_invocations": 10,
+      "invocations": 6000,
+      "kernel_usage_matches": false,
+      "successful_invocations": 5990,
+      "timed_out_invocations": 0,
+      "workload_successful": false
+    },
+    "accounted": {
+      "cli_children": false,
+      "cli_cold_children": true
+    }
+  },
+  "rss": {
+    "tail_bucket_starts_since_peer_epoch_s": [
+      125,
+      185,
+      245
+    ],
+    "median_deltas_mib": [
+      17.6875,
+      15.9296875
+    ]
+  }
+}

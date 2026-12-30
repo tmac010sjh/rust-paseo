@@ -74,6 +74,8 @@ fn schema_validation_extracts_fences_prose_and_nested_json() {
     for response in [
         r#"{"ok":true}"#,
         "before {\"ok\":true} after",
+        "```text\nnot json\n``` after {\"ok\":true}",
+        "```json\n{\"ok\":true} trailing prose",
         "```json\n{\"ok\":true}\n```",
         "```\n{\"ok\":true}\n```",
     ] {

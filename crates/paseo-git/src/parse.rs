@@ -542,3 +542,7 @@ mod tests {
         assert!(branches(b"malformed\n").is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "parse_boundary_tests.rs"]
+mod boundary_tests;

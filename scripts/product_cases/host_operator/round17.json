@@ -1,0 +1,298 @@
+{
+  "revision": "f751b1bb",
+  "command": "python3 -B scripts/product_cases/host_operator/verify.py",
+  "exitCode": 1,
+  "rustTestsPassed": 59,
+  "probes": {
+    "default": {
+      "passed": false,
+      "observations": [
+        {
+          "role": "manager",
+          "version": "0.1.0",
+          "hostId": "srv_0piyKlZSB5wP",
+          "features": {
+            "agentMessageProvenance": null,
+            "agentMessageBatching": null,
+            "agentActiveTurnBehaviors": null,
+            "nonAgentMessageQueue": true,
+            "connectedHosts": true,
+            "hostMultiplexing": true,
+            "ownedSubscriptions": true
+          }
+        },
+        {
+          "role": "destination",
+          "version": "0.1.0",
+          "hostId": "srv_ceysqy85fei2",
+          "features": {
+            "agentMessageProvenance": null,
+            "agentMessageBatching": null,
+            "agentActiveTurnBehaviors": null,
+            "nonAgentMessageQueue": true,
+            "connectedHosts": true,
+            "hostMultiplexing": true,
+            "ownedSubscriptions": true
+          }
+        },
+        {
+          "requestId": "qualified-rust",
+          "hostId": "srv_ceysqy85fei2",
+          "routeId": "route_f068a95abb414cfba1b3d632223f2976",
+          "operation": "send_agent_message_request",
+          "agentId": "05ebb82a-50fa-4d98-a19d-4f7e91efb2d4",
+          "messageId": "d0f5c7e7-f8de-4fca-8f31-54c1aae75074",
+          "sourceAgentId": "879af328-3e27-4fe2-aacc-220c8e6e41d1",
+          "sourceAgentServerId": "srv_0piyKlZSB5wP",
+          "connected": true,
+          "code": "unsupported_capability"
+        }
+      ]
+    },
+    "--restart-only": {
+      "passed": false,
+      "observations": [
+        {
+          "role": "restart",
+          "version": "0.1.0",
+          "hostId": "srv_fVA86KWEJVSu",
+          "features": {
+            "agentMessageProvenance": null,
+            "agentMessageBatching": null,
+            "agentActiveTurnBehaviors": null,
+            "nonAgentMessageQueue": true,
+            "connectedHosts": true,
+            "hostMultiplexing": true,
+            "ownedSubscriptions": true
+          }
+        },
+        {
+          "requestId": "initial-restart",
+          "hostId": "srv_fVA86KWEJVSu",
+          "operation": "send_agent_message_request",
+          "agentId": "dd03bf32-0c73-4881-b7b4-813ad1a8de59",
+          "messageId": "a6050c23-aa3a-49ee-9853-fd90b5467c5f",
+          "sourceAgentId": "fbff07e8-4fe1-4dd4-8057-e91ab98e7efd",
+          "connected": true,
+          "code": "unsupported_capability"
+        }
+      ]
+    },
+    "--routed-restart": {
+      "passed": false,
+      "observations": [
+        {
+          "role": "manager",
+          "version": "0.1.0",
+          "hostId": "srv_4uVr7Q5zzncV",
+          "features": {
+            "agentMessageProvenance": null,
+            "agentMessageBatching": null,
+            "agentActiveTurnBehaviors": null,
+            "nonAgentMessageQueue": true,
+            "connectedHosts": true,
+            "hostMultiplexing": true,
+            "ownedSubscriptions": true
+          }
+        },
+        {
+          "role": "destination",
+          "version": "0.1.0",
+          "hostId": "srv_-zEvHSh03sfM",
+          "features": {
+            "agentMessageProvenance": null,
+            "agentMessageBatching": null,
+            "agentActiveTurnBehaviors": null,
+            "nonAgentMessageQueue": true,
+            "connectedHosts": true,
+            "hostMultiplexing": true,
+            "ownedSubscriptions": true
+          }
+        },
+        {
+          "operation": "routed-hello",
+          "caller": "0.21.0",
+          "routeId": "route_d9c742fa9deb4429b275423008ba8d52",
+          "manager": "srv_4uVr7Q5zzncV",
+          "hostId": "srv_-zEvHSh03sfM",
+          "version": "0.1.0",
+          "agentMessageProvenance": null,
+          "agentMessageBatching": null,
+          "agentActiveTurnBehaviors": null
+        },
+        {
+          "requestId": "initial-restart",
+          "hostId": "srv_-zEvHSh03sfM",
+          "routeId": "route_d9c742fa9deb4429b275423008ba8d52",
+          "operation": "send_agent_message_request",
+          "agentId": "bc5ca2a1-95b9-4784-afe6-c134eb93c93c",
+          "messageId": "8215ba24-b875-46ce-af5c-08cb550281e5",
+          "sourceAgentId": "f60ed904-91b1-43ef-a350-694167191157",
+          "sourceAgentServerId": "srv_4uVr7Q5zzncV",
+          "connected": true,
+          "code": "unsupported_capability"
+        }
+      ]
+    },
+    "--manager-restart": {
+      "passed": true,
+      "observations": [
+        {
+          "operation": "manager-restart",
+          "hostId": "srv_JAtz3QGX_zjZ",
+          "registrationId": "hst_0b999274-28b3-4017-8e9d-3335de32d58a",
+          "agentId": "af0343b0-a779-4f46-8bfd-b85a3572c04a",
+          "messageId": "ef70931d-9056-46f0-911a-b7f0f3254f3b",
+          "sourceAgentId": "be030f37-c76e-46d9-9ec7-0fb8f4ef133c",
+          "sourceAgentServerId": "srv_Wv-4QE20uMyD",
+          "staleRouteId": "route_5fe5c5a879594283afdd0cde08601bbc",
+          "routeId": "route_4eb880882a99421fbec1003b822ad0dc",
+          "providerPrompts": 1,
+          "sourcePreserved": true,
+          "conflictsRejected": 2,
+          "code": "ok"
+        }
+      ]
+    },
+    "--lookup-only": {
+      "passed": true,
+      "observations": [
+        {
+          "operation": "lookup-routed",
+          "manager": "srv_HmrR3y-mH1rI",
+          "hostId": "srv_KEJ2mmpS30b5",
+          "version": "0.18.2",
+          "agentId": "c26deebe-455d-41fb-8abd-f4c5df496d27",
+          "routeId": "route_16b4b4ca18cb405094a15d88d0952628",
+          "ambiguousRejected": true,
+          "titleWrites": 0,
+          "code": "ok"
+        },
+        {
+          "operation": "lookup-routed",
+          "manager": "srv_HmrR3y-mH1rI",
+          "hostId": "srv_RIxoqlKdWDzJ",
+          "version": "0.21.0",
+          "agentId": "87c6dab5-f1ca-418f-9715-f15cd2c9a63e",
+          "routeId": "route_614c5f40f2dd4955bfba329ec0d570db",
+          "ambiguousRejected": true,
+          "titleWrites": 0,
+          "code": "ok"
+        },
+        {
+          "operation": "lookup-routed",
+          "manager": "srv_HmrR3y-mH1rI",
+          "hostId": "srv_WxJyWUqFMByJ",
+          "version": "0.1.0",
+          "agentId": "9e7e0556-0738-435e-89fe-5f600c74f8dc",
+          "routeId": "route_112d06e3295f4918a91ab6eeaeed32c7",
+          "ambiguousRejected": true,
+          "titleWrites": 0,
+          "code": "ok"
+        }
+      ]
+    },
+    "--ownership-only": {
+      "passed": true,
+      "observations": [
+        {
+          "operation": "registration-ownership",
+          "manager": "srv_4_k0LBKSXFbJ",
+          "registrationId": "hst_0226b6c0-6a3e-44fa-9d69-d369aaa7baa0",
+          "sourceId": "other",
+          "localMigrated": true,
+          "independentKeys": true,
+          "foreignWrites": 0,
+          "code": "ok"
+        }
+      ]
+    },
+    "--direct-behaviors": {
+      "passed": false,
+      "observations": [
+        {
+          "operation": "direct-hello",
+          "caller": "0.18.2",
+          "hostId": "offline",
+          "optIn": true,
+          "agentId": "5d14c70a-b09e-49c6-8383-02294494349c",
+          "sourceAgentId": "288fd267-ec37-4eba-9b8a-32d82fab681e",
+          "activeTurnBehavior": "steer",
+          "requestId": "f66d835a-9c26-439b-bc03-70413fe27c23"
+        },
+        {
+          "operation": "direct-hello",
+          "caller": "0.21.0",
+          "hostId": "offline",
+          "optIn": true,
+          "agentId": "fac3d43b-06dd-4dce-b64f-73acb403d6cc",
+          "sourceAgentId": "eda09c2d-8dd4-4df6-9140-2f4dfc1fbb5d",
+          "activeTurnBehavior": "steer",
+          "requestId": "350a4abe-3f0b-4f2f-ae42-af1902e8656c"
+        },
+        {
+          "role": "rust-cli",
+          "version": "0.1.0"
+        },
+        {
+          "operation": "direct-hello",
+          "caller": "rust",
+          "hostId": "offline",
+          "optIn": false,
+          "agentId": "b35c0838-2aba-42d5-9263-832d08b008c7",
+          "sourceAgentId": "635e93ad-2d9b-4f6b-baa6-2b05d10c5e54",
+          "activeTurnBehavior": "steer",
+          "requestId": "cli-651467-3"
+        },
+        {
+          "operation": "direct-idle",
+          "caller": "0.18.2",
+          "hostId": "srv_0X7atzcwlawV",
+          "version": "0.18.2",
+          "agentId": "1ddd9edc-dc99-45ce-bf42-9e08f8fa25a2",
+          "sourceAgentId": "ef6d215c-c500-442e-9b3c-27f8f4b20192",
+          "callId": "paseo-agent-message:ee5047c8-b5d4-4c83-b876-397c99298263",
+          "requested": "steer",
+          "expected": "steer",
+          "behavior": "steer"
+        },
+        {
+          "operation": "direct-idle",
+          "caller": "rust",
+          "hostId": "srv_0X7atzcwlawV",
+          "version": "0.18.2",
+          "agentId": "f794284c-6801-447d-a318-a5a600e4f324",
+          "sourceAgentId": "ef6d215c-c500-442e-9b3c-27f8f4b20192",
+          "callId": "paseo-agent-message:60b01dec-67a6-4d90-8ae3-2f7971352dff",
+          "requested": "steer",
+          "expected": "steer",
+          "behavior": "queue"
+        },
+        {
+          "operation": "direct-idle",
+          "caller": "0.21.0",
+          "hostId": "srv_Uk7-PnUafcC-",
+          "version": "0.21.0",
+          "agentId": "7216a17a-c3bd-49da-9115-f8e91e7c4779",
+          "sourceAgentId": "1f78cadf-caea-493e-adb2-dab0a3acf0ea",
+          "callId": "paseo-agent-message:e6835856-84db-4690-ac68-2a8c7ef824fe",
+          "requested": "steer",
+          "expected": "steer",
+          "behavior": "steer"
+        },
+        {
+          "operation": "direct-idle",
+          "caller": "rust",
+          "hostId": "srv_Uk7-PnUafcC-",
+          "version": "0.21.0",
+          "agentId": "a81e0c90-4f72-4278-afdc-f2b2d848353d",
+          "sourceAgentId": "1f78cadf-caea-493e-adb2-dab0a3acf0ea",
+          "callId": "paseo-agent-message:306dcbf3-da94-47d0-b658-4497f181a272",
+          "requested": "steer",
+          "expected": "steer",
+          "behavior": "queue"
+        }
+      ]
+    }
+  }
+}

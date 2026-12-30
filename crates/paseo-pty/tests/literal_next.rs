@@ -90,7 +90,8 @@ async fn exercise(session: Session) {
         }
     }
 
-    // The child is blocked on input here. After its last report it may already be reaped.
+    // Capture both PIDs while the child is blocked on the first canonical read.
+    // After its final report, it may already be reaped before replay is drained.
     let child = session.pid();
     let status = fs::read_to_string(format!("/proc/{child}/status")).unwrap();
     let supervisor: u32 = status
@@ -100,6 +101,9 @@ async fn exercise(session: Session) {
         .trim()
         .parse()
         .unwrap();
+    assert!(supervisor > 1);
+    assert_ne!(supervisor, std::process::id());
+    assert_ne!(supervisor, child);
 
     // Each control byte is a separate PTY write. VLNEXT quotes the following
     // VKILL, so that byte must reach the child's canonical read unchanged.

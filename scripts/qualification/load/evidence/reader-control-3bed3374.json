@@ -1,0 +1,260 @@
+{
+  "kind": "offline_reader_fault_control",
+  "admissible": false,
+  "diagnostic_script_sha256": "bf333bd5d2024ff91c816b26b9a81a0de93c2cd048ac438f051e5fe05e77852f",
+  "public_driver_commit": "25b2050e1eb306e7114dafbfe587bdd1a187ea6b",
+  "public_driver": {
+    "kind": "injected_reader_pause",
+    "admissible": false,
+    "eligible": false,
+    "reproduced": true,
+    "sha": "3bed337496c60509dde8779ee979cd0cc7224311",
+    "target": "aarch64-unknown-linux-gnu",
+    "archive_sha256": "da465af068998eb12812c9633158e4d863754dd9eb22557352da09dd51b66272",
+    "package_binary_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "live_binary_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "peer_sha256": "fe93a13e56885432c849d774f3a2efa406c9f8f31aa4c9db0bdd4988ad2fd929",
+    "paused_s": 0.0302,
+    "snapshots": {
+      "paused_s": {
+        "source_emitted": 1,
+        "source_healthy": true,
+        "source_age_ms": 28.9,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "reader_timeout_s": {
+        "source_emitted": 1,
+        "source_healthy": true,
+        "source_age_ms": 1029.9,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 1
+          },
+          {
+            "last_seq": 21,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "workspace_timeout_s": {
+        "source_emitted": 22,
+        "source_healthy": true,
+        "source_age_ms": 981.3,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 39,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "resumed_s": {
+        "source_emitted": 22,
+        "source_healthy": true,
+        "source_age_ms": 981.7,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 39,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "queue_failure_observed_s": {
+        "source_emitted": 126,
+        "source_healthy": true,
+        "source_age_ms": 222.1,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 128,
+            "pending": 0
+          },
+          {
+            "last_seq": 130,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      }
+    },
+    "other_ws_and_cli_workspace_valid": true,
+    "reader_timeout_s": 1.0312,
+    "pending_at_reader_timeout": 1,
+    "workspace_timeout_s": 2.0315,
+    "queued_before_resume": 0,
+    "resumed_s": 2.032,
+    "queue_depth": 128,
+    "queue_capacity": 128,
+    "last_seq": [
+      1,
+      130
+    ],
+    "queue_failure_observed_s": 6.4723,
+    "reader_error": "stream_queue_full",
+    "local_rejections": [
+      "logs",
+      "inspect",
+      "project_ls",
+      "workspace_ls"
+    ],
+    "other_ws_validated": [
+      "logs",
+      "inspect",
+      "project_ls",
+      "workspace_ls"
+    ],
+    "sequence_errors": 0,
+    "cancel_acknowledged": true,
+    "peers_reaped": 1,
+    "daemon_reaped": true,
+    "probe_root_removed": true,
+    "no_orphans": true
+  },
+  "worktree_driver": {
+    "kind": "injected_reader_pause",
+    "admissible": false,
+    "eligible": false,
+    "reproduced": false,
+    "sha": "3bed337496c60509dde8779ee979cd0cc7224311",
+    "target": "aarch64-unknown-linux-gnu",
+    "archive_sha256": "da465af068998eb12812c9633158e4d863754dd9eb22557352da09dd51b66272",
+    "package_binary_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "live_binary_sha256": "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "peer_sha256": "ed182db5a92e19e399eef1d94012597d405587cb05f460b2e6590a97d2b8e63c",
+    "paused_s": 0.0347,
+    "snapshots": {
+      "paused_s": {
+        "source_emitted": 1,
+        "source_healthy": true,
+        "source_age_ms": 38.4,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "reader_timeout_s": {
+        "source_emitted": 1,
+        "source_healthy": true,
+        "source_age_ms": 1039.9,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 1
+          },
+          {
+            "last_seq": 21,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "workspace_timeout_s": {
+        "source_emitted": 22,
+        "source_healthy": true,
+        "source_age_ms": 989.8,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 34,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "resumed_s": {
+        "source_emitted": 22,
+        "source_healthy": true,
+        "source_age_ms": 990.2,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 0,
+            "pending": 0
+          },
+          {
+            "last_seq": 34,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      },
+      "unexpected_event_timeout_s": {
+        "source_emitted": 64,
+        "source_healthy": true,
+        "source_age_ms": 780.8,
+        "readers": [
+          {
+            "last_seq": 1,
+            "queued": 37,
+            "pending": 0
+          },
+          {
+            "last_seq": 38,
+            "queued": 0,
+            "pending": 0
+          }
+        ]
+      }
+    },
+    "other_ws_and_cli_workspace_valid": true,
+    "reader_timeout_s": 1.0403,
+    "pending_at_reader_timeout": 1,
+    "workspace_timeout_s": 2.04,
+    "queued_before_resume": 0,
+    "resumed_s": 2.0406,
+    "unexpected_event_timeout_s": 3.9481,
+    "unexpected_timeout_reader": 1,
+    "queue_depth": 37,
+    "queue_capacity": 128,
+    "last_seq": [
+      1,
+      38
+    ],
+    "cancel_acknowledged": true,
+    "peers_reaped": 1,
+    "daemon_reaped": true,
+    "probe_root_removed": true,
+    "control_errors": [
+      "TimeoutError"
+    ],
+    "no_orphans": true
+  }
+}

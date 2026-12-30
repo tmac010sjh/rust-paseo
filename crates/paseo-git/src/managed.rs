@@ -197,3 +197,7 @@ async fn has_metadata(path: &Path) -> bool {
                             || (auto["status"] == "attempted" && nonempty(&auto["attemptedAt"])))
                 })))
 }
+
+#[cfg(test)]
+#[path = "managed_tests.rs"]
+mod tests;

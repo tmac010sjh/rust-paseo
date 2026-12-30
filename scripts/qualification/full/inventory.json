@@ -472,6 +472,7 @@
       "scripts/lifecycle_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/live_approval.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/live_browser_e2e.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
+      "scripts/live_fixture.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
@@ -480,7 +481,9 @@
       "scripts/qualification/smoke/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/smoke/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/relay_bridge_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/release/cross_build.py": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/release/deploy.py": "Release management, packaging or deployment. Unit tests are separate.",
+      "scripts/release/install.sh": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/release/pipeline.py": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/reproduce_closed_session_gc.py": "External agent-swarm GC module, outside the published product.",
       "scripts/restart_perf/observe.py": "Host load and quiet-window observer for the restart performance driver",
@@ -489,7 +492,9 @@
       "scripts/restart_perf/verify.py": "Formal paired restart benchmark, historical release build and host quiet-window checks",
       "scripts/rp-3h-perf.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/rss_evidence/workload.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/run_parallel_web.py": "Private host control or privileged deployment",
       "scripts/tests/test_release_deploy_live.py": "Private host control or privileged deployment",
+      "scripts/verify_rp_4d_evidence.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "tests/cutover_official_page.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
       "tests/node_compat/benchmark.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
@@ -976,6 +981,10 @@
       "scripts/tests/test_round35_verify.py": [
         3,
         "f2c4f3d257c92d792ffb2bc5cf0e906bf3184919c9b57264503aed0197c25954"
+      ],
+      "scripts/tests/test_workspace_artifacts.py": [
+        1,
+        "838867a50ed4ef0d1e8384e1c69f7d6cbb3a5484f2a6131652c46a76caa3921c"
       ],
       "scripts/upgrade_data/test_history.py": [
         2,
@@ -2991,5 +3000,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "2236e9e0c675298effd766855995a148ad14e8464fb384c0f39922a251f7aaa1"
+  "rust_declarations": "dfe49130c1205d066f87e997a31d7927624d82457c49672cc8e8b608028f8a29"
 }

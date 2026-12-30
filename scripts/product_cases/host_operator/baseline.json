@@ -1,0 +1,177 @@
+[
+  {
+    "role": "old",
+    "version": "0.18.2",
+    "hostId": "srv_yb1imkhby8_Q",
+    "features": {
+      "agentMessageProvenance": true,
+      "agentMessageBatching": true,
+      "agentActiveTurnBehaviors": true,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": true,
+      "hostMultiplexing": true
+    }
+  },
+  {
+    "caller": "0.18.2",
+    "operation": "host ls",
+    "hostId": "srv_yb1imkhby8_Q",
+    "code": "ok"
+  },
+  {
+    "role": "old",
+    "operation": "hosts.link.open",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_yb1imkhby8_Q",
+    "agentId": "f2e08f4c-74db-4cbd-99b9-a45d5d621f71",
+    "sourceAgentId": "a2a68cf8-f134-45ac-a54b-9c6d7d9c5c46",
+    "code": "ok"
+  },
+  {
+    "role": "old",
+    "requestId": "projection-old-19",
+    "hostId": "srv_yb1imkhby8_Q",
+    "agentId": "f2e08f4c-74db-4cbd-99b9-a45d5d621f71",
+    "item": "tool_call",
+    "sender": "a2a68cf8-f134-45ac-a54b-9c6d7d9c5c46"
+  },
+  {
+    "role": "latest",
+    "version": "0.21.0",
+    "hostId": "srv_H-cu1vRv43To",
+    "features": {
+      "agentMessageProvenance": true,
+      "agentMessageBatching": true,
+      "agentActiveTurnBehaviors": true,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": true,
+      "hostMultiplexing": true
+    }
+  },
+  {
+    "caller": "0.21.0",
+    "operation": "host ls",
+    "hostId": "srv_H-cu1vRv43To",
+    "code": "ok"
+  },
+  {
+    "role": "latest",
+    "operation": "hosts.link.open",
+    "code": "ok"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_H-cu1vRv43To",
+    "agentId": "c1100cf9-2bd5-40fb-ad78-e329d7e568f2",
+    "sourceAgentId": "7ef74779-b5ac-4db7-8f82-a7acffdf9a77",
+    "code": "ok"
+  },
+  {
+    "role": "latest",
+    "requestId": "projection-latest-19",
+    "hostId": "srv_H-cu1vRv43To",
+    "agentId": "c1100cf9-2bd5-40fb-ad78-e329d7e568f2",
+    "item": "tool_call",
+    "sender": "7ef74779-b5ac-4db7-8f82-a7acffdf9a77"
+  },
+  {
+    "role": "manager",
+    "version": "0.1.0",
+    "hostId": "srv_yLhWbghY0uY7",
+    "features": {
+      "agentMessageProvenance": null,
+      "agentMessageBatching": null,
+      "agentActiveTurnBehaviors": null,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": null,
+      "hostMultiplexing": null
+    }
+  },
+  {
+    "role": "destination",
+    "version": "0.1.0",
+    "hostId": "srv_IaMTTQGhODfD",
+    "features": {
+      "agentMessageProvenance": null,
+      "agentMessageBatching": null,
+      "agentActiveTurnBehaviors": null,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": null,
+      "hostMultiplexing": null
+    }
+  },
+  {
+    "requestId": "add-dest",
+    "hostId": "srv_yLhWbghY0uY7",
+    "operation": "hosts.add.request"
+  },
+  {
+    "requestId": "list-dest",
+    "hostId": "srv_yLhWbghY0uY7",
+    "operation": "hosts.list.request"
+  },
+  {
+    "registrationId": "hst_51164b07-3663-4a9e-ab1f-bdcb464e824c",
+    "hostId": null,
+    "status": "connecting"
+  },
+  {
+    "caller": "0.18.2",
+    "operation": "host update",
+    "hostId": "srv_yLhWbghY0uY7",
+    "code": "unsupported_capability",
+    "reason": "connectedHosts"
+  },
+  {
+    "caller": "0.21.0",
+    "operation": "host update",
+    "hostId": "srv_yLhWbghY0uY7",
+    "code": "unsupported_capability",
+    "reason": "connectedHosts"
+  },
+  {
+    "caller": "0.18.2",
+    "operation": "send",
+    "hostId": "srv_IaMTTQGhODfD",
+    "agentId": "eea77c27-7097-42cb-9117-853d1b14d182",
+    "sourceAgentId": "2268caa4-3f8e-4278-983c-1bcc084e0692",
+    "code": "SEND_FAILED",
+    "reason": "agentMessageProvenance"
+  },
+  {
+    "caller": "0.21.0",
+    "operation": "send",
+    "hostId": "srv_IaMTTQGhODfD",
+    "agentId": "eea77c27-7097-42cb-9117-853d1b14d182",
+    "sourceAgentId": "2268caa4-3f8e-4278-983c-1bcc084e0692",
+    "code": "SEND_FAILED",
+    "reason": "agentMessageProvenance"
+  },
+  {
+    "requestId": "after-refusal",
+    "hostId": "srv_IaMTTQGhODfD",
+    "operation": "fetch_agent_timeline_request",
+    "agentId": "eea77c27-7097-42cb-9117-853d1b14d182"
+  },
+  {
+    "caller": "rust",
+    "operation": "send",
+    "hostId": "srv_IaMTTQGhODfD",
+    "agentId": "eea77c27-7097-42cb-9117-853d1b14d182",
+    "sourceAgentId": "2268caa4-3f8e-4278-983c-1bcc084e0692",
+    "code": "ok"
+  },
+  {
+    "role": "destination",
+    "requestId": "projection-destination-0",
+    "hostId": "srv_IaMTTQGhODfD",
+    "agentId": "eea77c27-7097-42cb-9117-853d1b14d182",
+    "item": "user_message",
+    "sender": null
+  }
+]

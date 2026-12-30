@@ -540,3 +540,7 @@ mod tests {
         assert_eq!(tiny.shards[0].capacity, 1);
     }
 }
+
+#[cfg(test)]
+#[path = "registry_tests.rs"]
+mod registry_tests;

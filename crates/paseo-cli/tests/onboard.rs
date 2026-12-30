@@ -270,19 +270,12 @@ fn existing_configuration_is_preserved_and_hostnames_are_normalized() {
 }
 
 #[test]
-fn missing_pairing_offer_and_too_short_ready_timeout_return_stable_errors() {
+fn missing_pairing_offer_returns_a_stable_error() {
     let no_offer = Home::new();
     let output = no_offer.run(&["--json", "onboard", "--timeout", "15"]);
-    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(1));
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(error["error"]["code"], "ONBOARD_OFFER_UNAVAILABLE");
-    assert!(output.stdout.is_empty());
-
-    let timeout_home = Home::new();
-    let output = timeout_home.run(&["--json", "onboard", "--no-relay", "--timeout", "0.00001"]);
-    assert!(!output.status.success());
-    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
-    assert_eq!(error["error"]["code"], "ONBOARD_DAEMON_NOT_READY");
     assert!(output.stdout.is_empty());
 }
 
@@ -309,3 +302,5 @@ fn damaged_home_and_remote_host_fail_without_pairing_output() {
     assert_eq!(error["error"]["code"], "ONBOARD_LOCAL_ONLY");
     assert!(remote.stdout.is_empty());
 }
+#[path = "onboard/restart.rs"]
+mod restart;

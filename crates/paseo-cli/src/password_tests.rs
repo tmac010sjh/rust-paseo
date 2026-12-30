@@ -482,3 +482,46 @@ async fn password_execute_terminal_set_and_offline_errors_cover_remaining_paths(
         "PASSWORD_SAVE_FAILED"
     );
 }
+
+#[test]
+fn editing_a_full_line_requires_clearing_the_overflow_before_retry() {
+    let mut input = PasswordBuffer::default();
+    for byte in [127, b'a', 8] {
+        assert!(matches!(input.push(byte), PasswordInput::Continue));
+    }
+    assert_eq!(input.finish().unwrap_err().code, "PASSWORD_REQUIRED");
+    for clear in [false, true] {
+        let mut input = PasswordBuffer::default();
+        for byte in [b'x'; 80] {
+            input.push(byte);
+        }
+        assert_eq!(input.bytes.len(), 73);
+        input.push(8);
+        if clear {
+            input.push(21);
+            for byte in [b'y'; 72] {
+                input.push(byte);
+            }
+            assert!(input.finish().unwrap().as_bytes() == [b'y'; 72]);
+        } else {
+            assert_eq!(input.finish().unwrap_err().code, "INVALID_PASSWORD");
+        }
+    }
+    let mut invalid = PasswordBuffer::default();
+    invalid.push(0xff);
+    assert_eq!(invalid.finish().unwrap_err().code, "PASSWORD_INPUT_FAILED");
+}
+
+#[tokio::test]
+async fn removing_an_absent_password_preserves_unrelated_daemon_keys() {
+    let home = tempfile::tempdir().unwrap();
+    let storage = HomeStorage::new(home.path());
+    let config = json!({"version":1, "daemon":{"listen":"127.0.0.1:0"}});
+    storage.write_config(config.clone()).await.unwrap();
+    let target = DaemonTarget::Local {
+        home: home.path().to_owned(),
+    };
+    let result = execute(&target, home.path(), true).await.unwrap();
+    assert_eq!(result["passwordConfigured"], false);
+    assert_eq!(storage.read_config().await.unwrap(), Some(config));
+}

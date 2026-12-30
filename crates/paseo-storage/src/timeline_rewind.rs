@@ -45,21 +45,20 @@ pub enum TimelineRewindVerdict {
 
 pub(super) struct Prompt {
     pub(super) seq: u64,
-    message_id: String,
-    batch_message_ids: Vec<String>,
+    // Native history includes agent-only prompts, but they are never
+    // user-selectable rewind targets.
+    user_message_ids: Vec<String>,
     batch_start_seq: Option<u64>,
-    provider_message_id: Option<String>,
-    submitted: bool,
+    provider_key: String,
+    confirmed: bool,
 }
 
 impl Prompt {
     fn is_target(&self, message_id: &str) -> bool {
-        self.message_id == message_id || self.batch_message_ids.iter().any(|id| id == message_id)
+        self.user_message_ids.iter().any(|id| id == message_id)
     }
     pub(super) fn provider_key(&self) -> &str {
-        self.provider_message_id
-            .as_deref()
-            .unwrap_or(&self.message_id)
+        &self.provider_key
     }
 }
 
@@ -79,24 +78,29 @@ pub(super) fn active_prompts(view: &crate::timeline_reduce::Projection) -> Resul
     }
     let mut prompts: Vec<Prompt> = Vec::new();
     let mut bytes = 0;
-    for prompt in view.user_prompts() {
-        let Some(id) = prompt.item["messageId"].as_str() else {
-            continue;
-        };
+    for prompt in view.prompt_members() {
+        let user = prompt.item["type"] == "user_message";
+        let id = prompt.item["messageId"].as_str().filter(|_| user);
         let provider = prompt
             .provider_message_id
             .and_then(serde_json::Value::as_str)
             .filter(|id| !id.is_empty());
-        bytes += id.len() + provider.map_or(0, str::len);
+        let Some(key) = provider.or(id) else {
+            continue;
+        };
+        if user && id.is_none() {
+            continue;
+        }
+        bytes += id.map_or(0, str::len) + provider.map_or(0, str::len);
         if prompts.len() >= MAX_PROMPTS || bytes > MAX_PROMPT_BYTES {
             return Err(StorageError::Invalid("rewind prompt index exceeds budget"));
         }
         if let Some(start) = prompt.batch_start_seq {
             if let Some(previous) = prompts.last_mut()
                 && previous.batch_start_seq == Some(start)
-                && previous.provider_message_id.as_deref() == provider
+                && Some(previous.provider_key()) == provider
             {
-                previous.batch_message_ids.push(id.into());
+                previous.user_message_ids.extend(id.map(str::to_owned));
                 continue;
             }
             if start != prompt.seq || provider.is_none() {
@@ -105,11 +109,10 @@ pub(super) fn active_prompts(view: &crate::timeline_reduce::Projection) -> Resul
         }
         prompts.push(Prompt {
             seq: prompt.seq,
-            message_id: id.into(),
-            batch_message_ids: Vec::new(),
+            user_message_ids: id.into_iter().map(str::to_owned).collect(),
             batch_start_seq: prompt.batch_start_seq,
-            provider_message_id: provider.map(str::to_owned),
-            submitted: prompt.item.get("clientMessageId").is_some(),
+            provider_key: key.to_owned(),
+            confirmed: provider.is_some() || prompt.item.get("clientMessageId").is_none(),
         });
     }
     Ok(prompts)
@@ -133,10 +136,7 @@ fn judge(
     let unknown = |reason: &str| Unknown {
         reason: reason.into(),
     };
-    let known: Vec<_> = prompts
-        .iter()
-        .filter(|prompt| !prompt.submitted || prompt.provider_message_id.is_some())
-        .collect();
+    let known: Vec<_> = prompts.iter().filter(|prompt| prompt.confirmed).collect();
     if provider_prompt_ids.is_empty() {
         return unknown("The provider history has no prompts");
     }
@@ -349,3 +349,104 @@ impl TimelineStore {
 #[cfg(test)]
 #[path = "timeline_rewind_boundary_tests.rs"]
 mod boundary_tests;
+
+#[cfg(test)]
+mod host_operator_tests {
+    use super::*;
+    use paseo_protocol::host_operator::{MessageOrigin, delivery::MarkedDelivery};
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn agent_prompt_counts_for_replay_but_only_a_human_can_select_the_batch() {
+        let home = tempfile::tempdir().unwrap();
+        let store = TimelineStore::new(home.path());
+        let mut head = 0;
+        for layout in ["A", "AUAU", "UAU"] {
+            for (index, kind) in layout.bytes().enumerate() {
+                let key = format!("{layout}-{index}");
+                let item = if kind == b'A' {
+                    MarkedDelivery::new(
+                        MessageOrigin::Agent {
+                            id: "sender",
+                            server: Some("manager"),
+                        },
+                        &key,
+                        "message",
+                        None,
+                    )
+                    .unwrap()
+                    .timeline_item()
+                } else {
+                    json!({"type":"user_message","text":"human","clientMessageId":key,"messageId":key})
+                };
+                let fingerprint = crate::request_fingerprint(&item);
+                store
+                    .append(
+                        "agent",
+                        serde_json::from_value(json!({
+                            "timestamp":"offline","turnId":layout,"provider":"claude",
+                            "messageFingerprint":fingerprint,"item":item
+                        }))
+                        .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                head += 1;
+            }
+            assert!(
+                store
+                    .confirm_submitted_prompt("agent", layout, &format!("native-{layout}"), head)
+                    .await
+                    .unwrap()
+            );
+        }
+        let reopened = TimelineStore::new(home.path());
+        for invalid in [
+            "A-0",
+            "AUAU-0",
+            "AUAU-2",
+            "UAU-1",
+            "native-A",
+            "paseo-agent-message:A-0",
+        ] {
+            assert!(matches!(
+                reopened.begin_rewind("agent", "invalid", invalid).await,
+                Err(StorageError::TimelineRewindTarget)
+            ));
+        }
+        for (id, seq) in [("AUAU-1", 2), ("AUAU-3", 2), ("UAU-0", 6), ("UAU-2", 6)] {
+            let intent = reopened.begin_rewind("agent", "test", id).await.unwrap();
+            assert_eq!(intent.target_seq, seq);
+            let all = ["native-A", "native-AUAU", "native-UAU"].map(str::to_owned);
+            assert_eq!(
+                reopened
+                    .judge_rewind("agent", "test", all.to_vec())
+                    .await
+                    .unwrap(),
+                TimelineRewindVerdict::Unchanged
+            );
+            let cut = TimelineRewindCut::After {
+                retained_message_id: Some("native-A".into()),
+            };
+            assert_eq!(
+                reopened
+                    .judge_rewind("agent", "test", all[..1].to_vec())
+                    .await
+                    .unwrap(),
+                TimelineRewindVerdict::Applied { cut: cut.clone() }
+            );
+            reopened
+                .record_rewind_cut("agent", "test", cut)
+                .await
+                .unwrap();
+            assert_eq!(
+                reopened
+                    .rewind_retire_from_seq("agent", "test")
+                    .await
+                    .unwrap(),
+                Some(2)
+            );
+            reopened.abandon_rewind("agent", "test").await.unwrap();
+        }
+    }
+}

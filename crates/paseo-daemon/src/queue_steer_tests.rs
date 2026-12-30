@@ -29,7 +29,7 @@ async fn exercise() {
     assert_eq!(
         d.dispatch(delegated.clone()).await,
         json!({"type":"send_agent_message_response","payload":{
-        "requestId":"delegate","agentId":id,"accepted":true,"deliveryStatus":"queued","activeTurnBehavior":"queue","error":null}})
+        "requestId":"delegate","agentId":id,"messageId":"from&peer","accepted":true,"deliveryStatus":"queued","activeTurnBehavior":"queue","error":null}})
     );
     let before = queue.sync(&id, &Value::Null).await.unwrap();
     let mut updates = queue.subscribe(&id).await.unwrap();
@@ -66,12 +66,29 @@ async fn exercise() {
         )
     );
     let rows = d.storage().timelines.tail(&id, 16).await.unwrap().rows;
-    let keys = rows
+    let deliveries = rows
         .iter()
-        .filter(|r| r.entry.item["type"] == "user_message")
-        .map(|r| r.entry.item["clientMessageId"].as_str().unwrap())
+        .filter_map(|row| {
+            let item = &row.entry.item;
+            let key = paseo_protocol::host_operator::delivery::delivery_id(item)?;
+            Some((key, item))
+        })
         .collect::<Vec<_>>();
-    assert_eq!(keys, ["initial", "from&peer", "now"]);
+    assert_eq!(
+        deliveries
+            .iter()
+            .map(|(key, item)| (*key, item["type"].as_str().unwrap()))
+            .collect::<Vec<_>>(),
+        [
+            ("initial", "user_message"),
+            ("from&peer", "tool_call"),
+            ("now", "user_message")
+        ]
+    );
+    assert_eq!(
+        deliveries[1].1["agentMessage"],
+        json!({"event":"message","sender":{"id":"a<b"},"text":"/x🦀"})
+    );
     let mut seq = before["sync"]["headSeq"].clone();
     let mut removals = vec![];
     loop {
@@ -97,7 +114,8 @@ async fn exercise() {
     let settled = d.manager().get(&id).await.unwrap();
     for mut request in [delegated, user] {
         request["requestId"] = json!("replay");
-        let answer = d.dispatch(request).await;
+        let answer = d.dispatch(request.clone()).await;
+        assert_eq!(answer["payload"]["messageId"], request["messageId"]);
         assert_eq!(answer["payload"]["requestId"], "replay");
         assert_eq!(answer["payload"]["accepted"], true);
         assert!(

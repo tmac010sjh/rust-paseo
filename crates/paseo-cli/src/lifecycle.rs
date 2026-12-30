@@ -16,6 +16,7 @@ use paseo_daemon::{
 };
 use serde_json::{Value, json};
 use std::{
+    io::{self, Write},
     os::{
         fd::{AsRawFd, FromRawFd, OwnedFd},
         unix::process::CommandExt,
@@ -79,11 +80,12 @@ fn render_output(data: Value, global: &GlobalArgs) -> String {
     }
     .render(global)
 }
-fn output(data: Value, global: &GlobalArgs) {
+fn output(data: Value, global: &GlobalArgs) -> io::Result<()> {
     let text = render_output(data, global);
     if !text.is_empty() {
-        println!("{text}");
+        writeln!(io::stdout().lock(), "{text}")?;
     }
+    Ok(())
 }
 fn started(instance: &PidLockInfo, home: &Path, action: &str) -> Value {
     json!({"action":action,"home":home,"pid":instance.pid,"listen":instance.listen,"logPath":home.join("daemon.log")})
@@ -138,7 +140,7 @@ async fn start_inner(
                     output(
                         json!({"action":"already_running","home":home,"pid":current["pid"],"listen":current["listen"],"logPath":home.join("daemon.log")}),
                         global,
-                    );
+                    ).map_err(|_| error("OUTPUT_FAILED", "Cannot write output"))?;
                 }
                 return Ok(());
             }
@@ -206,7 +208,8 @@ async fn start_inner(
                         },
                     ),
                     global,
-                );
+                )
+                .map_err(|_| error("OUTPUT_FAILED", "Cannot write output"))?;
             }
             return Ok(());
         }
@@ -318,7 +321,7 @@ pub async fn serve(
         shutdown,
         move |instance| {
             if let Some(global) = &global {
-                output(started(instance, &output_home, "started"), global);
+                output(started(instance, &output_home, "started"), global)?;
             }
             Ok(())
         },
@@ -429,11 +432,23 @@ fn signal(home: &Path, instance: &PidLockInfo, signal: i32) -> Result<(), CliErr
         Ok(())
     }
 }
+// A process reaped between open and read of /proc/<pid>/stat yields ESRCH
+// instead of ENOENT. Only a fresh negative identity check confirms its exit.
+fn recheck_owner_after_signal(instance: &PidLockInfo, cause: io::Error) -> Result<bool, CliError> {
+    if cause.raw_os_error() == Some(libc::ESRCH) && matches!(instance.owner_running(), Ok(false)) {
+        return Ok(false);
+    }
+    Err(error(
+        "DAEMON_REPLACED",
+        "Cannot verify daemon process identity",
+    ))
+}
+
 async fn wait_exit(home: &Path, instance: &PidLockInfo, limit: Duration) -> Result<bool, CliError> {
     let started = Instant::now();
     while instance
         .owner_running()
-        .map_err(|_| error("DAEMON_REPLACED", "Cannot verify daemon process identity"))?
+        .or_else(|cause| recheck_owner_after_signal(instance, cause))?
     {
         if let Some(current) = read_owned(home)?
             && current != *instance

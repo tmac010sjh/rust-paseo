@@ -110,3 +110,11 @@ fn table_handles_object_array_scalar_missing_fields_and_unicode_widths() {
     assert_eq!(cell(&json!(false)), "false");
     assert_eq!(printable("a\r\n\u{7}"), "a\\r\\n\\u{7}");
 }
+
+#[test]
+fn nested_empty_containers_stay_inline_and_strings_keep_their_type() {
+    assert_eq!(
+        yaml(&json!({"items":[{},[],{"nested":{}},"null",null]})),
+        "\"items\":\n  - {}\n  - []\n  -\n    \"nested\": {}\n  - \"null\"\n  - null"
+    );
+}

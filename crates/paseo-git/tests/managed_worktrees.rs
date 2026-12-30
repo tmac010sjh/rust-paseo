@@ -413,3 +413,59 @@ async fn upstream_fixture() {
     }
     assert_eq!(snapshot(base), before);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn bare_repository_deduplicates_aliased_checkouts_and_refreshes_after_restore() {
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path().join("home");
+    let original = temp.path().join("original");
+    let bare = temp.path().join("remote.git");
+    init(&original);
+    git(&original, &["clone", "--bare", ".", bare.to_str().unwrap()]);
+    let base = git(&original, &["rev-parse", "HEAD"]);
+    let managed = root(&bare, &home);
+    let first = managed.join("first");
+    let second = managed.join("second");
+    add(&bare, "alpha", &first);
+    add(&bare, "beta", &second);
+    for (path, name) in [(&first, "alpha"), (&second, "beta")] {
+        fs::write(path.join("untracked"), name).unwrap();
+    }
+    let service = GitService::default();
+    let list = || service.list_managed_worktrees(&first, &home);
+    let rows = list().await.unwrap();
+    assert_eq!(rows.len(), 2);
+    for (path, branch) in [(&first, "alpha"), (&second, "beta")] {
+        let row = rows.iter().find(|r| r.worktree_path == *path).unwrap();
+        assert_eq!(row.branch_name.as_deref(), Some(branch));
+        assert_eq!(row.head.as_deref(), Some(base.as_str()));
+    }
+
+    // Git still lists both registrations while the two paths resolve to the
+    // same physical checkout. Only the canonical path should be shown once.
+    let parked = temp.path().join("parked");
+    fs::rename(&second, &parked).unwrap();
+    std::os::unix::fs::symlink(&first, &second).unwrap();
+    let porcelain = git(&bare, &["worktree", "list", "--porcelain"]);
+    assert_eq!(porcelain.matches("worktree ").count(), 3);
+    let aliased = list().await.unwrap();
+    assert_eq!(aliased.len(), 1);
+    assert_eq!(aliased[0].worktree_path, first);
+    assert_eq!(aliased[0].head.as_deref(), Some(base.as_str()));
+    assert_eq!(fs::read_link(&second).unwrap(), first);
+    fs::remove_file(&second).unwrap();
+    fs::rename(&parked, &second).unwrap();
+
+    let restored = list().await.unwrap();
+    assert_eq!(restored.len(), 2);
+    for (path, name) in [(&first, "alpha"), (&second, "beta")] {
+        let row = restored.iter().find(|r| r.worktree_path == *path).unwrap();
+        assert_eq!(row.branch_name.as_deref(), Some(name));
+        assert_eq!(git(path, &["branch", "--show-current"]), name);
+        assert_eq!(git(path, &["rev-parse", "HEAD"]), base);
+        assert_eq!(fs::read_to_string(path.join("untracked")).unwrap(), name);
+        assert_eq!(git(path, &["status", "--porcelain"]), "?? untracked");
+    }
+    assert_eq!(service.metrics().active_commands, 0);
+}

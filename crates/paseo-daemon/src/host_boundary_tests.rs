@@ -1,5 +1,5 @@
 use super::*;
-use std::fs;
+use std::{fs, net::TcpListener, os::unix::fs::PermissionsExt};
 
 #[test]
 fn descriptions_preserve_endpoint_identity_and_exclude_routing_details() {
@@ -84,7 +84,16 @@ fn incomplete_targets_and_invalid_port_boundaries_report_only_public_errors() {
     }
 }
 
-async fn open(home: &Path) -> HostStore {
+// Hold the handshake open so a connection failure cannot race the directory
+// snapshots. No external server or persistent credentials are involved.
+fn pending_host() -> (TcpListener, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let connection = format!("ws://{addr}/?password={}", Uuid::new_v4());
+    (listener, connection)
+}
+
+async fn open(home: &Path) -> Arc<HostStore> {
     HostStore::open(home.to_owned(), "self".into())
         .await
         .unwrap()
@@ -94,9 +103,11 @@ async fn open(home: &Path) -> HostStore {
 async fn duplicate_sources_and_rejected_edits_preserve_the_last_saved_directory() {
     let home = tempfile::tempdir().unwrap();
     let store = open(home.path()).await;
-    let input = json!({"sourceKey":"first","connection":"ws://LOCALHOST:80/path?note=omit","label":"named","metadata":{"group":"team"}});
+    let (listener, connection) = pending_host();
+    let addr = listener.local_addr().unwrap();
+    let input = json!({"sourceKey":"first","connection":connection,"label":"named","metadata":{"group":"team"}});
     let first = store.add(&input).await.unwrap();
-    assert_eq!(first["targetDescription"], "ws://localhost");
+    assert_eq!(first["targetDescription"], format!("ws://{addr}"));
     assert!(first.get("connection").is_none());
     assert_eq!(store.add(&input).await.unwrap(), first);
     let id = first["registrationId"].as_str().unwrap();
@@ -148,7 +159,7 @@ async fn duplicate_sources_and_rejected_edits_preserve_the_last_saved_directory(
     assert_eq!(fs::read(&file).unwrap(), bytes);
     assert_eq!(store.list().await["hosts"], json!([first]));
     let second = store
-        .add(&json!({"connection":"4567","sourceKey":""}))
+        .add(&json!({"connection":connection,"sourceKey":""}))
         .await
         .unwrap();
     assert_ne!(second["source"]["key"], "");
@@ -158,6 +169,7 @@ async fn duplicate_sources_and_rejected_edits_preserve_the_last_saved_directory(
         .unwrap();
     assert!(disabled["label"].is_null());
     assert_eq!(disabled["status"], "disabled");
+    store.shutdown().await;
     let reopened = open(home.path()).await;
     assert_eq!(reopened.list().await["hosts"], json!([disabled, second]));
     let changed = reopened.update(id, &json!({"label":"new"})).await.unwrap();
@@ -165,11 +177,11 @@ async fn duplicate_sources_and_rejected_edits_preserve_the_last_saved_directory(
     let changed = reopened
         .update(
             id,
-            &json!({"replaceIdentity":true,"connection":"tcp://LOCALHOST:4567","enabled":true}),
+            &json!({"replaceIdentity":true,"connection":connection.replacen("ws://", "tcp://", 1),"enabled":true}),
         )
         .await
         .unwrap();
-    assert_eq!(changed["targetDescription"], "tcp://localhost:4567");
+    assert_eq!(changed["targetDescription"], format!("tcp://{addr}"));
     assert_eq!(changed["status"], "connecting");
     assert_eq!(changed["registrationId"], id);
     assert!(changed["serverId"].is_null() && changed["error"].is_null());
@@ -190,7 +202,8 @@ async fn failed_renames_leave_no_temporary_files_or_in_memory_changes() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path();
     let store = open(root).await;
-    let first = store.add(&json!({"connection":"2345"})).await.unwrap();
+    let (_listener, connection) = pending_host();
+    let first = store.add(&json!({"connection":connection})).await.unwrap();
     let id = first["registrationId"].as_str().unwrap();
     let dest = root.join("hosts.json");
     let saved = root.join("saved");
@@ -207,7 +220,10 @@ async fn failed_renames_leave_no_temporary_files_or_in_memory_changes() {
             .update(id, &json!({"enabled":false}))
             .await
             .unwrap_err(),
-        store.add(&json!({"connection":"3456"})).await.unwrap_err(),
+        store
+            .add(&json!({"connection":connection}))
+            .await
+            .unwrap_err(),
     ] {
         assert_eq!(
             (err.code, err.message.as_ref()),
@@ -239,11 +255,12 @@ async fn full_host_directory_rejects_add_then_retries_once_under_the_same_source
         dispatch::SessionDispatcher, lifecycle::metrics::RuntimeMetrics,
         session_context::SessionContext, transport::SessionOutput,
     };
-    use std::sync::Arc;
     let home = tempfile::tempdir().unwrap();
     let store = open(home.path()).await;
-    let input = json!({"sourceKey":"reused","connection":"unix:///offline.sock"});
+    let (_listener, connection) = pending_host();
+    let input = json!({"sourceKey":"reused","connection":connection});
     store.add(&input).await.unwrap();
+    store.shutdown().await;
     let path = home.path().join("hosts.json");
     let seed = serde_json::from_slice::<Vec<SavedHost>>(&fs::read(&path).unwrap())
         .unwrap()
@@ -252,6 +269,8 @@ async fn full_host_directory_rejects_add_then_retries_once_under_the_same_source
     for index in 0..MAX_HOSTS {
         let mut row = seed.clone();
         row.registration_id = format!("hst_{}", Uuid::new_v4());
+        row.enabled = false;
+        row.status = "disabled".into();
         row.source = HostSource {
             id: "imported".into(),
             key: format!("key-{index}"),
@@ -259,6 +278,7 @@ async fn full_host_directory_rejects_add_then_retries_once_under_the_same_source
         rows.push(row);
     }
     rows[0].source.key = "reused".into();
+    rows[1].source.id = OWNER_SOURCE_ID.into();
     persist_rows(home.path(), &rows).await.unwrap();
     let before = fs::read(&path).unwrap();
     let d = SessionDispatcher::open(home.path()).await.unwrap();
@@ -266,6 +286,7 @@ async fn full_host_directory_rejects_add_then_retries_once_under_the_same_source
     d.set_runtime_metrics(metrics.clone());
     let (out, _rx) = SessionOutput::channel(4);
     let context = SessionContext::new(out, false);
+    context.auth_method.set("local_credential").unwrap();
     let add = json!({"type":"hosts.add.request","requestId":"retry","input":input});
     let failure = d.dispatch_session(add.clone(), &context).await.unwrap();
     assert_eq!(failure["type"], "rpc_error");
@@ -289,7 +310,7 @@ async fn full_host_directory_rejects_add_then_retries_once_under_the_same_source
     assert_eq!(added["type"], "hosts.add.response");
     assert_eq!(
         added["payload"]["host"]["source"],
-        json!({"id":"local","key":"reused"})
+        json!({"id":"owner","key":"reused"})
     );
     assert_eq!(d.dispatch_session(add, &context).await.unwrap(), added);
     assert_eq!(

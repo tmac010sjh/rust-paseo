@@ -11,6 +11,62 @@ fn entry(text: &str) -> TimelineEntry {
 }
 
 #[tokio::test]
+async fn failed_integrity_hint_replacement_keeps_data_and_cleans_up_tempfile() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("agent.jsonl");
+    let hint = path.with_extension("integrity");
+    let store = TimelineStore::new(home.path());
+    store.append("agent", entry("first")).await.unwrap();
+    let before = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&hint).unwrap();
+    std::fs::create_dir(&hint).unwrap();
+    let file = std::fs::File::open(&path).unwrap();
+    assert!(crate::timeline::mark_history_verified(&path, &file).is_err());
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    assert!(std::fs::read_dir(home.path()).unwrap().all(|item| {
+        !item
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".paseo-")
+    }));
+    std::fs::remove_dir(&hint).unwrap();
+    let reopened = TimelineStore::new(home.path());
+    assert_eq!(
+        reopened.append("agent", entry("second")).await.unwrap().seq,
+        2
+    );
+}
+
+#[tokio::test]
+async fn losing_integrity_hint_preserves_committed_prefix_on_reopen() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().join("agent.jsonl");
+    let hint = path.with_extension("integrity");
+    let append = async |head| {
+        let store = TimelineStore::new(home.path());
+        store
+            .writer("agent")
+            .unwrap()
+            .append_batch_if_head(vec![entry("committed")], head)
+            .await
+    };
+    append(0).await.unwrap();
+    let first = std::fs::read(&hint).unwrap();
+    std::fs::remove_file(&hint).unwrap();
+    assert_eq!(append(1).await.unwrap().0[0].seq, 2);
+    std::fs::write(&hint, first).unwrap();
+    assert_eq!(append(2).await.unwrap().0[0].seq, 3);
+    std::fs::write(&hint, b"torn").unwrap();
+    assert_eq!(append(3).await.unwrap().0[0].seq, 4);
+    assert_eq!(
+        std::fs::read_to_string(&hint).unwrap(),
+        crate::timeline::history_stamp(&std::fs::File::open(&path).unwrap()).unwrap()
+    );
+    assert_eq!(std::fs::read_to_string(&path).unwrap().lines().count(), 4);
+}
+
+#[tokio::test]
 async fn persistent_batches_reuse_handles_and_sync_once_before_returning_snapshot() {
     let home = tempfile::tempdir().unwrap();
     let store = TimelineStore::new(home.path());

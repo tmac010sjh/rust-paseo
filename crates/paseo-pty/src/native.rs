@@ -578,10 +578,16 @@ fn signal_children(signal: i32) -> i32 {
         let mut pid = 0i32;
         loop {
             let count = libc::read(fd, buffer.as_mut_ptr().cast(), buffer.len());
-            if count < 0 && errno() == libc::EINTR {
-                continue;
+            if count < 0 {
+                let error = errno();
+                if error == libc::EINTR {
+                    continue;
+                }
+                // The last PID may span reads. Never signal a partial number.
+                libc::close(fd);
+                return error;
             }
-            if count <= 0 {
+            if count == 0 {
                 break;
             }
             for byte in &buffer[..count as usize] {
@@ -659,9 +665,15 @@ fn supervisor_main(
                 if used == bytes.len() {
                     break;
                 }
-            } else if count < 0 && errno() == libc::EINTR {
-                continue;
             } else {
+                if count < 0 {
+                    let error = errno();
+                    if error == libc::EINTR {
+                        continue;
+                    }
+                    // Only a clean EOF with no packet confirms exec.
+                    startup[1] = error;
+                }
                 break;
             }
         }
@@ -767,3 +779,7 @@ fn supervisor_main(
         libc::_exit(0);
     }
 }
+
+#[cfg(test)]
+#[path = "native_tests.rs"]
+mod tests;

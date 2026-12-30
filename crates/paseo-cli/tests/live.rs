@@ -16,6 +16,9 @@ use std::{
 };
 use tempfile::TempDir;
 
+#[path = "support/cli_binary.rs"]
+mod cli_binary;
+
 #[cfg(target_os = "linux")]
 #[path = "../../../tests/fixtures/provider_nofile.rs"]
 mod nofile;
@@ -103,7 +106,7 @@ impl Fixture {
         }
     }
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+        let mut command = cli_binary::command();
         command
             .env_clear()
             .env("HOME", self.home.path())
@@ -279,7 +282,7 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         json!({"pid":std::process::id(),"listen":f.endpoint}).to_string(),
     )
     .unwrap();
-    let ws = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+    let ws = cli_binary::command()
         .env_clear()
         .env("HOME", f.home.path())
         .env("PASEO_HOME", f.home.path())
@@ -645,7 +648,7 @@ async fn waits_directories_and_explicit_backend_errors() {
 }
 
 fn lifecycle_command(home: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+    let mut command = cli_binary::command();
     command
         .env_clear()
         .env("HOME", home)
@@ -949,7 +952,7 @@ async fn timeout_queue_permission_and_auth_errors_have_clean_outputs() {
     );
     // A local credential is never taken from an unrelated home for --host.
     let unrelated = tempfile::tempdir().unwrap();
-    let denied = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
+    let denied = cli_binary::command()
         .env_clear()
         .env("HOME", unrelated.path())
         .args(["--host", &f.endpoint, "ls", "--json"])

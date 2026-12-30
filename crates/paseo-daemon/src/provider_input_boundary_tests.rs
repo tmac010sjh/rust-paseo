@@ -153,7 +153,8 @@ async fn rejected_delivery_never_takes_a_process_or_admits_a_partial_prompt() {
             "Invalid message ID",
         ),
     ] {
-        let request = json!({"agentId":f.agent,"text":"local",(key):value});
+        let mut request = json!({"agentId":f.agent,"text":"local","messageId":"initial"});
+        request[key] = value;
         invalid(runs.send_initial(&request).await, code, reason);
     }
     assert!(runs.dispatch_batch(&f.agent, &[]).await.unwrap().is_empty());

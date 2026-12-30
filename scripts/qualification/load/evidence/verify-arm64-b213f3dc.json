@@ -1,0 +1,12 @@
+{
+  "suite": "load",
+  "result": "failed",
+  "python": "3.12.3",
+  "target": "aarch64-unknown-linux-gnu",
+  "sha": "b213f3dc317aa9300ce252af78586f69a314b4a6",
+  "archive_sha256": "910d8b52e54727a1d35621501bea88c6b362810c8694cc5f2b32608ab1164a06",
+  "package_binary_sha256": "859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f",
+  "version": "rust-paseo 0.1.0",
+  "failed_stage": "offline_controls",
+  "error": "previously_measured_binary"
+}

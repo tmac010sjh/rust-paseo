@@ -12,6 +12,7 @@ pub mod federation;
 pub mod file;
 pub mod frame_transport;
 mod generated;
+pub mod host_operator;
 mod raw;
 mod schema;
 

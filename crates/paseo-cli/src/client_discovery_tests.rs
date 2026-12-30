@@ -422,3 +422,114 @@ fn local_endpoint_validation_preserves_ipv6_and_unix_but_rejects_unpublished_por
         );
     }
 }
+
+#[test]
+fn incomplete_and_stale_startup_records_do_not_count_as_live_evidence() {
+    let home = tempfile::tempdir().unwrap();
+    let id = paseo_daemon::lifecycle::pid::process_identity(std::process::id()).unwrap();
+    let mut instance = json!({"pid":id.pid,"uid":id.uid,"startedAt":"now","hostname":"local",
+        "listen":null,"bootId":id.boot_id,"processStartTicks":id.start_ticks});
+    let file = home.path().join("paseo.pid");
+    write_json_atomic(&file, &instance).unwrap();
+    assert!(super::local_daemon_evidence(home.path()));
+    for key in ["bootId", "processStartTicks", "hostname", "uid"] {
+        let mut incomplete = instance.clone();
+        incomplete.as_object_mut().unwrap().remove(key);
+        write_json_atomic(&file, &incomplete).unwrap();
+        assert!(!super::local_daemon_evidence(home.path()), "{key}");
+    }
+    instance["bootId"] = json!("stale");
+    assert!(!super::live_unready_owner(&instance));
+    instance["listen"] = json!("127.0.0.1:0");
+    assert!(!super::live_unready_owner(&instance));
+}
+
+#[test]
+fn endpoint_validation_checks_local_schemes_and_legacy_identity_types() {
+    let home = tempfile::tempdir().unwrap();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let listen = listener.local_addr().unwrap().to_string();
+    for (key, value) in [
+        ("uid", json!("wrong")),
+        ("bootId", json!("")),
+        ("startedAt", json!(3)),
+    ] {
+        let mut record = json!({"listen":listen, "pid":std::process::id()});
+        record[key] = value;
+        write_json_atomic(&home.path().join("paseo.pid"), &record).unwrap();
+        let err = super::discovery::Selection::read(home.path()).unwrap_err();
+        assert_eq!(err.code, "DAEMON_INVALID_INSTANCE");
+    }
+    for addr in [
+        "ws://localhost:0",
+        "ws://127.0.0.1/ws",
+        "ws://127.0.0.1:0",
+        "unix:///tmp/bad\0path",
+        "unix://relative",
+        "ws://example.invalid:1",
+    ] {
+        assert_eq!(
+            super::discovery::validate_local_endpoint(addr)
+                .unwrap_err()
+                .code,
+            "DAEMON_INVALID_INSTANCE"
+        );
+    }
+    for addr in [
+        format!(
+            "ws://localhost:{}/ws",
+            listener.local_addr().unwrap().port()
+        ),
+        format!("tcp://{listen}"),
+        format!("ws://{listen}/ws"),
+    ] {
+        super::discovery::validate_local_endpoint(&addr).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn stalled_probe_does_not_retry_or_pin_the_next_heartbeat_generation() {
+    let home = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let path = home.path().join("paseo.pid");
+    let mut record = publish(home.path(), address);
+    record["heartbeat"] = json!(true);
+    write_json_atomic(&path, &record).unwrap();
+    let old = Selection::read(home.path()).unwrap();
+    let target = DaemonTarget::Local {
+        home: home.path().into(),
+    };
+
+    timeout(Duration::from_secs(8), async {
+        let (mut stalled, result) =
+            tokio::join!(hello(&listener), Client::probe(&target, home.path()));
+        assert_eq!(
+            connect_error(result),
+            CliError::new("CONNECT_TIMEOUT", "Daemon connection timed out")
+        );
+        // The timed-out socket is gone. A queued retry would consume the
+        // next hello and make the independent second probe fail.
+        let mut byte = [0];
+        assert_eq!(stalled.get_mut().read(&mut byte).await.unwrap(), 0);
+        record["startedAt"] = json!("2026-12-27T00:00:00Z");
+        write_json_atomic(&path, &record).unwrap();
+        assert_eq!(
+            old.ensure_current().unwrap_err().code,
+            "DAEMON_STALE_SELECTION"
+        );
+        let server = async {
+            let mut socket = hello(&listener).await;
+            info(&mut socket, "replacement").await;
+        };
+        let ((), client) = tokio::join!(server, Client::probe(&target, home.path()));
+        assert_eq!(client.unwrap().info["version"], "replacement");
+        Selection::read(home.path())
+            .unwrap()
+            .ensure_current()
+            .unwrap();
+        assert_eq!(read_instance(home.path()).unwrap(), Some(record));
+    })
+    .await
+    .expect("readiness probe or socket cleanup stalled");
+}

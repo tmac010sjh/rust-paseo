@@ -46,6 +46,25 @@ fn agent_value(id: &str) -> serde_json::Value {
     })
 }
 
+fn host_registration(id: &str, enabled: bool) -> Value {
+    json!({
+        "registrationId":id, "serverId":"server-1", "label":"old label",
+        "source":{"id":"owner","key":id}, "metadata":{}, "enabled":enabled,
+        "status":if enabled { "online" } else { "disabled" },
+        "targetDescription":"isolated", "lastOnlineAt":null, "nextRetryAt":null, "error":null
+    })
+}
+
+async fn host_peer(
+    script: Vec<(&'static str, &'static str, Value)>,
+) -> (DaemonTarget, tokio::task::JoinHandle<Vec<Value>>) {
+    scripted_peer_with_info(
+        json!({"status":"server_info","serverId":"manager","features":{"connectedHosts":true}}),
+        script,
+    )
+    .await
+}
+
 async fn scripted_peer(
     script: Vec<(&'static str, &'static str, serde_json::Value)>,
 ) -> (
@@ -712,20 +731,13 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
 
     let auth_home = tempfile::tempdir().unwrap();
     let user_home = tempfile::tempdir().unwrap();
-    let host = json!({
-        "registrationId":"host-1",
-        "label":"old label",
-        "connection":"ssh://old",
-        "enabled":true,
-        "status":"ready",
-        "serverId":"server-1",
-        "metadata":{"keep":"yes","remove":"yes"}
-    });
+    let mut host = host_registration("host-1", true);
+    host["metadata"] = json!({"keep":"yes","remove":"yes"});
 
-    let (target, peer) = scripted_peer(vec![(
+    let (target, peer) = host_peer(vec![(
         "hosts.list.request",
         "hosts.list.response",
-        json!({"directory":{"hosts":[host.clone()]}}),
+        json!({"directory":{"self":{"serverId":"manager"},"hosts":[host.clone()]}}),
     )])
     .await;
     execute(
@@ -744,10 +756,10 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
     .unwrap();
     assert_eq!(peer.await.unwrap().len(), 1);
 
-    let (target, peer) = scripted_peer(vec![(
+    let (target, peer) = host_peer(vec![(
         "hosts.add.request",
         "hosts.add.response",
-        json!({"host":{"registrationId":"host-2","label":"new"}}),
+        json!({"host":host_registration("host-2", true)}),
     )])
     .await;
     execute(
@@ -773,16 +785,16 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
     assert_eq!(requests[0]["input"]["metadata"]["team"], "cli");
     assert_eq!(requests[0]["input"]["label"], "new");
 
-    let (target, peer) = scripted_peer(vec![
+    let (target, peer) = host_peer(vec![
         (
             "hosts.list.request",
             "hosts.list.response",
-            json!({"directory":{"hosts":[host.clone()]}}),
+            json!({"directory":{"self":{"serverId":"manager"},"hosts":[host.clone()]}}),
         ),
         (
             "hosts.update.request",
             "hosts.update.response",
-            json!({"host":{"registrationId":"host-1","enabled":true}}),
+            json!({"host":host_registration("host-1", true)}),
         ),
     ])
     .await;
@@ -830,16 +842,16 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
             false,
         ),
     ] {
-        let (target, peer) = scripted_peer(vec![
+        let (target, peer) = host_peer(vec![
             (
                 "hosts.list.request",
                 "hosts.list.response",
-                json!({"directory":{"hosts":[host.clone()]}}),
+                json!({"directory":{"self":{"serverId":"manager"},"hosts":[host.clone()]}}),
             ),
             (
                 "hosts.update.request",
                 "hosts.update.response",
-                json!({"host":{"registrationId":"host-1","enabled":expected_enabled}}),
+                json!({"host":host_registration("host-1", expected_enabled)}),
             ),
         ])
         .await;
@@ -858,11 +870,11 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
         assert_eq!(peer.await.unwrap()[1]["patch"]["enabled"], expected_enabled);
     }
 
-    let (target, peer) = scripted_peer(vec![
+    let (target, peer) = host_peer(vec![
         (
             "hosts.list.request",
             "hosts.list.response",
-            json!({"directory":{"hosts":[host.clone()]}}),
+            json!({"directory":{"self":{"serverId":"manager"},"hosts":[host.clone()]}}),
         ),
         (
             "hosts.remove.request",
@@ -889,10 +901,10 @@ async fn host_dispatch_validates_directory_and_applies_mutation_payloads() {
     .unwrap();
     assert_eq!(peer.await.unwrap()[1]["registrationId"], "host-1");
 
-    let (target, peer) = scripted_peer(vec![(
+    let (target, peer) = host_peer(vec![(
         "hosts.list.request",
         "hosts.list.response",
-        json!({"directory":{"hosts":[]}}),
+        json!({"directory":{"self":{"serverId":"manager"},"hosts":[]}}),
     )])
     .await;
     assert_eq!(
@@ -1313,7 +1325,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
             (
                 "send_agent_message_request",
                 "send_agent_message_response",
-                json!({"deliveryStatus":"queued","guidance":"queued for later"}),
+                json!({"agentId":"agent-1","accepted":true,"deliveryStatus":"queued","guidance":"queued for later"}),
             ),
         ])
         .await;
@@ -1351,7 +1363,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
             (
                 "send_agent_message_request",
                 "send_agent_message_response",
-                json!({"deliveryStatus":"sent"}),
+                json!({"agentId":"agent-1","accepted":true,"deliveryStatus":"sent"}),
             ),
             (
                 "wait_for_finish_request",
@@ -1682,18 +1694,11 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     }
 
     // Host add without label, list error, inspect success, update without metadata
-    let base_host = json!({
-        "registrationId":"host-1",
-        "label":"old",
-        "connection":"ssh://old",
-        "enabled":true,
-        "status":"ready",
-        "serverId":"server-1"
-    });
-    let (target, peer) = scripted_peer(vec![(
+    let base_host = host_registration("host-1", true);
+    let (target, peer) = host_peer(vec![(
         "hosts.add.request",
         "hosts.add.response",
-        json!({"host":{"registrationId":"host-2"}}),
+        json!({"host":host_registration("host-2", true)}),
     )])
     .await;
     execute(
@@ -1717,10 +1722,10 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     let observed = peer.await.unwrap();
     assert!(observed[0]["input"].get("label").is_none());
 
-    let (target, peer) = scripted_peer(vec![(
+    let (target, peer) = host_peer(vec![(
         "hosts.list.request",
         "hosts.list.response",
-        json!({"directory":{}}),
+        json!({"directory":{"self":{"serverId":"manager"}}}),
     )])
     .await;
     assert_eq!(
@@ -1739,10 +1744,10 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     );
     peer.await.unwrap();
 
-    let (target, peer) = scripted_peer(vec![(
+    let (target, peer) = host_peer(vec![(
         "hosts.list.request",
         "hosts.list.response",
-        json!({"directory":{"hosts":[base_host.clone()]}}),
+        json!({"directory":{"self":{"serverId":"manager"},"hosts":[base_host.clone()]}}),
     )])
     .await;
     exec_quiet(
@@ -1759,16 +1764,16 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     .unwrap();
     assert_eq!(peer.await.unwrap().len(), 1);
 
-    let (target, peer) = scripted_peer(vec![
+    let (target, peer) = host_peer(vec![
         (
             "hosts.list.request",
             "hosts.list.response",
-            json!({"directory":{"hosts":[base_host]}}),
+            json!({"directory":{"self":{"serverId":"manager"},"hosts":[base_host]}}),
         ),
         (
             "hosts.update.request",
             "hosts.update.response",
-            json!({"host":{"registrationId":"host-1","enabled":true}}),
+            json!({"host":host_registration("host-1", true)}),
         ),
     ])
     .await;
@@ -1955,7 +1960,7 @@ async fn run_command_covers_workspace_creation_fallback_and_schema() {
             (
                 "send_agent_message_request",
                 "send_agent_message_response",
-                json!({}),
+                json!({"agentId":"agent-1","accepted":true}),
             ),
             (
                 "fetch_agent_request",
@@ -2232,7 +2237,7 @@ async fn structured_response_handles_status_retry_timeline_and_exhaustion() {
         (
             "send_agent_message_request",
             "send_agent_message_response",
-            json!({}),
+            json!({"agentId":"agent-1","accepted":true}),
         ),
         (
             "wait_for_finish_request",
@@ -2266,7 +2271,7 @@ async fn structured_response_handles_status_retry_timeline_and_exhaustion() {
         (
             "send_agent_message_request",
             "send_agent_message_response",
-            json!({}),
+            json!({"agentId":"agent-1","accepted":true}),
         ),
         (
             "wait_for_finish_request",
@@ -2276,7 +2281,7 @@ async fn structured_response_handles_status_retry_timeline_and_exhaustion() {
         (
             "send_agent_message_request",
             "send_agent_message_response",
-            json!({}),
+            json!({"agentId":"agent-1","accepted":true}),
         ),
         (
             "wait_for_finish_request",
@@ -3010,4 +3015,69 @@ fn validate_and_images_cover_remaining_option_boundaries() {
         images(&[missing_ext]).unwrap_err().message,
         "Unsupported image type"
     );
+}
+
+#[tokio::test]
+async fn launch_rejection_must_not_retry_with_a_different_prompt_contract() {
+    let _guard = crate::test_env_lock().lock().await;
+    let work = tempfile::tempdir().unwrap();
+    let image = work.path().join("fixture.webp");
+    std::fs::write(&image, b"attachment").unwrap();
+    let old_error = "Agent launch and worktree setup are not integrated yet";
+    for (version, code, message, attachment) in [
+        ("0.0.0-test", "UNSUPPORTED_REQUEST", old_error, false),
+        (env!("CARGO_PKG_VERSION"), "BUSY", old_error, false),
+        (
+            env!("CARGO_PKG_VERSION"),
+            "UNSUPPORTED_REQUEST",
+            "unknown feature",
+            false,
+        ),
+        (
+            env!("CARGO_PKG_VERSION"),
+            "UNSUPPORTED_REQUEST",
+            old_error,
+            true,
+        ),
+    ] {
+        let mut args = run_args("offline");
+        args.no_wait = true;
+        args.cwd = Some(work.path().to_path_buf());
+        args.new_workspace = Some("directory".into());
+        if attachment {
+            args.image.push(image.clone());
+        }
+        let (target, peer) = scripted_peer_with_info(
+            json!({"status":"server_info", "features":{"creationLifecycle":false}, "version":version}),
+            vec![
+                ("workspace.create.request", "workspace.create.response",
+                    json!({"workspace":{"id":"fixture","workspaceDirectory":work.path()}})),
+                ("agent.create.request", "agent.create.response", json!({"code":code,"error":message})),
+            ]
+        ).await;
+        let error = execute(
+            Command::Run(Box::new(args)),
+            GlobalArgs::default(),
+            target,
+            work.path(),
+            work.path(),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            (error.code.as_str(), error.message.as_str()),
+            (code, message)
+        );
+        let requests = peer.await.unwrap();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(requests[1]["initialPrompt"], "offline");
+        if attachment {
+            assert_eq!(
+                requests[1]["images"],
+                json!([{"mimeType":"image/webp","data":"YXR0YWNobWVudA=="}])
+            );
+        } else {
+            assert!(requests[1].get("images").is_none());
+        }
+    }
 }

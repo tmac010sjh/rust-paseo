@@ -1,0 +1,170 @@
+{
+  "step": "send_agent_message_request",
+  "report": [
+    {
+      "role": "rust-cli",
+      "version": "0.1.0"
+    },
+    {
+      "role": "manager",
+      "version": "0.1.0",
+      "hostId": "srv_Bt6lizDV7l_1",
+      "features": {
+        "agentMessageProvenance": null,
+        "agentMessageBatching": null,
+        "agentActiveTurnBehaviors": null,
+        "nonAgentMessageQueue": true,
+        "connectedHosts": true,
+        "hostMultiplexing": true,
+        "ownedSubscriptions": true
+      }
+    },
+    {
+      "operation": "registration-source",
+      "manager": "srv_gv4D0hysPe8o",
+      "version": "0.18.2",
+      "registrationId": "hst_54479fdd-ed09-4f89-9672-98e39297da81",
+      "sourceId": "owner",
+      "sourceKeyPreserved": true,
+      "code": "ok"
+    },
+    {
+      "operation": "registration-source",
+      "manager": "srv_EwPjgFRThJtE",
+      "version": "0.21.0",
+      "registrationId": "hst_afca9a9a-888d-4c10-8c04-9bbd431a487d",
+      "sourceId": "owner",
+      "sourceKeyPreserved": true,
+      "code": "ok"
+    },
+    {
+      "operation": "registration-source",
+      "manager": "srv_Bt6lizDV7l_1",
+      "version": "0.1.0",
+      "registrationId": "hst_be6dc04b-d6b2-40de-93f9-7827f21e7377",
+      "sourceId": "owner",
+      "sourceKeyPreserved": true,
+      "code": "ok"
+    },
+    {
+      "role": "destination",
+      "version": "0.1.0",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "features": {
+        "agentMessageProvenance": null,
+        "agentMessageBatching": null,
+        "agentActiveTurnBehaviors": null,
+        "nonAgentMessageQueue": true,
+        "connectedHosts": true,
+        "hostMultiplexing": true,
+        "ownedSubscriptions": true
+      }
+    },
+    {
+      "caller": "0.18.2",
+      "operation": "host update",
+      "hostId": "srv_Bt6lizDV7l_1",
+      "code": "ok"
+    },
+    {
+      "caller": "0.21.0",
+      "operation": "host update",
+      "hostId": "srv_Bt6lizDV7l_1",
+      "code": "ok"
+    },
+    {
+      "role": "manager",
+      "operation": "watch-release-reconnect",
+      "code": "ok"
+    },
+    {
+      "operation": "verified-live-host",
+      "registrationId": "hst_fc0b56aa-dc14-4c4c-9c57-6f63091fb719",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "version": "0.1.0",
+      "read": true,
+      "write": true
+    },
+    {
+      "operation": "routed-hello",
+      "caller": "0.21.0",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "manager": "srv_Bt6lizDV7l_1",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "version": "0.1.0",
+      "agentMessageProvenance": null,
+      "agentMessageBatching": null,
+      "agentActiveTurnBehaviors": null
+    },
+    {
+      "requestId": "reject-prefix",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "operation": "send_agent_message_request",
+      "agentId": "169b6199-858",
+      "messageId": "d16aa508-262e-4d81-b31b-134b8d65b3c2",
+      "connected": true,
+      "code": "INVALID_REQUEST"
+    },
+    {
+      "operation": "resolved-route-target",
+      "requestId": "resolve-prefix",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "version": "0.1.0",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "prefix": "169b6199-858",
+      "agentId": "169b6199-8588-4481-becc-931919fc63a6",
+      "prefixRejected": true
+    },
+    {
+      "requestId": "bad-origin",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "operation": "send_agent_message_request",
+      "agentId": "169b6199-8588-4481-becc-931919fc63a6",
+      "messageId": "9ab57d39-12b0-461d-ab02-a3f466d130fe",
+      "sourceAgentId": "58adf08d-bd55-4432-809f-69468209a624",
+      "sourceAgentServerId": "srv_EwPjgFRThJtE",
+      "connected": true,
+      "code": "permission_denied"
+    },
+    {
+      "requestId": "missing-origin",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "operation": "send_agent_message_request",
+      "agentId": "169b6199-8588-4481-becc-931919fc63a6",
+      "messageId": "4bc8303d-5604-42f6-8778-71fbc8d02b32",
+      "sourceAgentId": "313c10ee-83b9-4bf9-8889-5d36b83bcd34",
+      "sourceAgentServerId": "srv_Bt6lizDV7l_1",
+      "connected": true,
+      "code": "permission_denied"
+    },
+    {
+      "requestId": "short-origin",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "operation": "send_agent_message_request",
+      "agentId": "169b6199-8588-4481-becc-931919fc63a6",
+      "messageId": "83d8d20c-42c5-4e5e-898d-8d15990d6a4c",
+      "sourceAgentId": "58adf08d-bd5",
+      "sourceAgentServerId": "srv_Bt6lizDV7l_1",
+      "connected": true,
+      "code": "permission_denied"
+    },
+    {
+      "requestId": "qualified-rust",
+      "hostId": "srv_fxP4A44gZdvZ",
+      "routeId": "route_fd36fd1f92034da5825c43f5d904081e",
+      "operation": "send_agent_message_request",
+      "agentId": "7e30f391-5672-4a1c-8447-35ad966b01ba",
+      "messageId": "29b89bc5-705b-461f-ba9f-e549b58714be",
+      "sourceAgentId": "58adf08d-bd55-4432-809f-69468209a624",
+      "sourceAgentServerId": "srv_Bt6lizDV7l_1",
+      "connected": true,
+      "code": "unsupported_capability"
+    }
+  ],
+  "failure": "DaemonRpcError",
+  "code": "unsupported_capability"
+}

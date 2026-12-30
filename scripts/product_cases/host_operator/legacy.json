@@ -1,0 +1,38 @@
+[
+  {
+    "role": "manager",
+    "version": "0.1.0",
+    "hostId": "srv_OjiURz9DkgCQ",
+    "features": {
+      "agentMessageProvenance": null,
+      "agentMessageBatching": null,
+      "agentActiveTurnBehaviors": null,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": true,
+      "hostMultiplexing": true,
+      "ownedSubscriptions": true
+    }
+  },
+  {
+    "role": "destination",
+    "version": "0.1.0",
+    "hostId": "srv_mASFWQc6PR0N",
+    "features": {
+      "agentMessageProvenance": null,
+      "agentMessageBatching": null,
+      "agentActiveTurnBehaviors": null,
+      "nonAgentMessageQueue": true,
+      "connectedHosts": null,
+      "hostMultiplexing": null,
+      "ownedSubscriptions": true
+    }
+  },
+  {
+    "operation": "legacy-link",
+    "manager": "srv_OjiURz9DkgCQ",
+    "hostId": "srv_mASFWQc6PR0N",
+    "registrationId": "hst_5c197c19-e15f-4149-be63-4bcce2d33431",
+    "status": "offline",
+    "code": "unsupported_capability"
+  }
+]

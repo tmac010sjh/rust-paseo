@@ -1,0 +1,60 @@
+{
+  "kind": "withdrawn_candidate_job_logs_only",
+  "admissible": false,
+  "runs": [
+    {
+      "sha": "1759e167050d98bc8b24813fa864e387d818a46d",
+      "run_id": "52026886567",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "missing_suites": [
+        "full",
+        "load"
+      ],
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "archive_sha256": "e6b7df17a399ec4fea21744778a8c56b42a0fcf43b2fa4d6994c63c0ef124829",
+          "binary_sha256": "4840aafbca12d20cb9efa669288152d6a43aabf5def26c1535d7c2bbeed41bfd",
+          "smoke_job": 160867170264,
+          "smoke_passed": 21,
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "archive_sha256": "9064bfb59bb59512523e9b9461c0c7e0055c4700e2574a19caef2b9c19b26132",
+          "binary_sha256": "3a94b72c15ddad5a22220fc7b868a40995d2e037c239652fe6e23deb40c1ad74",
+          "smoke_job": 160867170283,
+          "smoke_passed": 21,
+          "formal_load_report": null
+        }
+      }
+    },
+    {
+      "sha": "539a1f2cf21fdfb54a80e0dfd1b1d256a46e07ad",
+      "run_id": "52111716760",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "missing_suites": [
+        "full",
+        "load"
+      ],
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "archive_sha256": "6fd7feb5f7c9c74e707c225bf6bfe3b0d9b25329c8d73460d79f0661a70389bb",
+          "binary_sha256": "229fd94742ffcbcd833a6c50d7928be94c5ea011bfce69bd19eebc8d1f204da8",
+          "smoke_job": 161139313577,
+          "smoke_passed": 21,
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "archive_sha256": "a7bdbf1f7ca67501047e3227a287d0db2eb50dbf13f9fa608cfdf21c743645f6",
+          "binary_sha256": "d0e85257ce1516c5ced17358159b10b5cae0aa1d3d68d7c6acfac626157a8c8f",
+          "smoke_job": 161139313559,
+          "smoke_passed": 21,
+          "formal_load_report": null
+        }
+      }
+    }
+  ]
+}

@@ -363,6 +363,49 @@ async fn start_timeout_with_held_lock_and_home_lock_errors() {
     assert!(!home_locked(&bad_home.path().join("missing")).unwrap());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn reaped_between_proc_open_and_read_requires_a_fresh_negative_identity_check() {
+    use std::{fs::File, io::Read, os::unix::process::ExitStatusExt};
+
+    let home = tempfile::tempdir().unwrap();
+    let mut child = sleeping_child(false);
+    write_owned_child(home.path(), &child);
+    let owner = read_owned(home.path()).unwrap().unwrap();
+    let path = format!("/proc/{}/stat", owner.pid);
+    let mut stat = File::open(&path).unwrap();
+    let mut second = File::open(&path).unwrap();
+    signal(home.path(), &owner, libc::SIGTERM).unwrap();
+    let status = child.0.as_mut().unwrap().wait().unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGTERM));
+    assert!(!Path::new(&path).try_exists().unwrap());
+    let read_error = |file: &mut File| file.read(&mut [0; 64]).unwrap_err();
+    let gone = read_error(&mut stat);
+    assert_eq!(gone.raw_os_error(), Some(libc::ESRCH));
+    assert!(!recheck_owner_after_signal(&owner, gone).unwrap());
+    assert_eq!(read_owned(home.path()).unwrap().as_ref(), Some(&owner));
+
+    let mut write_only = File::create(home.path().join("write-only")).unwrap();
+    let bad_fd = read_error(&mut write_only);
+    assert_eq!(bad_fd.raw_os_error(), Some(libc::EBADF));
+    let expected = CliError::new("DAEMON_REPLACED", "Cannot verify daemon process identity");
+    assert_eq!(
+        recheck_owner_after_signal(&owner, bad_fd).unwrap_err(),
+        expected
+    );
+
+    let live = sleeping_child(false);
+    write_owned_child(home.path(), &live);
+    let replacement = read_owned(home.path()).unwrap().unwrap();
+    let stale = read_error(&mut second);
+    assert_eq!(stale.raw_os_error(), Some(libc::ESRCH));
+    assert_eq!(
+        recheck_owner_after_signal(&replacement, stale).unwrap_err(),
+        expected
+    );
+    assert!(replacement.owner_running().unwrap());
+}
+
 #[tokio::test]
 async fn stop_covers_foreign_instance_unconfirmed_and_signal_errors() {
     let home = tempfile::tempdir().unwrap();
@@ -460,3 +503,79 @@ async fn serve_reports_bind_failure_and_foreground_start_collects_output() {
     .await;
     assert!(result.is_err());
 }
+
+#[test]
+fn ownership_checks_reject_untrusted_records_before_touching_the_child() {
+    let home = tempfile::tempdir().unwrap();
+    let mut child = ChildGuard(Some(
+        Command::new("/bin/sleep")
+            .arg("30")
+            .env_clear()
+            .env("HOME", home.path())
+            .current_dir(home.path())
+            .spawn()
+            .unwrap(),
+    ));
+    write_owned_child(home.path(), &child);
+    let original = read_owned(home.path()).unwrap().unwrap();
+    assert!(owned(&original));
+    for case in ["init", "uid", "boot", "start"] {
+        let mut info = original.clone();
+        match case {
+            "init" => info.pid = 1,
+            "uid" => info.uid ^= 1,
+            "boot" => info.boot_id = Some("other-boot".into()),
+            "start" => info.process_start_ticks = Some("0".into()),
+            _ => unreachable!(),
+        }
+        assert!(!owned(&info));
+        // Signal zero is a permission probe, never a request to stop a process.
+        assert_eq!(
+            signal(home.path(), &info, 0).unwrap_err().code,
+            "DAEMON_REPLACED"
+        );
+        assert!(child.0.as_mut().unwrap().try_wait().unwrap().is_none());
+        assert_eq!(read_owned(home.path()).unwrap().as_ref(), Some(&original));
+    }
+    signal(home.path(), &original, 0).unwrap();
+    assert!(child.0.as_mut().unwrap().try_wait().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn silent_start_reuses_an_existing_ready_endpoint_without_replacing_the_lock() {
+    let _guard = crate::test_env_lock().lock().await;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::{accept_async, tungstenite::Message};
+    let home = tempfile::tempdir().unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut instance = current_instance();
+    instance["listen"] = json!(listener.local_addr().unwrap().to_string());
+    let file = home.path().join("paseo.pid");
+    std::fs::write(&file, instance.to_string()).unwrap();
+    let peer = async {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let mut ws = accept_async(tcp).await.unwrap();
+        let hello = ws.next().await.unwrap().unwrap();
+        let hello: Value = serde_json::from_str(hello.to_text().unwrap()).unwrap();
+        assert_eq!(hello["type"], "hello");
+        assert!(hello.get("auth").is_none());
+        ws.send(Message::text(json!({"type":"session","message":{"type":"status","payload":{"status":"server_info"}}}).to_string())).await.unwrap();
+    };
+    let target = local_home(home.path());
+    let global = GlobalArgs::default();
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(6), async {
+        tokio::join!(start_silent(&target, 4.0, None, &global), peer)
+    })
+    .await
+    .unwrap();
+    result.unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        instance.to_string()
+    );
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[path = "pidfd_handover_tests.rs"]
+mod pidfd_handover;

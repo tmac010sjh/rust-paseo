@@ -21,6 +21,15 @@ pub(crate) fn create_private_file(path: &Path) -> std::io::Result<fs::File> {
 /// New files are private (0600 on Unix); RAII removes temporaries on any failure.
 /// Synchronous: callers on an async executor must use a blocking worker.
 pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace(path, bytes, true)
+}
+
+/// Only for rebuildable hints about data that is already durable.
+pub(super) fn publish_hint(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace(path, bytes, false)
+}
+
+fn replace(path: &Path, bytes: &[u8], durable: bool) -> Result<()> {
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -46,7 +55,9 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     #[cfg(test)]
     let site = |op| crate::io_recovery::atomic_site(path, op);
     storage_write!(site("write"), temporary, bytes)?;
-    storage_io!(site("sync"), temporary.as_file().sync_all())?;
+    if durable {
+        storage_io!(site("sync"), temporary.as_file().sync_all())?;
+    }
     #[cfg(test)]
     if fault == "before-rename" {
         return Err(std::io::Error::other("injected pre-rename failure").into());
@@ -60,7 +71,9 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         return Err(std::io::Error::other("injected post-rename failure").into());
     }
     #[cfg(unix)]
-    storage_io!(site("dir"), fs::File::open(parent)?.sync_all())?;
+    if durable {
+        storage_io!(site("dir"), fs::File::open(parent)?.sync_all())?;
+    }
     Ok(())
 }
 

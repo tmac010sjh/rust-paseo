@@ -95,3 +95,31 @@ fn remaining_tool_and_item_variants_format_semantically() {
         "[Switched provider: pi -> claude]"
     );
 }
+
+#[test]
+fn external_names_keep_their_namespace_and_only_unknown_calls_show_input() {
+    for name in [
+        "fs.read",
+        "srv:read",
+        "svc/read",
+        "svc__read_file",
+        "a__b__c",
+    ] {
+        let call = json!({"type":"tool_call", "name":name,
+            "detail":{"type":"unknown","input":{"path":"src"}}});
+        assert_eq!(format_item(&call), format!(r#"[{name}] {{"path":"src"}}"#));
+        let text = json!({"type":"tool_call", "name":name,
+            "detail":{"type":"plain_text","label":"  read   file ","input":{"path":"private"}}});
+        assert_eq!(format_item(&text), format!("[{name}] read file"));
+    }
+    assert_eq!(
+        format_item(&json!({"type":"tool_call","name":"svc__read",
+        "detail":{"type":"unknown","input":42}})),
+        "[svc__read]"
+    );
+    assert_eq!(format_item(&json!({"type":"todo","items":null})), "[Tasks]");
+    assert_eq!(
+        format_item(&json!({"type":"compaction","status":"pending"})),
+        ""
+    );
+}

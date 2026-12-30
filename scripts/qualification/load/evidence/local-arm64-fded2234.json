@@ -1,19 +1,124 @@
 {
-  "archive_sha256": "a6563b79aa59066daf70f303149514f0100aac8dab920a955bdf02930461d4ec",
-  "complete": true,
-  "package_binary_sha256": "859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f",
-  "qualification": {
-    "failed": 6,
-    "ok": false,
-    "passed": 27,
-    "run_attempt": 1,
-    "run_id": "local-1b06d2a4-9e17-4ac2-a019-97deceddfd04",
-    "skipped": 0,
-    "suite": "load",
-    "total": 33
-  },
-  "result": "failed",
-  "sha": "fded22341292c59493dde1189e42538142eb9470",
   "suite": "load",
-  "target": "aarch64-unknown-linux-gnu"
+  "result": "failed",
+  "python": "3.12.3",
+  "target": "aarch64-unknown-linux-gnu",
+  "sha": "fded22341292c59493dde1189e42538142eb9470",
+  "archive_sha256": "a6563b79aa59066daf70f303149514f0100aac8dab920a955bdf02930461d4ec",
+  "package_binary_sha256": "859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f",
+  "version": "rust-paseo 0.1.0",
+  "offline_controls": {
+    "wrong_target_rejected": true,
+    "wrong_commit_rejected": true,
+    "quick_fixture_exit_zero_rejected": true,
+    "detected_gaps": 12
+  },
+  "qualification": {
+    "suite": "load",
+    "run_id": "local-1b06d2a4-9e17-4ac2-a019-97deceddfd04",
+    "run_attempt": 1,
+    "total": 33,
+    "passed": 27,
+    "failed": 6,
+    "skipped": 0,
+    "ok": false
+  },
+  "exit_code": 1,
+  "complete": true,
+  "independent_audit_ok": false,
+  "failed_checks": [
+    "benchmark_exit_zero",
+    "acceptance_passed",
+    "threshold:persistent_each_operation_p99_lt_50ms",
+    "rss_stable",
+    "request_samples",
+    "measured_thresholds"
+  ],
+  "benchmark": {
+    "elapsed_seconds": 300.23300430364907,
+    "lifecycle": {
+      "owned_daemon_reaped": true,
+      "shutdown_seconds": 1.1121782450936735,
+      "startup_seconds": 2.0725588141940534,
+      "temporary_root_removed": true,
+      "total_wall_seconds": 311.4844365371391
+    },
+    "observed_exe": true,
+    "no_orphans": true,
+    "requests": {
+      "cli": {
+        "offered": 6000,
+        "succeeded": 6000,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "samples": 6000,
+        "p99_ms": 779.1286958381534
+      },
+      "cold_start": {
+        "offered": 20,
+        "succeeded": 20,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "samples": 20,
+        "p99_ms": 12.818658724427223
+      },
+      "persistent": {
+        "offered": 15000,
+        "succeeded": 15000,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "samples": 15000,
+        "p99_ms": 669.7680521756411
+      }
+    },
+    "ws_p99_ms": {
+      "logs": 551.9532528705895,
+      "inspect": 402.3945559747517,
+      "project_ls": 387.2395087964833,
+      "workspace_ls": 890.6660568900406
+    },
+    "stream_events": 300580,
+    "subscriptions": 50,
+    "active_agents": 10,
+    "min_events": 6009,
+    "stream_errors": {
+      "gaps": 0,
+      "duplicates": 0,
+      "out_of_order": 0,
+      "invalid": 0,
+      "errors": 0
+    },
+    "idle_max_mib": 25.8828125,
+    "load_max_mib": 202.0625,
+    "rss_trend": {
+      "median_mib": [
+        117.6953125,
+        165.15234375,
+        192.970703125
+      ],
+      "drift_mib": 75.275390625,
+      "slope_mib_per_min": 37.6376953125,
+      "samples": 621,
+      "stable": false
+    }
+  },
+  "negative_controls_rejected": [
+    "quick",
+    "fixture",
+    "short_window",
+    "missing_stream",
+    "missing_sample",
+    "wrong_offered",
+    "boundary_p99",
+    "boundary_idle",
+    "false_flag",
+    "empty_thresholds",
+    "stale",
+    "nan",
+    "orphan",
+    "fake_green"
+  ]
 }

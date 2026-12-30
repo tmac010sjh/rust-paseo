@@ -85,20 +85,39 @@ impl GitService {
                 .await
                 .map_err(|_| GitError::RollbackFailed)?;
             if delete_branch && let (Some(branch), Some(head)) = (created.branch, created.head) {
-                this.inner
-                    .runner
-                    .run(
-                        &repo.root,
-                        "branch rollback",
-                        args(&["update-ref", "-d", &branch, &head]),
-                    )
-                    .await
-                    .map_err(|_| GitError::RollbackFailed)?;
+                this.delete_unused_branch(&repo.root, &branch, &head)
+                    .await?;
             }
             Ok(())
         })
         .await
         .map_err(|_| GitError::WorkerStopped)?
+    }
+
+    async fn delete_unused_branch(&self, cwd: &Path, reference: &str, head: &str) -> Result<()> {
+        // The branch may have been checked out again at the same commit since
+        // removal. update-ref checks the old value but not worktree ownership.
+        let trees = self
+            .inner
+            .fresh_worktrees(cwd)
+            .await
+            .map_err(|_| GitError::RollbackFailed)?;
+        if trees
+            .iter()
+            .any(|tree| tree.branch.as_deref() == Some(reference))
+        {
+            return Err(GitError::RollbackFailed);
+        }
+        self.inner
+            .runner
+            .run(
+                cwd,
+                "branch rollback",
+                args(&["update-ref", "-d", reference, head]),
+            )
+            .await
+            .map_err(|_| GitError::RollbackFailed)?;
+        Ok(())
     }
 
     async fn change_request_inner(
@@ -291,15 +310,8 @@ impl GitService {
             .await
             .map_err(|_| GitError::Conflict)?;
         if let Err(error) = tokio::fs::create_dir(destination).await {
-            self.inner
-                .runner
-                .run(
-                    cwd,
-                    "PR branch rollback",
-                    args(&["update-ref", "-d", &format!("refs/heads/{branch}"), head]),
-                )
-                .await
-                .map_err(|_| GitError::RollbackFailed)?;
+            self.delete_unused_branch(cwd, &format!("refs/heads/{branch}"), head)
+                .await?;
             return Err(if error.kind() == std::io::ErrorKind::AlreadyExists {
                 GitError::Conflict
             } else {
@@ -348,8 +360,46 @@ impl GitService {
             .fresh_worktrees(cwd)
             .await
             .map_err(|_| GitError::RollbackFailed)?;
-        if trees.iter().any(|tree| tree.path == destination) {
-            let mut command = args(&["worktree", "remove", "--force", "--"]);
+        // An external move can leave our branch checked out elsewhere. A
+        // different named checkout at the old path is no longer ours either.
+        // Comparing only the commit before deleting the ref misses both cases.
+        let reserved = format!("refs/heads/{branch}");
+        if trees.iter().any(|tree| match &tree.branch {
+            Some(current) if tree.path == destination => {
+                current != &reserved || tree.head.as_deref() != head
+            }
+            Some(current) => current == &reserved,
+            None => false,
+        }) {
+            return Err(GitError::RollbackFailed);
+        }
+        if let Some(tree) = trees.iter().find(|tree| tree.path == destination) {
+            // A detached checkout may have moved back in the fetched history,
+            // or it may be the only reference to another writer's new commit.
+            if tree.detached && tree.head.as_deref() != head {
+                let (Some(tip), Some(fetched)) = (tree.head.as_deref(), head) else {
+                    return Err(GitError::RollbackFailed);
+                };
+                self.inner
+                    .runner
+                    .run(
+                        cwd,
+                        "PR rollback ancestry",
+                        args(&[
+                            "--no-replace-objects",
+                            "merge-base",
+                            "--is-ancestor",
+                            "--",
+                            tip,
+                            fetched,
+                        ]),
+                    )
+                    .await
+                    .map_err(|_| GitError::RollbackFailed)?;
+            }
+            // Leave Git's dirty/locked checkout protection in force even when
+            // another writer arrives after the registry snapshot.
+            let mut command = args(&["worktree", "remove", "--"]);
             command.push(destination.as_os_str().into());
             self.inner
                 .runner
@@ -357,24 +407,15 @@ impl GitService {
                 .await
                 .map_err(|_| GitError::RollbackFailed)?;
         } else {
-            // We created this directory with create_dir before invoking Git.
-            // Interrupted add may have removed its registry but left files.
-            match tokio::fs::remove_dir_all(destination).await {
+            // Unregistered files cannot be attributed to our failed add.
+            match tokio::fs::remove_dir(destination).await {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(_) => return Err(GitError::RollbackFailed),
             }
         }
         if let Some(head) = head {
-            self.inner
-                .runner
-                .run(
-                    cwd,
-                    "failed PR branch cleanup",
-                    args(&["update-ref", "-d", &format!("refs/heads/{branch}"), head]),
-                )
-                .await
-                .map_err(|_| GitError::RollbackFailed)?;
+            self.delete_unused_branch(cwd, &reserved, head).await?;
         }
         Ok(())
     }

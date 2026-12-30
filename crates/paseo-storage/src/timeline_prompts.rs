@@ -9,6 +9,7 @@ use std::{
     sync::Arc,
 };
 
+use paseo_protocol::host_operator::delivery::agent_receipt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -105,6 +106,13 @@ pub(super) fn validate_bindings(bindings: &Bindings) -> Result<()> {
     Ok(())
 }
 
+/// A provider can repeat an agent tool call. Only a writer-admitted
+/// message participates in the native prompt, even within the same turn.
+pub(super) fn is_prompt(row: &TimelineRow) -> bool {
+    row.entry.item["type"] == "user_message"
+        || agent_receipt(&row.entry.item, &row.entry.extra).is_some()
+}
+
 /// Apply only to the exact source identity. A corrupt/orphaned sidecar cannot
 /// silently confirm a different row, including after a truncated source file.
 pub(super) fn apply(bindings: &Bindings, row: &mut TimelineRow) -> Result<bool> {
@@ -117,7 +125,7 @@ pub(super) fn apply(bindings: &Bindings, row: &mut TimelineRow) -> Result<bool> 
         return Ok(false);
     };
     if crate::request_fingerprint(&serde_json::to_value(&*row)?) != binding.source_fingerprint
-        || row.entry.item["type"] != "user_message"
+        || !is_prompt(row)
         || row.entry.extra.get("turnId").and_then(|v| v.as_str()) != Some(&binding.turn_id)
         || row
             .entry
@@ -167,7 +175,7 @@ impl BatchValidator {
         Ok(validator)
     }
     pub(super) fn observe(&mut self, row: &TimelineRow) -> Result<()> {
-        if row.entry.item["type"] == "user_message"
+        if is_prompt(row)
             && let Some(start) = row
                 .entry
                 .extra
@@ -196,10 +204,19 @@ impl BatchValidator {
             .get("provider")
             .and_then(|v| v.as_str())
             .ok_or_else(invalid)?;
-        let client = row.entry.item["clientMessageId"]
-            .as_str()
-            .ok_or_else(invalid)?;
-        let message = row.entry.item["messageId"].as_str().ok_or_else(invalid)?;
+        let (client, message) =
+            if let Some((id, _)) = agent_receipt(&row.entry.item, &row.entry.extra) {
+                (id, id)
+            } else if row.entry.item["type"] == "user_message" {
+                (
+                    row.entry.item["clientMessageId"]
+                        .as_str()
+                        .ok_or_else(invalid)?,
+                    row.entry.item["messageId"].as_str().ok_or_else(invalid)?,
+                )
+            } else {
+                return Err(invalid());
+            };
         if provider.is_empty() || !valid_id(client) || !valid_id(message) {
             return Err(invalid());
         }
@@ -270,7 +287,7 @@ impl TimelineStore {
             let mut target_bytes = 0;
             let mut assigned_elsewhere = false;
             snapshot.scan(|row| {
-                if row.entry.item["type"] == "user_message"
+                if is_prompt(row)
                     && row.entry.extra.get("turnId").and_then(|v| v.as_str()) == Some(&turn_id)
                 {
                     target_bytes += serde_json::to_vec(row)?.len();
@@ -294,7 +311,7 @@ impl TimelineStore {
                 .ok_or(StorageError::Invalid("submitted prompt not found"))?;
             let batch_start_seq = (targets.len() > 1).then_some(first.seq);
             let view = snapshot.replay("unknown".into())?;
-            let active: HashSet<_> = view.user_prompts().map(|prompt| prompt.seq).collect();
+            let active: HashSet<_> = view.prompt_members().map(|prompt| prompt.seq).collect();
             let mut batch = BatchValidator::default();
             for (index, row) in targets.iter().enumerate() {
                 if row.seq <= snapshot.control.active_segment_start_seq

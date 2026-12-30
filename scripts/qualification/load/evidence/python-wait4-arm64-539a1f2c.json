@@ -1,0 +1,25 @@
+{
+  "kind": "python_wait4_diagnostic",
+  "eligible": false,
+  "admissible": false,
+  "reproduced": true,
+  "attempts": 100,
+  "reaped_cleanly": 100,
+  "failed": 1,
+  "accounting_only": 1,
+  "examples": [
+    {
+      "ordinal": 45,
+      "operation": "python_noop",
+      "exit_code": 0,
+      "response_valid": true,
+      "wait4_records": 1,
+      "kernel_minus_wait4": {
+        "user_us": -3,
+        "system_us": -1
+      },
+      "accounting_only": true
+    }
+  ],
+  "no_orphans": true
+}

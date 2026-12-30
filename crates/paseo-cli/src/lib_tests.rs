@@ -74,3 +74,23 @@ fn prompt_sources_report_missing_empty_and_invalid_files() {
     let error = read_prompt(&prompt(None, None, Some(invalid))).unwrap_err();
     assert_eq!(error.code, "PROMPT_FILE_READ_ERROR");
 }
+
+#[test]
+fn external_tool_activity_preserves_names_and_only_renders_unknown_inputs() {
+    use crate::activity::format_item;
+    use serde_json::json;
+    for name in ["files.open", "server__read_file"] {
+        let mut event =
+            json!({"type":"tool_call","name":name,"detail":{"type":"unknown","input":{"n":3}}});
+        assert_eq!(format_item(&event), format!("[{name}] {{\"n\":3}}"));
+        event["detail"]["type"] = json!("plain_text");
+        event["detail"]["label"] = json!("visible");
+        assert_eq!(format_item(&event), format!("[{name}] visible"));
+    }
+    assert_eq!(format_item(&json!({"type":"todo"})), "[Tasks]");
+    assert_eq!(
+        format_item(&json!({"type":"compaction","status":"started"})),
+        ""
+    );
+    assert_eq!(crate::output::yaml(&json!([{}, []])), "- {}\n- []");
+}

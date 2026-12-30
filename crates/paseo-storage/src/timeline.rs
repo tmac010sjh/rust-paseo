@@ -323,7 +323,11 @@ pub(super) fn read_history_line(
 
 pub(super) fn mark_history_verified(path: &Path, file: &File) -> Result<()> {
     let stamp = history_stamp(file)?;
-    crate::write_file_atomic(&path.with_extension("integrity"), stamp.as_bytes())
+    // The JSONL is already synced. This exact-match hint is disposable:
+    // after a crash a missing, stale, or torn hint only costs a locked rescan.
+    // Keep atomic visibility for concurrent openers, but avoid two extra
+    // durability barriers per event. Recovery itself still uses write_file_atomic.
+    crate::atomic::publish_hint(&path.with_extension("integrity"), stamp.as_bytes())
 }
 
 pub(super) fn history_stamp(file: &File) -> Result<String> {

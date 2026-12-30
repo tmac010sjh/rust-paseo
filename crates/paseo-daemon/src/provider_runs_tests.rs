@@ -874,27 +874,49 @@ async fn real_provider_activity_keeps_a_longer_than_idle_deadline_round_alive() 
         .unwrap();
     assert!(matches!(started, SendOutcome::Started { .. }));
 
-    let terminal = timeout(Duration::from_secs(8), async {
-        loop {
-            let frame = live.recv().await.unwrap();
-            let event = frame["payload"]["event"].clone();
-            if matches!(
-                event["type"].as_str(),
-                Some("turn_completed" | "turn_failed")
-            ) {
-                break event;
+    // Each delta is persisted before fanout. Bound the wait for each expected
+    // step without charging earlier commits against the final close and reap.
+    let mut expected = [
+        "active-long",
+        "active-0",
+        "active-1",
+        "active-2",
+        "active-3",
+        "active-4",
+        "active-5",
+    ]
+    .into_iter();
+    let step_timeout = Duration::from_secs(8);
+    let mut deadline = tokio::time::Instant::now() + step_timeout;
+    let terminal = loop {
+        let frame = tokio::time::timeout_at(deadline, live.recv())
+            .await
+            .unwrap_or_else(|_| panic!("stalled with {} provider deltas left", expected.len()))
+            .unwrap();
+        let event = &frame["payload"]["event"];
+        match event["type"].as_str() {
+            Some("timeline") if event["item"]["type"] == "assistant_message" => {
+                let text = expected.next().expect("unexpected extra provider delta");
+                assert_eq!(event["item"]["text"], text);
+                deadline = tokio::time::Instant::now() + step_timeout;
             }
+            Some("turn_completed" | "turn_failed" | "turn_canceled") => break event.clone(),
+            _ => {}
         }
-    })
-    .await
-    .expect("active provider must settle while emitting activity");
+    };
     assert_eq!(terminal["type"], "turn_completed", "{terminal}");
     assert_ne!(terminal["code"], "WORKER_LIVENESS_TIMEOUT");
+    assert_eq!(
+        expected.len(),
+        0,
+        "turn completed before all provider deltas"
+    );
     assert!(
         started_at.elapsed() >= Duration::from_millis(450),
         "the activity fixture must run beyond the injected idle threshold"
     );
 
+    assert_eq!(fixture.logs("spawn").await.len(), 1);
     fixture.reaped().await;
     fixture.dispatcher.shutdown().await;
 }

@@ -18,15 +18,18 @@ async fn failed_hold_still_reaps_the_process_tree_and_retry_only_changes_the_que
         assert_eq!(case.f.logs("descendant").await.len(),1);
         let request = json!({"type":"send_agent_message_request","requestId":"delegate","agentId":id,
             "messageId":"pending","sourceAgentId":"source","sourceAgentServerId":"offline","text":"later"});
-        assert_eq!(d.dispatch(request.clone()).await,json!({"type":"send_agent_message_response","payload":{
-            "requestId":"delegate","agentId":id,"accepted":true,"deliveryStatus":"queued",
+        assert_eq!(d.dispatch(request.clone()).await["payload"]["code"], "permission_denied");
+        let queued = d.host_agent_request(&request, Some("offline"), true).await.unwrap();
+        assert_eq!(queued,json!({"type":"send_agent_message_response","payload":{
+            "requestId":"delegate","agentId":id,"messageId":"pending","accepted":true,"deliveryStatus":"queued",
             "activeTurnBehavior":"queue","error":null}}));
         let snapshot=queue.sync(&id,&Value::Null).await.unwrap();
         let pending=&snapshot["snapshot"]["items"][0]["value"];
         assert_eq!(pending["sender"],json!({"kind":"agent_message","agentId":"source","serverId":"offline"}));
         assert_eq!(pending["held"],false);
         let mut changes=queue.subscribe(&id).await.unwrap();
-        let replay=d.dispatch(request).await;
+        let replay=d.host_agent_request(&request, Some("offline"), true).await.unwrap();
+        assert_eq!(replay["payload"]["messageId"], pending["id"]);
         assert_eq!(replay["payload"]["accepted"],true);
         assert!(replay["payload"]["guidance"].is_string());
         assert_eq!(d.manager().get(&id).await.unwrap(),before);

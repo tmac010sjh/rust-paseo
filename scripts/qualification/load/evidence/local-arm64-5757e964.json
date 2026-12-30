@@ -1,19 +1,161 @@
 {
-  "archive_sha256": "4bf347bdfb3d6dcf0b45f50bcee399ed12fa87420de02a9fb8b30e303d84b022",
-  "complete": true,
-  "package_binary_sha256": "5f1cf1911469b350218a766611004c13b005508ecf68d4f0b5544772e9b36317",
-  "qualification": {
-    "failed": 13,
-    "ok": false,
-    "passed": 20,
-    "run_attempt": 1,
-    "run_id": "local-5b143657-53ba-45e0-9775-eac7d85f789f",
-    "skipped": 0,
-    "suite": "load",
-    "total": 33
-  },
-  "result": "failed",
-  "sha": "5757e964a5ec6cd7b7465da4105eccf18310408b",
   "suite": "load",
-  "target": "aarch64-unknown-linux-gnu"
+  "result": "failed",
+  "python": "3.12.3",
+  "target": "aarch64-unknown-linux-gnu",
+  "sha": "5757e964a5ec6cd7b7465da4105eccf18310408b",
+  "archive_sha256": "4bf347bdfb3d6dcf0b45f50bcee399ed12fa87420de02a9fb8b30e303d84b022",
+  "package_binary_sha256": "5f1cf1911469b350218a766611004c13b005508ecf68d4f0b5544772e9b36317",
+  "version": "rust-paseo 0.1.0",
+  "offline_controls": {
+    "wrong_target_rejected": true,
+    "wrong_commit_rejected": true,
+    "quick_fixture_exit_zero_rejected": true,
+    "detected_gaps": 10,
+    "rejected_error_responses": {
+      "persistent": 1,
+      "cli": 2
+    },
+    "fixtures_cleaned": true
+  },
+  "qualification": {
+    "suite": "load",
+    "run_id": "local-5b143657-53ba-45e0-9775-eac7d85f789f",
+    "run_attempt": 1,
+    "total": 33,
+    "passed": 20,
+    "failed": 13,
+    "skipped": 0,
+    "ok": false
+  },
+  "exit_code": 1,
+  "complete": true,
+  "independent_audit_ok": false,
+  "failed_checks": [
+    "benchmark_exit_zero",
+    "self_test",
+    "acceptance_passed",
+    "check:no_request_failures",
+    "check:all_connections_streaming",
+    "check:provider_sources_healthy",
+    "threshold:persistent_each_operation_p99_lt_50ms",
+    "threshold:cli_cold_p99_lt_15ms",
+    "rss_stable",
+    "request_samples",
+    "stream_integrity",
+    "integrity",
+    "measured_thresholds"
+  ],
+  "benchmark": {
+    "benchmark_exit_code": 1,
+    "rust_release": true,
+    "roles_match_package": true,
+    "self_test_passed": false,
+    "eligible": true,
+    "passed": false,
+    "threshold_checks": {
+      "persistent_each_operation_p99_lt_50ms": false,
+      "idle_rss_lt_35mib": true,
+      "cli_cold_p99_lt_15ms": false
+    },
+    "elapsed_seconds": 302.1238406440243,
+    "lifecycle": {
+      "owned_daemon_reaped": true,
+      "shutdown_seconds": 1.2938892650417984,
+      "startup_seconds": 3.307723972015083,
+      "temporary_root_removed": true,
+      "total_wall_seconds": 315.0753652867861
+    },
+    "observed_exe": true,
+    "no_orphans": true,
+    "orphan_counts": {
+      "exited": 0,
+      "running": 0
+    },
+    "requests": {
+      "cli": {
+        "offered": 6000,
+        "succeeded": 5209,
+        "errors": 0,
+        "timeouts": 791,
+        "overload": 0,
+        "samples": 5209,
+        "p99_ms": 1969.0456059761345
+      },
+      "cold_start": {
+        "offered": 20,
+        "succeeded": 20,
+        "errors": 0,
+        "timeouts": 0,
+        "overload": 0,
+        "samples": 20,
+        "p99_ms": 27.474001981317997
+      },
+      "persistent": {
+        "offered": 15000,
+        "succeeded": 13895,
+        "errors": 0,
+        "timeouts": 1105,
+        "overload": 0,
+        "samples": 13895,
+        "p99_ms": 1969.8824561201036
+      }
+    },
+    "ws_p99_ms": {
+      "logs": 1969.8449922725558,
+      "inspect": 1966.038040816784,
+      "project_ls": 1969.8824561201036,
+      "workspace_ls": 1973.669030237943
+    },
+    "stream_events": 262839,
+    "subscriptions": 50,
+    "active_agents": 10,
+    "min_events": 5227,
+    "stream_errors": {
+      "gaps": 0,
+      "duplicates": 0,
+      "out_of_order": 0,
+      "invalid": 0,
+      "errors": 0
+    },
+    "idle_max_mib": 26.7890625,
+    "load_max_mib": 155.71875,
+    "rss_trend": {
+      "median_mib": [
+        112.6328125,
+        128.00390625,
+        144.900390625
+      ],
+      "drift_mib": 32.267578125,
+      "slope_mib_per_min": 16.1337890625,
+      "samples": 627,
+      "stable": false
+    }
+  },
+  "negative_controls_rejected": [
+    "quick",
+    "fixture",
+    "short_window",
+    "missing_stream",
+    "startup_counted_as_load",
+    "missing_sample",
+    "wrong_offered",
+    "boundary_p99",
+    "boundary_idle",
+    "boundary_cold",
+    "checkpoint",
+    "false_self_test",
+    "false_acceptance",
+    "false_flag",
+    "empty_thresholds",
+    "stale",
+    "nan",
+    "infinity",
+    "orphan",
+    "hidden_exited_orphan",
+    "hidden_running_orphan",
+    "daemon_not_reaped",
+    "temp_not_removed",
+    "fake_green"
+  ]
 }

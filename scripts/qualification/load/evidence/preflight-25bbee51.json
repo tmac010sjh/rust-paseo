@@ -1,0 +1,74 @@
+{
+  "kind": "withdrawn_package_identity_only",
+  "admissible": false,
+  "withdrawn": true,
+  "missing_suites": [
+    "full",
+    "load"
+  ],
+  "packages": {
+    "aarch64": {
+      "binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+      "binary_size_bytes": 37756192,
+      "archive_sha256": "9b815d07efd972e1969f09e0ec19f3c2d4c5b20187a7a56b7ba8b90fcfa78ff9",
+      "archive_size_bytes": 15631286,
+      "elf_machine": 183,
+      "sha": "25bbee5145c0c300de96afcecd7986e804c8591d",
+      "run": 51891135044,
+      "arch": "aarch64",
+      "attempt": 1,
+      "artifact_id": 17889879141,
+      "zip_sha256": "c3c53595e04f21e2cd60f0cc147c8cd499412bd45f1942e2761d947a434801d4",
+      "same_elf_as_e7e09d6e": true,
+      "smoke_digest_matches": true,
+      "smoke_job": 160435700019,
+      "smoke_passed": 21,
+      "target": "aarch64-unknown-linux-gnu",
+      "formal_load_report": null
+    },
+    "x86_64": {
+      "binary_sha256": "ecd188bf86d76fbdeae87257ec5e5af12bc6945ccbdbe091aee0fa03fb0e9b2a",
+      "binary_size_bytes": 44832792,
+      "archive_sha256": "5f5fdd9d60e0d3646c254cfcbe201a123b52e34bd9de8e27029d4252106eef70",
+      "archive_size_bytes": 17102090,
+      "elf_machine": 62,
+      "sha": "25bbee5145c0c300de96afcecd7986e804c8591d",
+      "run": 51891135044,
+      "arch": "x86_64",
+      "attempt": 1,
+      "artifact_id": 17889963363,
+      "zip_sha256": "ea3a83395b03aae5207c54b57c0b96fafb755cdc6cf86a1e727af3bfa0a483f3",
+      "same_elf_as_e7e09d6e": true,
+      "smoke_digest_matches": true,
+      "smoke_job": 160435700046,
+      "smoke_passed": 21,
+      "target": "x86_64-unknown-linux-gnu",
+      "formal_load_report": null
+    }
+  },
+  "local_arm64_identity": {
+    "owned_exe_verified": true,
+    "live_binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+    "probe_root_removed": true,
+    "orphan_counts": {
+      "exited": 0,
+      "running": 0
+    },
+    "no_orphans": true,
+    "mode": "identity_only",
+    "exit_code": 0,
+    "archive_unchanged": true,
+    "admissible": false
+  },
+  "local_arm64_controls": {
+    "wrong_target_rejected": true,
+    "wrong_commit_rejected": true,
+    "quick_fixture_exit_zero_rejected": true,
+    "detected_gaps": 12,
+    "rejected_error_responses": {
+      "persistent": 1,
+      "cli": 2
+    },
+    "fixtures_cleaned": true
+  }
+}

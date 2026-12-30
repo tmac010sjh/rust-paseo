@@ -56,7 +56,7 @@ async fn standalone_observers_get_a_snapshot_or_an_explicit_protocol_error() {
         ),
         (
             json!({"type":"hosts.list.request","requestId":"hosts","observe":true}),
-            "Host directory observation subscriptions are not integrated yet",
+            "Host directory observation requires a live session",
         ),
     ] {
         assert_eq!(

@@ -1,0 +1,118 @@
+{
+  "kind": "withdrawn_package_negative_controls",
+  "withdrawn": true,
+  "withdrawn_at": "2026-12-26T04:17:49Z",
+  "missing_suites": [
+    "full",
+    "load"
+  ],
+  "packages": {
+    "aarch64": {
+      "binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+      "binary_size_bytes": 37756192,
+      "archive_sha256": "894921e2570385e0e72031a3e1b51dbacd9a4a824532ee670c8996799b4fe1a7",
+      "archive_size_bytes": 15631154,
+      "elf_machine": 183,
+      "sha": "fa50a03a123d6ca92db5cc4bf3809833a06652ac",
+      "run": 51894580174,
+      "arch": "aarch64",
+      "attempt": 1,
+      "artifact_id": 17891402250,
+      "zip_sha256": "b97e4faa405ff75905f741d978c54291eb496818638231355c354c02c988e9dc",
+      "same_elf_as_25bbee51": true,
+      "target": "aarch64-unknown-linux-gnu",
+      "smoke_digest_matches": true,
+      "smoke_job": 160446898060,
+      "smoke_passed": 21,
+      "formal_load_report": null
+    },
+    "x86_64": {
+      "binary_sha256": "ecd188bf86d76fbdeae87257ec5e5af12bc6945ccbdbe091aee0fa03fb0e9b2a",
+      "binary_size_bytes": 44832792,
+      "archive_sha256": "909d3c42e8a6d043e7d5c8316f74296f5fe035202528c076717b16a92822f156",
+      "archive_size_bytes": 17102087,
+      "elf_machine": 62,
+      "sha": "fa50a03a123d6ca92db5cc4bf3809833a06652ac",
+      "run": 51894580174,
+      "arch": "x86_64",
+      "attempt": 1,
+      "artifact_id": 17891102616,
+      "zip_sha256": "31cb4a179456f6b19fbed25ad236d859f8957f43fb4c57e709fa7b813936be5f",
+      "same_elf_as_25bbee51": true,
+      "target": "x86_64-unknown-linux-gnu",
+      "smoke_digest_matches": true,
+      "smoke_job": 160446898097,
+      "smoke_passed": 21,
+      "formal_load_report": null
+    }
+  },
+  "admissible": false,
+  "formal_load": false,
+  "local_arm64_quick": {
+    "accepted": false,
+    "backend": "rust",
+    "bytes_unchanged": true,
+    "complete": true,
+    "duration_arg_seconds": 8,
+    "eligible": false,
+    "exit_code": 0,
+    "failed_checks": [],
+    "live_binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+    "min_events": 144,
+    "no_orphans": true,
+    "orphan_counts": {
+      "exited": 0,
+      "running": 0
+    },
+    "owned_exe_verified": true,
+    "passed": false,
+    "peer_observations_5_to_8s": 6,
+    "peer_progress_consistent": true,
+    "probe_root_removed": true,
+    "quick": true,
+    "requests": {
+      "cli": {
+        "errors": 0,
+        "offered": 160,
+        "overload": 0,
+        "succeeded": 160,
+        "timeouts": 0
+      },
+      "persistent": {
+        "errors": 0,
+        "offered": 400,
+        "overload": 0,
+        "succeeded": 400,
+        "timeouts": 0
+      }
+    },
+    "roles_match": true,
+    "root_removed": true,
+    "subscriptions": 50
+  },
+  "negative_packages": {
+    "aarch64": {
+      "accepted": false,
+      "error": "package_failed",
+      "exit_code": 1,
+      "mutation": "wrong_sha"
+    },
+    "x86_64": {
+      "accepted": false,
+      "error": "package_failed",
+      "exit_code": 1,
+      "mutation": "wrong_architecture"
+    }
+  },
+  "offline_controls": {
+    "detected_gaps": 12,
+    "fixtures_cleaned": true,
+    "quick_fixture_exit_zero_rejected": true,
+    "rejected_error_responses": {
+      "cli": 2,
+      "persistent": 1
+    },
+    "wrong_commit_rejected": true,
+    "wrong_target_rejected": true
+  }
+}

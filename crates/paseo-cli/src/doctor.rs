@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     ffi::CString,
+    io::{self, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -118,7 +119,8 @@ pub async fn execute(
     }
 
     let report = Report::new(checks);
-    render(&report, global.effective_format());
+    render(&report, global.effective_format())
+        .map_err(|_| CliError::new("OUTPUT_FAILED", "Cannot write output"))?;
     Ok(report.ok)
 }
 
@@ -522,23 +524,27 @@ fn safe_version(value: &str) -> bool {
     valid && components.next().is_none() && value.matches('.').count() == 2
 }
 
-fn render(report: &Report, format: Format) {
+fn render(report: &Report, format: Format) -> io::Result<()> {
+    let mut out = io::stdout().lock();
     match format {
-        Format::Json => println!(
+        Format::Json => writeln!(
+            out,
             "{}",
             serde_json::to_string_pretty(report).expect("doctor report serializes")
-        ),
-        Format::Yaml => println!(
+        )?,
+        Format::Yaml => writeln!(
+            out,
             "{}",
             crate::output::yaml(
                 &serde_json::to_value(report).expect("doctor report converts to JSON")
             )
-        ),
+        )?,
         Format::Table => {
-            println!(
+            writeln!(
+                out,
                 "Paseo doctor: {}",
                 if report.ok { "healthy" } else { "issues found" }
-            );
+            )?;
             for check in &report.checks {
                 let status = match check.status {
                     Status::Ok => "OK",
@@ -546,10 +552,11 @@ fn render(report: &Report, format: Format) {
                     Status::Error => "ERROR",
                     Status::Skipped => "SKIP",
                 };
-                println!("[{status:5}] {:10} {}", check.name, check.message);
+                writeln!(out, "[{status:5}] {:10} {}", check.name, check.message)?;
             }
         }
     }
+    out.flush()
 }
 
 #[cfg(test)]

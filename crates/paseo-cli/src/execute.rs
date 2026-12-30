@@ -14,6 +14,10 @@ mod stop;
 #[path = "terminal.rs"]
 mod terminal;
 
+use paseo_protocol::host_operator::{
+    MessageOrigin, agent_query, is_full_agent_id, resolves_agent_alias, send_receipt_matches,
+    server_id, wait_receipt_matches,
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
@@ -314,7 +318,29 @@ async fn directory(client: &mut Client, mut request: Value) -> Result<Vec<Value>
     }
 }
 
+fn agent_not_found(id: &str) -> CliError {
+    let mut error = CliError::new("AGENT_NOT_FOUND", format!("Agent not found: {id}"));
+    error.details = Some("Use \"paseo ls\" to list available agents".into());
+    error
+}
+
 async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError> {
+    let id = agent_query(id);
+    if id.is_empty() {
+        return Err(CliError::new(
+            "INVALID_REQUEST",
+            "Agent identifier cannot be empty",
+        ));
+    }
+    // Legacy destinations may resolve custom ID prefixes directly or only
+    // through the directory. Neither path may expose an internal agent by alias.
+    let visible_prefix = |candidate: &Value| {
+        !is_full_agent_id(id)
+            && candidate["internal"] != true
+            && candidate["id"]
+                .as_str()
+                .is_some_and(|actual| actual.starts_with(id))
+    };
     let result = client
         .request(
             json!({"type":"fetch_agent_request","agentId":id}),
@@ -323,6 +349,10 @@ async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError>
         .await;
     match result {
         Ok(payload) if payload["agent"].is_object() => {
+            let found = &payload["agent"];
+            if found["id"] != id && !visible_prefix(found) && !resolves_agent_alias(id, found) {
+                return Err(CliError::new("PROTOCOL_ERROR", "Unexpected target agent"));
+            }
             return decode_agent(payload["agent"].clone());
         }
         Ok(_) => {}
@@ -331,16 +361,15 @@ async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError>
                 && e.message == "Agent not found" => {}
         Err(e) => return Err(e),
     }
+    if is_full_agent_id(id) {
+        return Err(agent_not_found(id));
+    }
     // Rust's exact-ID fetch and Node's prefix fetch share this deterministic fallback.
     let matches: Vec<_> = directory(client, json!({"type":"fetch_agents_request","filter":{"includeArchived":true,"includeBackground":true}})).await?
-        .into_iter().filter(|e| e["agent"]["id"].as_str().is_some_and(|s| s.starts_with(id))).collect();
+        .into_iter().filter(|e| visible_prefix(&e["agent"])).collect();
     match matches.as_slice() {
         [entry] => decode_agent(entry["agent"].clone()),
-        [] => {
-            let mut error = CliError::new("AGENT_NOT_FOUND", format!("Agent not found: {id}"));
-            error.details = Some("Use \"paseo ls\" to list available agents".into());
-            Err(error)
-        }
+        [] => Err(agent_not_found(id)),
         _ => Err(CliError::new(
             "AMBIGUOUS_AGENT_ID",
             "Agent ID prefix matches more than one agent",
@@ -501,14 +530,20 @@ pub async fn execute(
             )
             .await?;
             let data = if a.no_wait {
-                model::send_no_wait_summary(&a.id, &receipt)
+                model::send_no_wait_summary(&agent.id, &receipt)
             } else {
                 let response = wait(&mut client, &agent.id, Some(Duration::from_secs(600))).await?;
-                send_wait_summary(&a.id, &response)
+                if !wait_receipt_matches(&response, &agent.id) {
+                    return Err(CliError::new(
+                        "PROTOCOL_ERROR",
+                        "Message accepted but the wait response did not match the target agent",
+                    ));
+                }
+                send_wait_summary(&agent.id, &response)
             };
             data_output(
                 data,
-                vec![a.id],
+                vec![agent.id],
                 &[
                     ("AGENT ID", "agentId"),
                     ("STATUS", "status"),
@@ -692,6 +727,15 @@ fn unique_entry<'a>(
     }
 }
 
+fn selected_server(client: &Client) -> Result<&str, CliError> {
+    server_id(&client.info).ok_or_else(|| {
+        CliError::new(
+            "server_id_mismatch",
+            "Missing or invalid selected host identity",
+        )
+    })
+}
+
 async fn send(
     client: &mut Client,
     id: &str,
@@ -701,22 +745,57 @@ async fn send(
 ) -> Result<Value, CliError> {
     // The upstream SDK assigns a fresh message ID per logical send. Node uses
     // it both for admission deduplication and for the canonical user timeline row.
-    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text,"messageId":uuid::Uuid::new_v4().to_string()});
+    let message_id = uuid::Uuid::new_v4().to_string();
+    let mut request = json!({"type":"send_agent_message_request","agentId":id,"text":text,"messageId":message_id});
     if !image.is_empty() {
         request["images"] = images(image)?;
     }
-    let caller = std::env::var("PASEO_AGENT_ID")
-        .ok()
-        .filter(|s| !s.trim().is_empty());
-    if let Some(caller) = &caller {
-        request["sourceAgentId"] = json!(caller);
+    if let Some(caller) = std::env::var_os("PASEO_AGENT_ID").filter(|id| !id.is_empty()) {
+        let caller = caller
+            .to_str()
+            .ok_or_else(|| CliError::new("INVALID_REQUEST", "Invalid agent sender identity"))?;
+        // Both CLI releases apply JS trim to the environment only. Keep an
+        // invalid result for MessageOrigin::parse to reject before sending.
+        request["sourceAgentId"] = json!(agent_query(caller));
     }
-    if let Some(behavior) = behavior {
+    let origin = MessageOrigin::parse(&request)
+        .map_err(|reason| CliError::new("INVALID_REQUEST", reason))?;
+    if let Some(behavior) = origin
+        .negotiate(&client.info["features"], behavior)
+        .map_err(|reason| {
+            CliError::new(
+                "unsupported_capability",
+                format!("CLI stopped before sending. {reason}"),
+            )
+        })?
+    {
         request["activeTurnBehavior"] = json!(behavior);
-    } else if caller.is_some() {
-        request["activeTurnBehavior"] = json!("queue");
     }
-    client.request(request, AGENT_START_RPC_TIMEOUT).await
+    // An unqualified sender belongs to this exact daemon. Never follow a
+    // prefix, fetch from a fallback host, or turn a missing sender into a user.
+    if let Some(source) = request["sourceAgentId"].as_str() {
+        selected_server(client)?;
+        let fetched = client
+            .request(
+                json!({"type":"fetch_agent_request","agentId":source}),
+                RPC_TIMEOUT,
+            )
+            .await?;
+        if fetched["agent"]["id"] != source || !fetched["agent"]["archivedAt"].is_null() {
+            return Err(CliError::new(
+                "permission_denied",
+                "Expected a live sender on the selected host",
+            ));
+        }
+    }
+    let receipt = client.request(request, AGENT_START_RPC_TIMEOUT).await?;
+    if !send_receipt_matches(&receipt, id, Some(&message_id)) || receipt["accepted"] != true {
+        return Err(CliError::new(
+            "PROTOCOL_ERROR",
+            "Invalid agent send receipt",
+        ));
+    }
+    Ok(receipt)
 }
 
 fn images(paths: &[PathBuf]) -> Result<Value, CliError> {
@@ -1108,11 +1187,32 @@ async fn status(
     data_output(data, vec!["daemon".into()], &[], global)
 }
 
+// Both Node releases return HostSummary. Decode only the public fields so a
+// peer cannot accidentally return its private connection in CLI output.
+fn host_summary(value: &Value) -> Result<paseo_protocol::HostSummary, CliError> {
+    let host = serde_json::from_value::<paseo_protocol::HostSummary>(value.clone())
+        .map_err(|_| CliError::new("PROTOCOL_ERROR", "Invalid host registration"))?;
+    if host.registration_id.is_empty() || host.source.id.is_empty() || host.source.key.is_empty() {
+        return Err(CliError::new(
+            "PROTOCOL_ERROR",
+            "Missing host registration identity",
+        ));
+    }
+    Ok(host)
+}
+
 async fn host(
     client: &mut Client,
     command: HostCommand,
     global: &GlobalArgs,
 ) -> Result<(), CliError> {
+    if client.info["features"]["connectedHosts"] != true {
+        return Err(CliError::new(
+            "unsupported_capability",
+            "CLI stopped before the host request. Update the managing daemon to use connected hosts (connectedHosts).",
+        ));
+    }
+    let manager = selected_server(client)?.to_owned();
     if let HostCommand::Add {
         connection,
         label,
@@ -1129,31 +1229,38 @@ async fn host(
                 RPC_TIMEOUT,
             )
             .await?;
-        return data_output(
-            response["host"].clone(),
-            vec![
-                response["host"]["registrationId"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_owned(),
-            ],
-            &[],
-            global,
-        );
+        let host = host_summary(&response["host"])?;
+        return data_output(json!(host), vec![host.registration_id], &[], global);
     }
     let response = client
         .request(json!({"type":"hosts.list.request"}), RPC_TIMEOUT)
         .await?;
+    if response["directory"]["self"]["serverId"] != manager {
+        return Err(CliError::new(
+            "server_id_mismatch",
+            "Host directory does not belong to the managing daemon",
+        ));
+    }
     let hosts = response["directory"]["hosts"]
         .as_array()
-        .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Invalid hosts directory"))?;
+        .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Invalid hosts directory"))?
+        .iter()
+        .map(host_summary)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut registrations = BTreeSet::new();
+    if hosts
+        .iter()
+        .any(|h| !registrations.insert(&h.registration_id))
+    {
+        return Err(CliError::new(
+            "PROTOCOL_ERROR",
+            "Duplicate host registration",
+        ));
+    }
     if matches!(command, HostCommand::Ls) {
         return data_output(
             json!(hosts),
-            hosts
-                .iter()
-                .filter_map(|h| h["registrationId"].as_str().map(str::to_owned))
-                .collect(),
+            hosts.iter().map(|h| h.registration_id.clone()).collect(),
             &[
                 ("ID", "registrationId"),
                 ("LABEL", "label"),
@@ -1173,10 +1280,9 @@ async fn host(
         _ => unreachable!(),
     };
     let old = hosts
-        .iter()
-        .find(|h| h["registrationId"] == *id)
-        .ok_or_else(|| CliError::new("host_unknown", "Unknown host registration"))?
-        .clone();
+        .into_iter()
+        .find(|h| h.registration_id == *id)
+        .ok_or_else(|| CliError::new("host_unknown", "Unknown host registration"))?;
     let result = if matches!(command, HostCommand::Inspect(_)) {
         old
     } else if matches!(command, HostCommand::Rm(_)) {
@@ -1214,9 +1320,9 @@ async fn host(
                     patch["replaceIdentity"] = json!(true);
                 }
                 if !meta.is_empty() || !remove_meta.is_empty() {
-                    let mut metadata = old["metadata"].as_object().cloned().unwrap_or_default();
+                    let mut metadata = old.metadata.clone();
                     for (k, v) in meta {
-                        metadata.insert(k.clone(), json!(v));
+                        metadata.insert(k.clone(), v.clone());
                     }
                     for k in remove_meta {
                         metadata.remove(k);
@@ -1226,16 +1332,31 @@ async fn host(
             }
             _ => unreachable!(),
         }
-        client
+        let updated = client
             .request(
                 json!({"type":"hosts.update.request","registrationId":id,"patch":patch}),
                 RPC_TIMEOUT,
             )
-            .await?["host"]
-            .clone()
+            .await?;
+        let updated = host_summary(&updated["host"])?;
+        if updated.registration_id != old.registration_id || updated.source != old.source {
+            return Err(CliError::new(
+                "PROTOCOL_ERROR",
+                "Host update returned a different registration or source",
+            ));
+        }
+        if patch["replaceIdentity"] != true
+            && old.server_id.as_ref().is_some()
+            && updated.server_id != old.server_id
+        {
+            return Err(CliError::new(
+                "server_id_mismatch",
+                "Host update returned a different destination identity",
+            ));
+        }
+        updated
     };
-    let id = result["registrationId"].as_str().unwrap_or("").to_owned();
-    data_output(result, vec![id], &[], global)
+    data_output(json!(result), vec![id.clone()], &[], global)
 }
 
 async fn history(
@@ -1333,7 +1454,11 @@ async fn logs(client: &mut Client, mut a: LogsArgs, global: &GlobalArgs) -> Resu
     let mut terminate =
         tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
             .map_err(|_| CliError::new("SIGNAL_FAILED", "Cannot listen for terminate"))?;
-    eprintln!("--- Following logs; Ctrl+C to stop ---");
+    // A closed diagnostic pipe must not interrupt delivery to stdout.
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "--- Following logs; Ctrl+C to stop ---"
+    );
     loop {
         let event = tokio::select! { value = client.event() => value?, _ = interrupt.recv() => return Ok(()), _ = terminate.recv() => return Ok(()) };
         if event["type"] == "agent.timeline.replacement" || event["type"] == "agent.timeline.error"

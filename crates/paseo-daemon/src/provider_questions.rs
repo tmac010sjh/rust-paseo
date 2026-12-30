@@ -160,7 +160,11 @@ impl ProviderRuns {
                     request_id,
                     request["metadata"]["threadId"]
                 ]));
-                self.send(&json!({"agentId":id,"text":prompt,"messageId":message_id,"activeTurnBehavior":"queue"})).await?;
+                self.send_with_receipt(
+                    &json!({"agentId":id,"text":prompt,"messageId":message_id,"activeTurnBehavior":"queue"}),
+                    true,
+                )
+                .await?;
             }
         }
         let key = request_id.to_owned();

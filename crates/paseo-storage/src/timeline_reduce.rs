@@ -39,6 +39,9 @@ pub struct Entry {
     provider: String,
     #[serde(skip)]
     provider_explicit: bool,
+    // Compute this from canonical writer metadata, before spilling the body.
+    #[serde(skip)]
+    agent_prompt: bool,
     item: Payload,
     timestamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -59,7 +62,7 @@ pub struct Entry {
     rejected: Option<Value>,
 }
 
-pub(crate) struct UserPrompt<'a> {
+pub(crate) struct PromptMember<'a> {
     pub seq: u64,
     pub item: &'a Value,
     pub provider_message_id: Option<&'a Value>,
@@ -100,6 +103,8 @@ impl Entry {
             })
             .transpose()?;
         Ok(Self {
+            agent_prompt: row.entry.item["type"] == "tool_call"
+                && crate::timeline_prompts::is_prompt(row),
             provider_explicit: row
                 .entry
                 .extra
@@ -142,7 +147,8 @@ impl Entry {
 
     fn identity(&self) -> Option<String> {
         match self.kind() {
-            "tool_call" => self.item["callId"].as_str().map(str::to_owned),
+            // A prompt is immutable, even if a tool later reuses its call ID.
+            "tool_call" if !self.agent_prompt => self.item["callId"].as_str().map(str::to_owned),
             // JS template interpolation uses "undefined" for absent pluginId.
             "plugin" => Some(format!(
                 "{}/{}",
@@ -670,11 +676,16 @@ impl Projection {
     }
     /// Borrow only prompt metadata; rewind bookkeeping must not serialize or
     /// clone every projected payload just to identify the active prefix.
-    pub(crate) fn user_prompts(&self) -> impl Iterator<Item = UserPrompt<'_>> {
+    pub(crate) fn user_prompts(&self) -> impl Iterator<Item = PromptMember<'_>> {
+        self.prompt_members()
+            .filter(|member| member.item["type"] == "user_message")
+    }
+
+    pub(crate) fn prompt_members(&self) -> impl Iterator<Item = PromptMember<'_>> {
         self.rows
             .iter()
-            .filter(|row| row.kind() == "user_message")
-            .map(|row| UserPrompt {
+            .filter(|row| row.kind() == "user_message" || row.agent_prompt)
+            .map(|row| PromptMember {
                 seq: row.seq_start,
                 item: &row.item,
                 provider_message_id: row.provider_message_id.as_ref(),
@@ -703,7 +714,9 @@ impl Projection {
             return true;
         }
         let identity = match row.entry.item["type"].as_str() {
-            Some("tool_call") => row.entry.item["callId"].as_str().map(str::to_owned),
+            Some("tool_call") if !crate::timeline_prompts::is_prompt(row) => {
+                row.entry.item["callId"].as_str().map(str::to_owned)
+            }
             _ => None,
         };
         identity.is_some_and(|key| {
@@ -715,7 +728,7 @@ impl Projection {
     pub(crate) fn retiring_tools(&self, from: u64) -> Vec<(String, Option<String>)> {
         self.rows
             .iter()
-            .filter(|row| row.seq_start >= from && row.kind() == "tool_call")
+            .filter(|row| row.seq_start >= from && row.kind() == "tool_call" && !row.agent_prompt)
             .filter_map(|row| {
                 row.item["callId"].as_str().map(|id| {
                     (

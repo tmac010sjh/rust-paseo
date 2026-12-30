@@ -48,7 +48,7 @@ async fn failed_enqueue_keeps_the_live_turn_and_allows_the_same_message_id_to_re
         assert_eq!(
             retry,
             json!({"type":"send_agent_message_response","payload":{
-                "requestId":"retry","agentId":id,"accepted":true,"deliveryStatus":"queued",
+                "requestId":"retry","agentId":id,"messageId":"retry","accepted":true,"deliveryStatus":"queued",
                 "activeTurnBehavior":"queue","error":null
             }})
         );

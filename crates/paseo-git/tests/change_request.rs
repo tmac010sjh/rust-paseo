@@ -509,3 +509,18 @@ os.execv('/usr/bin/git', ['/usr/bin/git'] + sys.argv[1:])
     assert!(!f.dest("cancelled").exists());
     f.assert_no_staging();
 }
+
+#[cfg(unix)]
+#[path = "change_request/recovery.rs"]
+mod recovery;
+
+#[cfg(unix)]
+#[path = "change_request/relocation.rs"]
+mod relocation;
+
+#[cfg(unix)]
+#[path = "change_request/late_writer.rs"]
+mod late_writer;
+
+#[path = "change_request/origin_recovery.rs"]
+mod origin_recovery;

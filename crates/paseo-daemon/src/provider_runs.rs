@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use paseo_protocol::host_operator::{MessageOrigin, delivery::MarkedDelivery};
 use paseo_providers::{
     AgentProvider, CodecEvent, Command, PermissionDecision, PiProvider, PiSession, PiTurn,
     ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle, SessionSpec,
@@ -220,34 +221,6 @@ async fn materialize_images(
         }));
     }
     Ok(uploaded)
-}
-
-fn prompt_envelope(turn: &QueuedTurn) -> String {
-    fn escape(text: &str) -> String {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-            .replace('\'', "&apos;")
-    }
-    let text = turn.text.trim_start();
-    let source = turn.sender["agentId"].as_str();
-    let mut attributes = format!(
-        " kind=\"{}\" message-id=\"{}\"",
-        if source.is_some() {
-            "agent-message"
-        } else {
-            "user-message"
-        },
-        escape(&turn.id)
-    );
-    if let Some(source) = source {
-        attributes.push_str(&format!(" source-agent-id=\"{}\"", escape(source)));
-    }
-    format!(
-        "{text}\n\n<paseo-message{attributes} length=\"{}\"/>",
-        text.encode_utf16().count()
-    )
 }
 
 fn format_provider_prompt(text: &str, images: &[Value]) -> String {
@@ -695,23 +668,50 @@ impl ProviderRuns {
         }
     }
 
-    /// Caller holds only this agent's request lock through admission/launch.
+    #[cfg(test)]
     pub(crate) async fn send(&self, request: &Value) -> Result<SendOutcome> {
+        self.send_with_receipt(request, true)
+            .await
+            .map(|(outcome, _)| outcome)
+    }
+
+    /// Caller holds only this agent's request lock through admission/launch.
+    /// Return the actual queue key even when the caller left it to the daemon.
+    pub(crate) async fn send_with_receipt(
+        &self,
+        request: &Value,
+        active_turn_behaviors: bool,
+    ) -> Result<(SendOutcome, String)> {
         let text = request["text"].as_str().expect("validated request");
         validate_message_text(text)?;
-        self.send_validated(request).await
+        let key = request["messageId"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let outcome = self
+            .send_validated(request, &key, active_turn_behaviors)
+            .await?;
+        Ok((outcome, key))
     }
 
     /// Creation already checked the initial prompt before reserving resources.
     pub(crate) async fn send_initial(&self, request: &Value) -> Result<SendOutcome> {
-        self.send_validated(request).await
+        let key = request["messageId"].as_str().expect("initial prompt key");
+        self.send_validated(request, key, true).await
     }
 
-    async fn send_validated(&self, request: &Value) -> Result<SendOutcome> {
+    async fn send_validated(
+        &self,
+        request: &Value,
+        key: &str,
+        active_turn_behaviors: bool,
+    ) -> Result<SendOutcome> {
         let id = request["agentId"].as_str().expect("validated request");
         let text = request["text"].as_str().expect("validated request");
+        let origin = MessageOrigin::parse(request).map_err(DispatchError::invalid)?;
+        let is_agent = matches!(origin, MessageOrigin::Agent { .. });
         let behavior = match request["activeTurnBehavior"].as_str() {
-            None if request.get("sourceAgentId").is_some() => TurnBehavior::Steer,
+            None if is_agent => TurnBehavior::Steer,
             None | Some("interrupt") => TurnBehavior::Interrupt,
             Some("queue") => TurnBehavior::Queue,
             Some("steer") => TurnBehavior::Steer,
@@ -729,12 +729,7 @@ impl ProviderRuns {
             ));
         }
         let decoded_images = validate_images(request.get("images"))?;
-        let message_key = request["messageId"]
-            .as_str()
-            .map(str::to_owned)
-            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        let message_id = Some(message_key.as_str());
-        if message_id.is_some_and(|id| id.is_empty() || id.len() > 512) {
+        if key.is_empty() || key.len() > 512 {
             return Err(DispatchError::invalid("Invalid message ID"));
         }
         let behavior_str = match behavior {
@@ -750,27 +745,23 @@ impl ProviderRuns {
         let fingerprint = request_fingerprint(&fingerprint);
         // Check durable timeline receipts AND pending queued receipts before any
         // interrupt or launch side effect.
-        if let Some(key) = message_id {
-            if self.inner.timeline.receipt(id, key, &fingerprint).await? {
-                return Ok(SendOutcome::Replayed);
+        if self.inner.timeline.receipt(id, key, &fingerprint).await? {
+            return Ok(SendOutcome::Replayed);
+        }
+        if let Some(queued) = self
+            .inner
+            .queues
+            .list(id)
+            .await?
+            .iter()
+            .find(|item| item.message_id.as_deref() == Some(key))
+        {
+            if queued.fingerprint != fingerprint {
+                return Err(DispatchError::conflict(
+                    "Message ID was used with different input",
+                ));
             }
-            let queued_match = self
-                .inner
-                .queues
-                .list(id)
-                .await?
-                .iter()
-                .find(|item| item.message_id.as_deref() == Some(key))
-                .map(|item| item.fingerprint == fingerprint);
-            match queued_match {
-                Some(true) => return Ok(SendOutcome::Replayed),
-                Some(false) => {
-                    return Err(DispatchError::conflict(
-                        "Message ID was used with different input",
-                    ));
-                }
-                None => {}
-            }
+            return Ok(SendOutcome::Replayed);
         }
         let record = self
             .inner
@@ -783,19 +774,26 @@ impl ProviderRuns {
         }
         let uploaded_images =
             materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
-        let mut sender = request["sourceAgentId"]
-            .as_str()
-            .map(|source| json!({"kind":"agent_message","agentId":source}))
-            .unwrap_or_else(|| json!({"kind":"user"}));
-        if let Some(server) = request.get("sourceAgentServerId") {
-            sender["serverId"] = server.clone();
-        }
+        let sender = match origin {
+            MessageOrigin::Person => json!({"kind":"user"}),
+            MessageOrigin::Agent { id: source, server } => {
+                let mut sender = json!({"kind":"agent_message","agentId":source});
+                if let Some(server) = server {
+                    sender["serverId"] = json!(server);
+                } else if let Some(agent) = self.inner.storage.agents.get(source)
+                    && let Some(title) = agent.extra.get("title").and_then(Value::as_str)
+                {
+                    sender["title"] = json!(title);
+                }
+                sender
+            }
+        };
         let turn = QueuedTurn {
-            id: message_key.clone(),
+            id: key.to_owned(),
             seq: 0,
             enqueued_at: crate::dispatch::now(),
             text: text.to_owned(),
-            message_id: Some(message_key),
+            message_id: Some(key.to_owned()),
             images: uploaded_images,
             fingerprint,
             sender,
@@ -812,17 +810,27 @@ impl ProviderRuns {
                 run.is_some_and(|r| !r.task.is_finished())
             })
             .await;
-        if behavior == TurnBehavior::Queue
-            || (behavior == TurnBehavior::Steer && request.get("sourceAgentId").is_some())
-        {
+        // Every agent message belongs to the durable queue, including an
+        // interrupt. Without native steering, never preempt a live turn for steer.
+        if is_agent || behavior == TurnBehavior::Queue {
             self.inner.queues.enqueue(id, turn).await?;
             self.inner.queues.hold(id, false).await?;
-            if !running {
+            if !running || behavior == TurnBehavior::Interrupt {
                 self.stop_active(id).await?;
                 let batch = self.inner.queues.claim_batch(id, None).await?;
                 self.dispatch_batch(id, &batch).await?;
             }
-            return Ok(SendOutcome::Queued { behavior: "queue" });
+            // Legacy agents use steer to mean wait. The same fallback applies
+            // to a live turn without native steering. Keep the requested
+            // behavior in the fingerprint across reconnects and retries.
+            return Ok(SendOutcome::Queued {
+                behavior: if (!active_turn_behaviors || running) && behavior == TurnBehavior::Steer
+                {
+                    "queue"
+                } else {
+                    behavior_str
+                },
+            });
         }
         if behavior == TurnBehavior::Steer && running && request.get("sourceAgentId").is_none() {
             let codex_steer = self
@@ -848,10 +856,9 @@ impl ProviderRuns {
         if pending.is_empty() {
             self.start_batch_locked(id, &[turn]).await?;
         } else {
-            let key = turn.id.clone();
             self.inner.queues.enqueue(id, turn).await?;
             self.inner.queues.hold(id, false).await?;
-            let batch = self.inner.queues.claim_batch(id, Some(&key)).await?;
+            let batch = self.inner.queues.claim_batch(id, Some(key)).await?;
             self.dispatch_batch(id, &batch).await?;
         }
         Ok(SendOutcome::Started { behavior: None })
@@ -971,15 +978,35 @@ impl ProviderRuns {
         let id = &record.id;
         let turn_id = uuid::Uuid::new_v4().to_string();
         let mut events = Vec::with_capacity(batch.len());
+        let mut prompts = Vec::with_capacity(batch.len());
         for turn in batch {
-            let mut item = json!({"type":"user_message","text":turn.text});
-            if let Some(key) = &turn.message_id {
-                item["messageId"] = json!(key);
-                item["clientMessageId"] = json!(key);
-            }
-            if !turn.images.is_empty() {
-                item["images"] = json!(turn.images);
-            }
+            let key = turn.message_id.as_deref().unwrap_or(&turn.id);
+            let marked =
+                MarkedDelivery::from_queued(&turn.sender, key, &turn.text, batch.len() > 1)
+                    .map_err(DispatchError::invalid)?;
+            let item = if turn.sender["kind"] == "user" {
+                // Preserve original user text and attachments, even when the
+                // provider needs an envelope to disambiguate a pasted marker.
+                let mut item = json!({"type":"user_message","text":turn.text});
+                if let Some(key) = &turn.message_id {
+                    item["messageId"] = json!(key);
+                    item["clientMessageId"] = json!(key);
+                }
+                if !turn.images.is_empty() {
+                    item["images"] = json!(turn.images);
+                }
+                item
+            } else {
+                marked
+                    .as_ref()
+                    .ok_or_else(|| DispatchError::invalid("Missing sender"))?
+                    .timeline_item()
+            };
+            prompts.push(
+                marked
+                    .as_ref()
+                    .map_or_else(|| turn.text.clone(), MarkedDelivery::prompt),
+            );
             events.push((
                 json!({"type":"timeline","provider":record.provider,"turnId":turn_id,"item":item}),
                 turn.fingerprint.clone(),
@@ -1004,15 +1031,7 @@ impl ProviderRuns {
             .iter()
             .flat_map(|t| t.images.clone())
             .collect::<Vec<_>>();
-        let text = if batch.len() == 1 {
-            batch[0].text.clone()
-        } else {
-            batch
-                .iter()
-                .map(prompt_envelope)
-                .collect::<Vec<_>>()
-                .join("\n\n")
-        };
+        let text = prompts.join("\n\n");
         Ok((token, launch, format_provider_prompt(&text, &images)))
     }
 

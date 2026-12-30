@@ -9,7 +9,7 @@ use paseo_cli::{
     output::render_error,
     target::{self, DaemonTarget, TargetEnvironment},
 };
-use std::{path::PathBuf, process::ExitCode};
+use std::{io::Write, path::PathBuf, process::ExitCode};
 
 fn main() -> ExitCode {
     if let Some(code) = paseo_daemon::lifecycle::supervisor::run_internal() {
@@ -22,7 +22,14 @@ fn main() -> ExitCode {
             .skip(2)
             .any(|arg| arg == "--help" || arg == "-h")
     {
-        print!("{}", paseo_cli::onboard::HELP);
+        if std::io::stdout()
+            .lock()
+            .write_all(paseo_cli::onboard::HELP.as_bytes())
+            .is_err()
+        {
+            let _ = writeln!(std::io::stderr().lock(), "Error: Cannot write output");
+            return ExitCode::FAILURE;
+        }
         return ExitCode::SUCCESS;
     }
     let cli = match Cli::try_parse_from(&argv) {
@@ -44,7 +51,7 @@ fn main() -> ExitCode {
             }
         }
         Err(error) => {
-            eprintln!("{}", render_error(&error, format));
+            let _ = writeln!(std::io::stderr().lock(), "{}", render_error(&error, format));
             ExitCode::FAILURE
         }
     }

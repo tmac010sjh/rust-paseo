@@ -1,5 +1,23 @@
 //! Lifecycle operations executed only by the owning timeline writer.
 use super::*;
+use paseo_protocol::host_operator::delivery::agent_receipt;
+
+/// A missing fingerprint on a legacy human receipt must still conflict.
+/// Tool calls, however, are not receipts without a writer-owned fingerprint.
+fn receipt_fingerprint(row: &TimelineRow, key: &str) -> Option<Value> {
+    let entry = &row.entry;
+    if entry.item["type"] == "user_message" && entry.item["clientMessageId"] == key {
+        return Some(
+            entry
+                .extra
+                .get("messageFingerprint")
+                .cloned()
+                .unwrap_or(Value::Null),
+        );
+    }
+    let (id, fingerprint) = agent_receipt(&entry.item, &entry.extra)?;
+    (id == key).then(|| json!(fingerprint))
+}
 
 impl State {
     pub(super) async fn receipt(
@@ -11,16 +29,8 @@ impl State {
     ) -> Result<bool> {
         let mut found = None;
         for frozen in self.rows.iter().rev() {
-            let row = &frozen.row;
-            if row.entry.item["type"] == "user_message" && row.entry.item["clientMessageId"] == key
-            {
-                found = Some(
-                    row.entry
-                        .extra
-                        .get("messageFingerprint")
-                        .cloned()
-                        .unwrap_or(Value::Null),
-                );
+            found = receipt_fingerprint(&frozen.row, &key);
+            if found.is_some() {
                 break;
             }
         }
@@ -35,17 +45,8 @@ impl State {
                 let mut found = None;
                 manifest
                     .scan(|row| {
-                        if found.is_none()
-                            && row.entry.item["type"] == "user_message"
-                            && row.entry.item["clientMessageId"] == key
-                        {
-                            found = Some(
-                                row.entry
-                                    .extra
-                                    .get("messageFingerprint")
-                                    .cloned()
-                                    .unwrap_or(Value::Null),
-                            );
+                        if found.is_none() {
+                            found = receipt_fingerprint(row, &key);
                         }
                         Ok(())
                     })
@@ -78,6 +79,9 @@ impl State {
         }
         let token = manager.begin_run(id).await.map_err(manager_error)?;
         let turn_id = events[0].0["turnId"].as_str().map(str::to_owned);
+        let has_user = events
+            .iter()
+            .any(|(event, _)| event["item"]["type"] == "user_message");
         let title = storage
             .agents
             .get(id)
@@ -97,7 +101,17 @@ impl State {
                 return Err(error);
             }
         }
-        if let Err(error) = status(storage, id, "running", title, self.owner.as_ref(), None).await {
+        if let Err(error) = status(
+            storage,
+            id,
+            "running",
+            has_user,
+            title,
+            self.owner.as_ref(),
+            None,
+        )
+        .await
+        {
             let _ = manager.cancel(id).await;
             return Err(error);
         }
@@ -160,6 +174,7 @@ impl State {
             storage,
             id,
             outcome,
+            false,
             None,
             self.owner.as_ref(),
             failure.as_ref(),
@@ -216,7 +231,7 @@ impl State {
         let Some(state) = prior else {
             return Ok(());
         };
-        status(storage, id, "idle", None, self.owner.as_ref(), None).await?;
+        status(storage, id, "idle", false, None, self.owner.as_ref(), None).await?;
         let mut event =
             json!({"type":"turn_canceled","provider":state.provider,"reason":"aborted"});
         if let Some(turn) = canceled_turn {
@@ -243,6 +258,7 @@ async fn status(
     storage: &Storage,
     id: &str,
     status: &'static str,
+    user_message: bool,
     initial_title: Option<String>,
     owner: Option<&crate::lifecycle::execution::ExecutionOwner>,
     failure: Option<&crate::failure_diagnostics::FailureDiagnostic>,
@@ -250,7 +266,6 @@ async fn status(
     let timestamp = now();
     let owner = owner.cloned();
     let failure = failure.cloned();
-    let user_message = status == "running";
     let agent_title = initial_title.clone();
     let record = storage
         .agents

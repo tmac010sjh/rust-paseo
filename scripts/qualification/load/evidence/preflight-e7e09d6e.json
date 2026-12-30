@@ -1,0 +1,65 @@
+{
+  "kind": "withdrawn_package_identity_only",
+  "admissible": false,
+  "source_commit": "e7e09d6e18b9637539ef51fc0f75440055478671",
+  "github_run_id": "51886889062",
+  "github_run_attempt": 1,
+  "withdrawn": true,
+  "missing_suites": [
+    "full",
+    "load"
+  ],
+  "packages": {
+    "aarch64": {
+      "target": "aarch64-unknown-linux-gnu",
+      "artifact_id": 17888475949,
+      "zip_sha256": "20c5d589c586851d2f3c6422af58b46550ee26946dc233f1b555076b7d016efc",
+      "archive_sha256": "48ae32b492bcc6a53c5e96820b402f0272fa43e67828941b7f4a6dace07faff0",
+      "binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+      "elf_machine": 183,
+      "archive_size_bytes": 15631154,
+      "binary_size_bytes": 37756192,
+      "native_extraction_matches": true,
+      "ci_preflight_archive_matches": true,
+      "formal_load_report": null
+    },
+    "x86_64": {
+      "target": "x86_64-unknown-linux-gnu",
+      "artifact_id": 17887394779,
+      "zip_sha256": "0761421c3bfaac526a122381086889d481d562c708fecc794afc39b1fe83c803",
+      "archive_sha256": "36a9bdcedb542daa07ee38409718032560375e40d65947a65c2f3c861893a4e7",
+      "binary_sha256": "ecd188bf86d76fbdeae87257ec5e5af12bc6945ccbdbe091aee0fa03fb0e9b2a",
+      "elf_machine": 62,
+      "archive_size_bytes": 17102091,
+      "binary_size_bytes": 44832792,
+      "ci_preflight_archive_matches": true,
+      "formal_load_report": null
+    }
+  },
+  "local_arm64_identity": {
+    "mode": "identity_only",
+    "exit_code": 0,
+    "archive_unchanged": true,
+    "owned_exe_verified": true,
+    "live_binary_sha256": "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+    "probe_root_removed": true,
+    "no_orphans": true,
+    "orphan_counts": {
+      "exited": 0,
+      "running": 0
+    }
+  },
+  "local_arm64_controls": {
+    "wrong_target_rejected": true,
+    "wrong_commit_rejected": true,
+    "quick_fixture_exit_zero_rejected": true,
+    "detected_gaps": 12,
+    "rejected_error_responses": {
+      "persistent": 1,
+      "cli": 2
+    },
+    "fixtures_cleaned": true,
+    "cli_wrong_target_rejected": true,
+    "cli_wrong_commit_rejected": true
+  }
+}

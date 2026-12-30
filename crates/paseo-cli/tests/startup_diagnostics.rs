@@ -10,7 +10,13 @@ use paseo_daemon::{
     provider_runs::ProviderLaunchConfig,
 };
 use serde_json::{Value, json};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Output, time::Duration};
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::Path,
+    process::Output,
+    time::{Duration, Instant},
+};
 use tokio::{process::Command, sync::oneshot, time::timeout};
 use uuid::Uuid;
 
@@ -74,12 +80,48 @@ fn category(fault: &str) -> &'static str {
     }
 }
 
+// Only fixed labels may be printed on failure, even if a peer supplied the message.
+fn startup_fields(message: &str) -> Option<(&'static str, &str)> {
+    let (label, correlation) = message
+        .strip_prefix("Provider startup failed [")?
+        .strip_suffix(']')?
+        .split_once("; correlation_id=")?;
+    let safe_label = [
+        "spawn_failed",
+        "resource_exhausted",
+        "exited",
+        "killed",
+        "terminated",
+        "timeout",
+        "protocol",
+        "rate_limit",
+        "network",
+        "io",
+        "stopped",
+        "preparation",
+    ]
+    .into_iter()
+    .find(|known| *known == label)
+    .unwrap_or("unknown");
+    Some((safe_label, correlation))
+}
+
+#[test]
+fn startup_diagnostic_never_echoes_an_unknown_label() {
+    let fields = startup_fields("Provider startup failed [private; correlation_id=123]").unwrap();
+    assert_eq!(fields.0, "unknown");
+    assert!(startup_fields("Provider startup failed [timeout; correlation_id=123").is_none());
+    assert!(startup_fields("Provider startup failed [timeout; id=123]").is_none());
+    assert!(startup_fields("unexpected [timeout; correlation_id=123]").is_none());
+}
+
 async fn exercise(
     home: &Path,
     cwd: &Path,
     client: &mut Client,
     provider: &str,
     fault: &str,
+    supervised: bool,
 ) -> String {
     let id = Uuid::new_v4().to_string();
     let created = client
@@ -115,20 +157,27 @@ async fn exercise(
         "--no-wait",
         "--json",
     ];
+    let launch = if supervised { "guardian" } else { "direct" };
+    let started = Instant::now();
     let output = cli(home, cwd, &args).await;
+    let elapsed = started.elapsed();
     assert_eq!(output.status.code(), Some(1), "{provider}/{fault}");
     assert!(output.stdout.is_empty());
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
     let message = error["error"]["message"].as_str().unwrap();
     assert!(error == json!({"error":{"code":"DAEMON_REQUEST_FAILED","message":message}}));
     let category = category(fault);
-    let correlation = message
-        .strip_prefix(&format!(
-            "Provider startup failed [{category}; correlation_id="
-        ))
-        .and_then(|s| s.strip_suffix(']'))
-        .unwrap_or_else(|| panic!("unexpected failure for {provider}/{fault}"));
-    assert!(Uuid::parse_str(correlation).is_ok());
+    let (actual, correlation) = startup_fields(message).unwrap_or_else(|| {
+        panic!("invalid startup format for {launch}/{provider}/{fault} after {elapsed:?}")
+    });
+    assert_eq!(
+        actual, category,
+        "{launch}/{provider}/{fault} after {elapsed:?}"
+    );
+    assert!(
+        Uuid::parse_str(correlation).is_ok(),
+        "invalid correlation for {launch}/{provider}/{fault} after {elapsed:?}"
+    );
     let failed_peers = if category == "spawn_failed" { 0 } else { 2 };
     check_reaped(home, failed_peers);
     let inspected = client
@@ -249,7 +298,7 @@ async fn scenario(provider: &str, fault: &str, supervised: bool) {
     let mut client = Client::connect(&DaemonTarget::Local { home: home.into() }, home)
         .await
         .unwrap();
-    let correlation = exercise(home, cwd, &mut client, provider, fault).await;
+    let correlation = exercise(home, cwd, &mut client, provider, fault, supervised).await;
     drop(client);
     shutdown.request(ShutdownReason::Rpc);
     timeout(LIMIT, task).await.unwrap().unwrap().unwrap();

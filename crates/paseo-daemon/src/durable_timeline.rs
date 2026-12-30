@@ -933,7 +933,10 @@ impl DurableTimeline {
             .into_iter()
             .map(|(event, fingerprint)| {
                 // Caller-admitted prompts have a separate, larger byte budget.
-                let budget = if event["item"]["type"] == "user_message" {
+                let item = &event["item"];
+                let budget = if item["type"] == "user_message"
+                    || paseo_protocol::host_operator::delivery::delivery_id(item).is_some()
+                {
                     paseo_storage::PROJECTED_TIMELINE_PAGE_BYTES
                 } else {
                     EVENT_BYTES
