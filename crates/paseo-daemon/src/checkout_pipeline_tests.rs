@@ -421,7 +421,12 @@ else:
         "an in-flight rename published a checkout fact"
     );
     assert_eq!(before, "old");
-    until(|| pipeline.latest(repo.to_str().unwrap()).is_some()).await;
+    // The invalidation arrives while the old sample is waiting on the
+    // mutation lock. A lost wake would only recover on the 5s fallback.
+    timeout(Duration::from_secs(2), changes.recv())
+        .await
+        .expect("rename must wake the in-flight reader before the next poll")
+        .expect("checkout updates must stay subscribed");
     assert_eq!(
         pipeline.latest(repo.to_str().unwrap()).unwrap()["currentBranch"],
         "owned"
