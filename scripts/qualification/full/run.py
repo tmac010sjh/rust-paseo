@@ -121,7 +121,6 @@ def prepare(tree, report, selector=None):
         # a missing checkout dependency with a separate installation failure.
         if shard in {'python:scripts/tests/test_auto_deploy_preview.py',
                      'python:scripts/tests/test_acceptance_r110.py',
-                     'python:scripts/tests/test_workspace_artifacts.py',
                      'python:scripts/metrics_series/test_series.py'}:
             tree.relocate({shard.split(':', 1)[1]})
             return plan

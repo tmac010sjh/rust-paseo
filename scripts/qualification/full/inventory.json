@@ -846,8 +846,8 @@
         "6368ee592cfb782e06a36c734d4c2b841110c1c7152e924887e8fd02cf8b3536"
       ],
       "scripts/tests/test_candidate.py": [
-        2,
-        "e652f6126edae7dec14d8ff7d4459d2d4ace35058b938234a4f6e77a16e3cf47"
+        6,
+        "b833d6647fc287f14983b3c209de87116fdfc778171daf72862a7d0c671b8ab7"
       ],
       "scripts/tests/test_chaos_harness.py": [
         12,
