@@ -1,0 +1,19 @@
+{
+  "archive_sha256": "a6563b79aa59066daf70f303149514f0100aac8dab920a955bdf02930461d4ec",
+  "complete": true,
+  "package_binary_sha256": "859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f",
+  "qualification": {
+    "failed": 6,
+    "ok": false,
+    "passed": 27,
+    "run_attempt": 1,
+    "run_id": "local-1b06d2a4-9e17-4ac2-a019-97deceddfd04",
+    "skipped": 0,
+    "suite": "load",
+    "total": 33
+  },
+  "result": "failed",
+  "sha": "fded22341292c59493dde1189e42538142eb9470",
+  "suite": "load",
+  "target": "aarch64-unknown-linux-gnu"
+}
