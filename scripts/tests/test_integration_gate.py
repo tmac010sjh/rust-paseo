@@ -194,6 +194,29 @@ class MainlineTests(unittest.TestCase):
         self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
         self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
 
+    def test_same_tree_source_stays_ready_until_merge_commit(self):
+        self.plan_inputs()
+        gate.git("update-ref", self.main, "HEAD")
+        base = gate.candidate()
+        source = gate.resolve("pi-dev/source")
+
+        def plan():
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(gate.main(), 0)
+            return json.loads(output.getvalue())
+
+        gate.git("merge", "--no-ff", "--no-commit", source)
+        self.assertEqual(gate.candidate(), dict(base, parents=[base["parents"][0], source]))
+        pending = plan()
+        self.assertEqual([row["sha"] for row in pending["ready"]], [source])
+        self.assertEqual(pending["already_integrated"], [])
+
+        gate.git("commit", "-qm", "merge source")
+        self.assertEqual(gate.candidate()["tree"], base["tree"])
+        merged = plan()
+        self.assertEqual(merged["ready"], [])
+        self.assertEqual(merged["already_integrated"], pending["ready"])
+
     def test_plan_rejects_head_change_even_with_identical_tree(self):
         self.plan_inputs()
         original = gate.is_ancestor
