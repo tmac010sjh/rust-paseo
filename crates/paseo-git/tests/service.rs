@@ -458,6 +458,22 @@ async fn conflicts_are_reported_as_unmerged() {
 }
 
 #[tokio::test]
+async fn default_status_cache_expires_after_external_branch_rename() {
+    let ttl = GitServiceOptions::default().cache_ttl;
+    assert_eq!(ttl, Duration::from_millis(500));
+    let repo = Repo::new();
+    let service = GitService::default();
+    let before = service.status(&repo.path).await.unwrap();
+    assert_eq!(before.branch.as_deref(), Some("main"));
+
+    // A foreground read must recover without checkout watchers or explicit invalidation.
+    repo.git(["branch", "-m", "renamed"]);
+    tokio::time::sleep(ttl).await;
+    let after = service.status(&repo.path).await.unwrap();
+    assert_eq!(after.branch.as_deref(), Some("renamed"));
+}
+
+#[tokio::test]
 async fn ttl_and_explicit_invalidation_refresh_external_changes() {
     let repo = Repo::new();
     let service = GitService::new(GitServiceOptions {
