@@ -126,6 +126,19 @@ def is_ancestor(sha, tip="HEAD"):
     return result.returncode == 0
 
 
+def check_plan_sources(plan):
+    # An integrated prerequisite can advance independently of the ready branch.
+    expected = {f"refs/heads/{source['branch']}": source["sha"]
+                for group in ("ready", "already_integrated") for source in plan[group]}
+    if not expected:
+        return
+    refs = git("for-each-ref", "--format=%(refname) %(objectname)", *expected)
+    current = dict(line.split(" ", 1) for line in refs.stdout.splitlines())
+    for ref, sha in expected.items():
+        if current.get(ref) != sha:
+            raise IntegrationError(f"{ref} changed during planning; rerun the integration plan")
+
+
 def fingerprint():
     # Includes staged and unstaged tracked content, plus HEAD. Gate evidence must
     # not certify a tree that changed while cargo was compiling it.
@@ -270,6 +283,7 @@ def main():
         result["head"] = head
         result["config_sha256"] = hashlib.sha256(config_bytes).hexdigest()
         result["state_sha256"] = hashlib.sha256(state_bytes).hexdigest()
+        check_plan_sources(result)
         if git("rev-parse", "--verify", "HEAD").stdout.strip() != head:
             raise IntegrationError("HEAD changed during planning; rerun the integration plan")
         print(json.dumps(result, ensure_ascii=False, indent=2))

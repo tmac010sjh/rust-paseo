@@ -165,17 +165,17 @@ class MainlineTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.object(gate, "ROOT", root))
-        self.enterContext(patch.dict(gate.os.environ, HOME=str(root)))
-        gate.git("init", "-q", "-b", f"pi-dev/{gate.INTEGRATOR}")
-        gate.git("config", "user.name", "test")
-        gate.git("config", "user.email", "test@example.invalid")
+        self.enterContext(patch.dict(gate.os.environ, HOME=str(root),
+                                     GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.invalid",
+                                     GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.invalid"))
+        gate.git("init", "-q", "--template=", "-b", f"pi-dev/{gate.INTEGRATOR}")
         gate.git("commit", "--allow-empty", "-qm", "base")
         self.main = "refs/remotes/origin/main"
 
     def plan_inputs(self):
-        gate.git("switch", "-qc", "pi-dev/source")
-        gate.git("commit", "--allow-empty", "-qm", "source")
-        gate.git("switch", "-q", f"pi-dev/{gate.INTEGRATOR}")
+        # Keep HEAD fixed while creating a distinct source with the same tree.
+        source = gate.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "source").stdout.strip()
+        gate.git("update-ref", "refs/heads/pi-dev/source", source)
         config = gate.ROOT / "config.json"
         state = gate.ROOT / "state.json"
         config.write_text(json.dumps({"subprojects": [project("source")]}))
@@ -210,6 +210,31 @@ class MainlineTests(unittest.TestCase):
             self.assertEqual(gate.main(), 1)
         self.assertEqual(output.getvalue(), "")
         self.assertIn("HEAD changed", errors.getvalue())
+
+    def test_plan_rejects_a_deleted_ready_branch_or_advanced_integrated_branch(self):
+        self.plan_inputs()
+        ref = "refs/heads/pi-dev/source"
+        source = gate.resolve("pi-dev/source")
+        head = gate.git("rev-parse", "HEAD").stdout.strip()
+        original = gate.is_ancestor
+
+        def move_source(sha, tip):
+            integrated = original(sha, tip)
+            if integrated:
+                gate.git("update-ref", ref, source, sha)
+            else:
+                gate.git("update-ref", "-d", ref, sha)
+            return integrated
+
+        for start in (source, head):
+            with self.subTest(start=start), patch.object(gate, "is_ancestor", move_source), \
+                    contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                gate.git("update-ref", ref, start)
+                self.assertEqual(gate.main(), 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("pi-dev/source changed", errors.getvalue())
+                self.assertIn("rerun", errors.getvalue())
 
     def test_missing_main_requires_fetch(self):
         with self.assertRaisesRegex(gate.IntegrationError, "git fetch origin main"):
