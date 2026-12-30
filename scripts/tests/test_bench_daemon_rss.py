@@ -144,6 +144,32 @@ class RssSamplerAsyncTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RssEvidenceTests(unittest.TestCase):
+    def test_durable_append_counters_roundtrip(self):
+        keys = ['timeline_durable_append_' + suffix for suffix in
+                ('inflight', 'committed', 'failures', 'wait_ms_total', 'wait_ms_max')]
+        rows, _ = fixture()
+        first, last = rows[:2]
+        for key in keys:
+            sample = {**first, key: 0}
+            report = analyze_series([sample])
+            self.assertFalse(report['assessment']['complete'])
+            self.assertIn(key, report['observations']['idle'])
+            for bad in (True, -1, 1.5, '1'):
+                with self.assertRaisesRegex(ValueError, 'invalid_rss_observation'):
+                    analyze_series([{**first, key: bad}])
+        with self.assertRaisesRegex(ValueError, 'invalid_rss_sample'):
+            analyze_series([{**first, 'timeline_durable_append_unknown': 1}])
+        first.update(dict.fromkeys(keys, 1))
+        last.update(dict.fromkeys(keys, 4))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'samples.jsonl'
+            path.write_text(''.join(json.dumps(row) + '\n' for row in (first, last)))
+            report = analyze_series(cli.read_jsonl(path))
+        assert_not_acceptance(self, report)
+        for key in keys:
+            self.assertEqual(report['observations']['idle'][key], {'first': 1, 'last': 4, 'delta': 3})
+        self.assertNotIn(keys[0], report['observations']['load'])
+
     def test_fixed_corpus_verdicts_never_grant_workload_acceptance(self):
         for name, case in CASES.items():
             with self.subTest(case=name):

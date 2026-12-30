@@ -17,7 +17,6 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from benchlib.integrity import atomic_epoch
 from chaos import harness
 from chaos_resume.checkpoint import CheckpointError, locked_directory, open_campaign
 
@@ -33,37 +32,6 @@ def emit(event, **data):
 
 class OfflineRound(harness.IsolatedRun):
     """Use the fixture's gate and observe its counters before run_once removes its root."""
-
-    def corrupt_timeline_recovery(self, home):
-        # Hold the new peer's first delta until the CLI has read the partial tail.
-        (home.parent / "stream-epoch").unlink()
-        self.append_verified = False
-        phase = super().corrupt_timeline_recovery(home)
-        phase["offline_append_verified"] = self.append_verified
-        if not self.append_verified:
-            phase["status"] = "failed"
-        return phase
-
-    def command(self, home, args, timeout=30):
-        result = super().command(home, args, timeout)
-        if args[0] == "logs" and not (home.parent / "stream-epoch").exists():
-            # turn_canceled is a broadcast, not a durable append. Wait for a real
-            # provider row before returning to the harness's stop/tail check.
-            timeline = home / "timelines" / f"{args[1]}.jsonl"
-            prior_lines = timeline.read_bytes().count(b"\n")
-            atomic_epoch(home.parent, time.monotonic())
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                data = timeline.read_bytes()
-                if data.endswith(b"\n") and data.count(b"\n") > prior_lines:
-                    try:
-                        self.append_verified = all(isinstance(json.loads(line), dict)
-                                                   for line in data.splitlines())
-                    except ValueError:
-                        self.append_verified = False
-                    break
-                time.sleep(0.025)
-        return result
 
     def cleanup_daemon(self, home, port):
         clean = super().cleanup_daemon(home, port)

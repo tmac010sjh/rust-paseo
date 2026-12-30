@@ -52,6 +52,13 @@ def read_checkpoint(path: Path) -> dict:
     if declared != len(rows) or present != declared:
         raise Invalid("round_count_mismatch", declared=declared, present=present,
                       missing_rounds=max(0, declared - present))
+    # Legacy v1 snapshots did not record the plan or the monotonic elapsed time.
+    if {"iterations_requested", "campaign_elapsed_seconds", "complete"} & doc.keys():
+        requested = trends.number(doc.get("iterations_requested"), integer=True)
+        elapsed = trends.number(doc.get("campaign_elapsed_seconds"))
+        if (not requested or elapsed is None or
+                doc.get("complete") is not (declared >= requested and elapsed >= hours * 3600)):
+            raise Invalid("invalid_campaign_progress")
     for index, row in enumerate(rows, 1):
         if (not isinstance(row.get("resources", {}), dict) or
                 any(not isinstance(p, dict) or not isinstance(p.get("name"), str)
@@ -76,7 +83,8 @@ def summary_matches(doc: dict) -> bool:
             if status != "passed":
                 passed = False
     reported = doc.get("scenario_counts")
-    return (doc.get("passed") is passed and doc.get("acceptance_eligible") is passed
+    eligible = passed and doc.get("complete", True)
+    return (doc.get("passed") is passed and doc.get("acceptance_eligible") is eligible
             and doc.get("skipped_scenarios") == sorted(skipped)
             and isinstance(reported, dict) and set(reported) == set(COUNTED)
             and all(type(reported[k]) is int and reported[k] == counts[k] for k in COUNTED))
@@ -138,6 +146,8 @@ class Campaign:
         self.hashes = []
         self.fork_at = None
         self.bad_summaries = []
+        self.plans = set()
+        self.completed_at = set()
 
     def add(self, ordinal: int, doc: dict) -> None:
         rows = doc["reports"]
@@ -147,6 +157,10 @@ class Campaign:
         self.inputs.append(ordinal)
         if not summary_matches(doc):
             self.bad_summaries.append(ordinal)
+        if "iterations_requested" in doc:
+            self.plans.add(doc["iterations_requested"])
+            if doc["complete"]:
+                self.completed_at.add(len(rows))
         if snapshot in self.seen:
             return
         self.seen.add(snapshot)
@@ -162,16 +176,20 @@ class Campaign:
     def summary(self, hours: float, expected: int | None) -> dict:
         end = self.fork_at - 1 if self.fork_at else len(self.rows)
         data = inspect_rounds(self.rows[:end])
-        missing = max(0, (expected or 0) - len(self.rows))
+        required = max(expected or 0, max(self.plans, default=0))
+        missing = max(0, required - len(self.rows))
+        # A valid prefix may accompany a final snapshot, in either input order.
+        complete = not self.plans or (len(self.plans) == 1 and end in self.completed_at)
         previous = 0
         gaps = []
         for n in sorted(self.lengths):
             if n > previous + 1:
                 gaps.append([previous + 1, n - 1])
             previous = n
-        ok = (not self.fork_at and not self.bad_summaries and not missing
+        ok = (complete and not self.fork_at and not self.bad_summaries and not missing
               and data["scenarios_ok"] and data["timed_rounds"] == end)
         return {"ok": ok, "inputs": self.inputs, "duration_hours_requested": hours,
+                "campaign_complete": complete if self.plans else None,
                 "duplicate_checkpoints": len(self.inputs) - len(self.seen),
                 "missing_checkpoint_ranges": gaps, "summary_mismatch_inputs": self.bad_summaries,
                 "fork_at_round": self.fork_at, "disputed_rounds": len(self.rows) - end,

@@ -12,10 +12,15 @@ import statistics
 MAX_SAMPLES = 200_000
 MAX_LINE_BYTES = 64 * 1024
 PHASES = ('idle', 'load', 'cooldown')
+DURABLE_APPEND_COUNTERS = (
+    'timeline_durable_append_inflight', 'timeline_durable_append_committed',
+    'timeline_durable_append_failures', 'timeline_durable_append_wait_ms_total',
+    'timeline_durable_append_wait_ms_max',
+)
 OBSERVATIONS = ('hwm_mib', 'anon_mib', 'timeline_retained_bytes',
                 'timeline_broadcast_pending_events', 'subscription_pending_bytes',
                 'projection_encoded_bytes', 'projection_rows', 'projection_folded_rows',
-                'allocator_active_bytes', 'allocator_resident_bytes')
+                'allocator_active_bytes', 'allocator_resident_bytes', *DURABLE_APPEND_COUNTERS)
 # Row gauges, not bytes: they identify a bounded working set independently of
 # resident-body size. `folded_rows` counts rows collapsed out of the resident
 # projection while staying committed in storage.
@@ -91,7 +96,10 @@ def validate_samples(samples):
         if row['rss_mib'] is not None and not finite_number(row['rss_mib'], strict=True):
             raise ValueError('invalid_rss_value')
         for key in OBSERVATIONS:
-            if row.get(key) is not None and not finite_number(row[key]):
+            value = row.get(key)
+            if value is None:
+                continue
+            if not finite_number(value) or (key in DURABLE_APPEND_COUNTERS and type(value) is not int):
                 raise ValueError('invalid_rss_observation')
         identity = (pid, ticks)
         previous_time, previous_phase = exact(row['t_seconds']), phase

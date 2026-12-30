@@ -36,8 +36,12 @@ def row(index=1, *, seed=SEED, burst=8, consumers=4):
 
 
 def report(rows, hours=168):
-    # _campaign_report reads only runner.seed. No run_once or CLI binary is needed.
-    return harness._campaign_report(SimpleNamespace(seed=rows[0]["seed"]), len(rows), hours, rows)
+    # Preserve the historical v1 corpus, where no plan or elapsed time was recorded.
+    doc = harness._campaign_report(SimpleNamespace(seed=rows[0]["seed"]), len(rows), 0, rows)
+    doc["duration_hours_requested"] = hours
+    for field in ("iterations_requested", "campaign_elapsed_seconds", "complete"):
+        del doc[field]
+    return doc
 
 
 class Files:

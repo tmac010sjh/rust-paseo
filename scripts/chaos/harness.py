@@ -25,6 +25,9 @@ from typing import Any, Callable
 PRODUCTION_PORT = 6767
 PRODUCTION_HOME = Path.home() / ".paseo"
 REPO_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+from benchlib.integrity import atomic_epoch
+
 PI_PEER = REPO_ROOT / "scripts" / "fixtures" / "bench_pi_peer.py"
 
 
@@ -89,11 +92,21 @@ def fd_count(pid: int | None = None) -> int | None:
 
 def child_process_count(pid: int) -> int | None:
     """Count direct daemon children only; do not sample unrelated host processes."""
-    try:
-        children = Path(f"/proc/{pid}/task/{pid}/children").read_text().split()
-        return len(children)
-    except OSError:
-        return None
+    tasks = Path(f"/proc/{pid}/task")
+    # Linux attributes each child to its spawning thread. Retry a changing
+    # thread list once, then report unknown instead of a partial count.
+    for _ in range(2):
+        try:
+            threads = set(tasks.iterdir())
+            children = {int(child) for thread in threads
+                        for child in (thread / "children").read_text().split()}
+            if tasks / str(pid) in threads and threads == set(tasks.iterdir()):
+                return len(children)
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return None
+    return None
 
 
 class IsolatedRun:
@@ -153,7 +166,7 @@ class IsolatedRun:
         }))
         # The fixture only emits a first-turn event after the explicit gate is
         # published; using it makes create/cancel a real offline provider E2E.
-        (root / "stream-epoch").write_text(str(time.monotonic()))
+        atomic_epoch(root, time.monotonic())
         self.provider_path = root
         shutil.copyfile(PI_PEER, root / "pi")
         (root / "pi").chmod(0o700)
@@ -208,23 +221,42 @@ class IsolatedRun:
 
     def corrupt_timeline_recovery(self, home: Path) -> dict[str, Any]:
         started_at = time.monotonic()
+        # Cancellation is a broadcast, not a durable append. Gate this peer's
+        # first delta until logs has read a deliberately torn suffix.
+        (home.parent / "stream-epoch").unlink()
         agent_id = self._create_agent(home, 0)
         timeline = home / "timelines" / f"{agent_id}.jsonl"
-        timeline_deadline = time.monotonic() + 5
-        while not timeline.is_file() and time.monotonic() < timeline_deadline:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if timeline.is_file():
+                prefix = timeline.read_bytes()
+                if prefix.endswith(b"\n"):
+                    break
             time.sleep(0.025)
-        if not timeline.is_file():
+        else:
             raise ChaosError("created agent did not persist its timeline")
         with timeline.open("ab") as output:
             output.write(b'{"seq":999,"item":')
-        # A tail read ignores the incomplete trailing row. A subsequent cancel
-        # appends a durable row and repairs/truncates the partial suffix.
         self.command(home, ["logs", agent_id, "--tail", "5", "--json"], timeout=30)
+        prior_lines = timeline.read_bytes().count(b"\n")
+        atomic_epoch(home.parent, time.monotonic())
+        repaired = False
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            data = timeline.read_bytes()
+            if data.endswith(b"\n") and data.count(b"\n") > prior_lines:
+                try:
+                    repaired = data.startswith(prefix) and all(
+                        isinstance(json.loads(line), dict) for line in data.splitlines())
+                except ValueError:
+                    pass
+                break
+            time.sleep(0.025)
         self.command(home, ["stop", agent_id, "--json"], timeout=30)
-        repaired = not timeline.read_bytes().endswith(b'{"seq":999,"item":')
         return {"name": "corrupt_timeline_recovery",
                 "status": "passed" if repaired else "failed", "agent_created": True,
                 "partial_tail_injected": True, "partial_tail_repaired": repaired,
+                "offline_append_verified": repaired,
                 "elapsed_seconds": round(time.monotonic() - started_at, 3)}
 
     def slow_consumer_storm(self, home: Path, port: int, consumers: int = 4) -> dict[str, Any]:
@@ -478,8 +510,10 @@ class IsolatedRun:
                 child_after_burst = child_process_count(int(daemon_info["pid"]))
                 phase["daemon_children_before"] = child_baseline
                 phase["daemon_children_after"] = child_after_burst
-                if (child_baseline is None or child_after_burst is None
-                        or child_after_burst > child_baseline):
+                if child_baseline is None or child_after_burst is None:
+                    phase["status"] = "failed"
+                    phase["child_process_leak"] = None
+                elif child_after_burst > child_baseline:
                     phase["status"] = "failed"
                     phase["child_process_leak"] = True
                 phases.append(phase)
@@ -553,15 +587,18 @@ def write_report(path: Path, report: dict[str, Any]) -> None:
 
 
 def _campaign_report(runner: IsolatedRun, iterations: int, duration_hours: float,
-                    reports: list[dict[str, Any]]) -> dict[str, Any]:
+                    reports: list[dict[str, Any]], *, elapsed_seconds: float = 0) -> dict[str, Any]:
+    complete = len(reports) >= iterations and elapsed_seconds >= duration_hours * 3600
     passed = all(phase["status"] == "passed" for report in reports
                  for phase in report["scenarios"])
     skipped = sorted({phase["name"] for report in reports for phase in report["scenarios"]
                       if phase["status"] == "skipped"})
     return {"schema_version": 1, "seed": runner.seed, "passed": passed,
-            "acceptance_eligible": passed and not skipped, "skipped_scenarios": skipped,
+            "acceptance_eligible": complete and passed and not skipped, "skipped_scenarios": skipped,
+            "complete": complete, "iterations_requested": iterations,
+            "campaign_elapsed_seconds": elapsed_seconds,
             "iterations": len(reports), "duration_hours_requested": duration_hours,
-            "reports": reports,
+            "reports": reports.copy(),
             "scenario_counts": {name: sum(phase["name"] == name for report in reports
                                           for phase in report["scenarios"])
                                 for name in ("agent_create_cancel_burst", "corrupt_timeline_recovery",
@@ -573,15 +610,18 @@ def run_campaign(runner: IsolatedRun, iterations: int, duration_hours: float,
     if (iterations < 1 or not math.isfinite(duration_hours)
             or duration_hours < 0 or duration_hours > 168):
         raise ChaosError("iterations must be positive and duration-hours finite between 0 and 168")
-    deadline = time.monotonic() + duration_hours * 3600 if duration_hours else None
+    started = time.monotonic()
+    minimum_seconds = duration_hours * 3600
     reports = []
-    while len(reports) < iterations or (deadline is not None and time.monotonic() < deadline):
+    while len(reports) < iterations or time.monotonic() - started < minimum_seconds:
         reports.append(runner.run_once())
         if on_iteration is not None:
-            on_iteration(_campaign_report(runner, iterations, duration_hours, reports))
-        if deadline is not None and time.monotonic() < deadline:
+            on_iteration(_campaign_report(runner, iterations, duration_hours, reports,
+                                          elapsed_seconds=time.monotonic() - started))
+        if time.monotonic() - started < minimum_seconds:
             time.sleep(runner.rng.uniform(0.05, 0.5))
-    return _campaign_report(runner, iterations, duration_hours, reports)
+    return _campaign_report(runner, iterations, duration_hours, reports,
+                            elapsed_seconds=time.monotonic() - started)
 
 
 def main(argv: list[str] | None = None) -> int:
