@@ -102,13 +102,13 @@ fn absolute_home(home: &Path, env: &TargetEnvironment<'_>) -> PathBuf {
     } else {
         home.to_path_buf()
     };
-    let path = if home.is_absolute() {
-        home
-    } else {
-        env.cwd.join(home)
-    };
+    resolve_path(env.cwd, &home)
+}
+
+/// Resolve like Node's path.resolve, without consulting the local filesystem.
+pub(crate) fn resolve_path(cwd: &Path, path: &Path) -> PathBuf {
     let mut normalized = PathBuf::new();
-    for component in path.components() {
+    for component in cwd.join(path).components() {
         match component {
             Component::CurDir => {}
             Component::ParentDir => {

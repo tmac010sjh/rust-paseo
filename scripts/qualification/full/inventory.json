@@ -2834,7 +2834,7 @@
     "crates/paseo-daemon/tests/fixtures/provider_peer.py": "175e0cb09055f8308adf565a910a75c94713a246b7ff634c838debcc860620df",
     "crates/paseo-daemon/tests/queue_reconnect.mjs": "29bfa38b5d9f387592c93a0b87116a8145b4ed05e3a27c7b0afe0818ce1e39b0",
     "scripts/cli_manual/verify.py": "0636696c688a0ff177495d6ef3640a56edd498f16d130f2af3069bd14eef8a06",
-    "scripts/completions/verify.py": "95d133e558b1c63ef4ad462868e209e2cac3bb8c49e8bac827ff3dda0d8fa3bc",
+    "scripts/completions/verify.py": "d732172feb247d76df206cf1ab2e29bbfd113f303b9cacb6aee91ca4ec7b0082",
     "scripts/promote_delta/verify.py": "8a2a5d0f61e5164c3b989d22d525fca992e3a29de615e05d765a1dc60a30c4d9",
     "scripts/release_notices/verify.py": "f19e9ecd338c1938b9783930b197ef2169b7b90aabf9d21399a91c6acdace3a5",
     "scripts/release_sbom/verify.py": "77fe65aef7df2f1511a52f22e9efb866f4b0e21e71f8f9c8a3cb092c0379da25",
@@ -2991,5 +2991,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "29eb36fa792b4ef1c3a91372921e6f7122d4acf68044c2efcec2988f8ea20525"
+  "rust_declarations": "fb61bc274a6257ab58dfba9b3dcd3bd811d07754ae58f5648fe7bba5e31ad96a"
 }

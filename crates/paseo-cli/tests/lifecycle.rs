@@ -17,6 +17,8 @@ mod agent_identity;
 mod listener_health;
 #[path = "lifecycle/pi_supervision.rs"]
 mod pi_supervision;
+#[path = "lifecycle/terminal.rs"]
+mod terminal;
 
 struct Fixture {
     home: tempfile::TempDir,

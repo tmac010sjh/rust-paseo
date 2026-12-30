@@ -11,6 +11,8 @@ use crate::{
 };
 #[path = "stop.rs"]
 mod stop;
+#[path = "terminal.rs"]
+mod terminal;
 
 use serde_json::{Value, json};
 use std::{
@@ -424,7 +426,9 @@ pub async fn execute(
         Command::Run(a) => a.output_schema.as_deref().map(Schema::load).transpose()?,
         _ => None,
     };
-    let mut client = if matches!(&command, Command::Inspect(_)) {
+    let mut client = if matches!(&command, Command::Terminal { .. } | Command::Script { .. }) {
+        Client::connect_terminal(&target, auth_home).await?
+    } else if matches!(&command, Command::Inspect(_)) {
         Client::connect_inspect(&target, auth_home).await?
     } else {
         Client::connect(&target, auth_home).await?
@@ -658,6 +662,8 @@ pub async fn execute(
                 &global,
             )
         }
+        Command::Terminal { command } => terminal::execute(&mut client, command, &global).await,
+        Command::Script { command } => terminal::script(&mut client, command, &global).await,
         Command::Host { command } => host(&mut client, command, &global).await,
         _ => unreachable!("normalized commands dispatched before connection"),
     }

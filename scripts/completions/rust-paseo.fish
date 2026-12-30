@@ -16,7 +16,7 @@ function __rust_paseo_complete
         set -l specs --format:enum,table,json,yaml -o:enum,table,json,yaml --help:flag -h:flag --home:dir --host:value --json:flag --no-color:flag --no-headers:flag --quiet:flag -q:flag --version:flag -v:flag
         switch $node
             case rust-paseo
-                set children agent archive daemon doctor help host import inspect logs ls onboard project run send status stop workspace
+                set children agent archive daemon doctor help host import inspect logs ls onboard project run script send status stop terminal workspace
             case rust-paseo:agent
                 set children archive help import inspect logs ls run send stop
             case rust-paseo:agent:archive rust-paseo:archive
@@ -25,7 +25,7 @@ function __rust_paseo_complete
             case rust-paseo:agent:import rust-paseo:import
                 set -a specs --cwd:dir --label:value --provider:value
                 set positional value
-            case rust-paseo:agent:inspect rust-paseo:host:disable rust-paseo:host:enable rust-paseo:host:inspect rust-paseo:host:rm rust-paseo:inspect rust-paseo:project:delete rust-paseo:workspace:archive
+            case rust-paseo:agent:inspect rust-paseo:host:disable rust-paseo:host:enable rust-paseo:host:inspect rust-paseo:host:rm rust-paseo:inspect rust-paseo:project:delete rust-paseo:terminal:kill rust-paseo:workspace:archive
                 set positional value
             case rust-paseo:agent:logs rust-paseo:logs
                 set -a specs --filter:value --follow:flag -f:flag --since:value --tail:value
@@ -67,6 +67,25 @@ function __rust_paseo_complete
                 set children create delete help ls
             case rust-paseo:project:create
                 set positional dir
+            case rust-paseo:script
+                set children help ls start stop
+            case rust-paseo:script:ls
+                set -a specs --cwd:dir --workspace:value
+            case rust-paseo:script:start rust-paseo:script:stop
+                set -a specs --cwd:dir --workspace:value
+                set positional value
+            case rust-paseo:terminal
+                set children capture create help kill ls send-keys
+            case rust-paseo:terminal:capture
+                set -a specs --ansi:flag --end:value --scrollback:flag -S:flag --start:value
+                set positional value
+            case rust-paseo:terminal:create
+                set -a specs --cwd:dir --name:value --workspace:value
+            case rust-paseo:terminal:ls
+                set -a specs --all:flag --cwd:dir --workspace:value
+            case rust-paseo:terminal:send-keys
+                set -a specs --literal:flag -l:flag
+                set positional value value
             case rust-paseo:workspace
                 set children archive help ls
             case rust-paseo:workspace:ls

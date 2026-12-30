@@ -46,7 +46,8 @@ def collect(binary):
     pending = [NAME]
     with tempfile.TemporaryDirectory(prefix="paseo-manual-home-") as home:
         data = str(Path(home) / "data")
-        env = {"HOME": home, "PASEO_HOME": data, "TMPDIR": home, "LC_ALL": "C", "NO_COLOR": "1"}
+        env = {"HOME": home, "PASEO_HOME": data, "TMPDIR": home, "LC_ALL": "C", "NO_COLOR": "1",
+               "RUST_PASEO_HELP_STYLE": "clap"}
         for command in pending:
             result = subprocess.run(
                 [binary, "--home", data, *command.split()[1:], "--help"], cwd=home, env=env,

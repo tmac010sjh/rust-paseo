@@ -1,3 +1,4 @@
+mod terminal_help;
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -24,7 +25,15 @@ fn main() -> ExitCode {
         print!("{}", paseo_cli::onboard::HELP);
         return ExitCode::SUCCESS;
     }
-    let cli = Cli::parse();
+    let cli = match Cli::try_parse_from(&argv) {
+        Ok(cli) => cli,
+        Err(error) => {
+            if let Some(code) = terminal_help::diagnostic(&argv, &error) {
+                return code;
+            }
+            error.exit()
+        }
+    };
     let format = cli.global.effective_format();
     match execute(cli) {
         Ok(healthy) => {

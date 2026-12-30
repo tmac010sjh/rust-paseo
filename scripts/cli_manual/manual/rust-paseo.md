@@ -23,9 +23,11 @@ Usage: rust-paseo [OPTIONS] <COMMAND>
 - [`rust-paseo onboard`](rust-paseo.onboard.md) — Configure a local daemon and pair a Paseo client
 - [`rust-paseo project`](rust-paseo.project.md)
 - [`rust-paseo run`](rust-paseo.run.md) — Start an agent
+- [`rust-paseo script`](rust-paseo.script.md) — Manage configured workspace scripts
 - [`rust-paseo send`](rust-paseo.send.md)
 - [`rust-paseo status`](rust-paseo.status.md)
 - [`rust-paseo stop`](rust-paseo.stop.md)
+- [`rust-paseo terminal`](rust-paseo.terminal.md) — Manage workspace terminals
 - [`rust-paseo workspace`](rust-paseo.workspace.md)
 
 ## 全局选项

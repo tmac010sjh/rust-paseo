@@ -30,7 +30,7 @@ impl Client {
                     };
                     match timeout(
                         budget,
-                        Self::open(target, auth_home, false, true, Some(&selected)),
+                        Self::open(target, auth_home, false, true, Some(&selected), None),
                     )
                     .await
                     {

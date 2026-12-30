@@ -118,6 +118,16 @@ impl GlobalArgs {
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Manage workspace terminals
+    Terminal {
+        #[command(subcommand)]
+        command: TerminalCommand,
+    },
+    /// Manage configured workspace scripts
+    Script {
+        #[command(subcommand)]
+        command: ScriptCommand,
+    },
     /// Start an agent
     Run(Box<RunArgs>),
     /// List agents
@@ -468,6 +478,89 @@ fn parse_seconds(value: &str) -> Result<f64, String> {
         return Err("seconds must be finite and positive".into());
     }
     Ok(seconds)
+}
+
+#[derive(Debug, Args)]
+pub struct TerminalScope {
+    /// Workspace ID
+    #[arg(long)]
+    pub workspace: Option<String>,
+    /// Working directory (default: current directory)
+    #[arg(long)]
+    pub cwd: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TerminalCommand {
+    /// List terminals
+    Ls {
+        #[command(flatten)]
+        scope: TerminalScope,
+        /// List terminals across all workspaces
+        #[arg(long, conflicts_with_all = ["cwd", "workspace"])]
+        all: bool,
+    },
+    /// Create a terminal
+    Create {
+        #[command(flatten)]
+        scope: TerminalScope,
+        /// Terminal name
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Kill a terminal
+    Kill {
+        /// Terminal ID, ID prefix, or name
+        terminal_id: String,
+    },
+    /// Capture terminal output
+    Capture {
+        /// Terminal ID, ID prefix, or name
+        terminal_id: String,
+        /// Capture start line
+        #[arg(long, allow_negative_numbers = true)]
+        start: Option<String>,
+        /// Capture end line
+        #[arg(long, allow_negative_numbers = true)]
+        end: Option<String>,
+        /// Capture from the beginning of scrollback
+        #[arg(short = 'S', long)]
+        scrollback: bool,
+        /// Preserve ANSI escape codes
+        #[arg(long)]
+        ansi: bool,
+    },
+    /// Send keys to a terminal
+    SendKeys {
+        /// Terminal ID, ID prefix, or name
+        terminal_id: String,
+        /// Keys to send, such as text followed by Enter
+        #[arg(required = true, num_args=1..)]
+        keys: Vec<String>,
+        /// Send raw keys without interpreting special tokens
+        #[arg(short = 'l', long)]
+        literal: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ScriptCommand {
+    /// List configured workspace scripts
+    Ls(TerminalScope),
+    /// Start an approved workspace script
+    Start {
+        /// Configured script name
+        name: String,
+        #[command(flatten)]
+        scope: TerminalScope,
+    },
+    /// Stop a running workspace script
+    Stop {
+        /// Configured script name
+        name: String,
+        #[command(flatten)]
+        scope: TerminalScope,
+    },
 }
 
 #[cfg(test)]

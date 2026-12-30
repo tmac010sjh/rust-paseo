@@ -28,3 +28,5 @@ git diff --no-index -- scripts/cli_manual/manual "$preview"
 ```
 
 `--output` 只写新目录或空目录，随后执行同样的检查；即使补全有漂移也保留预览并返回非零。`git diff --no-index` 遇到差异也会返回 1。先核实共享构建是否属于目标版本（例如旧构建可能缺少 `doctor`），再评审真实的 CLI 变更。确认后用整套预览替换 `manual/`，复核新增、删除的文件并重跑验收；不要靠手改页面、跳过命令或在验收中刷新补全来消除差异。工具不会编译 CLI 或修改补全基线。
+
+采集时设置 `RUST_PASEO_HELP_STYLE=clap`，让 `terminal` 和 `script` 显示包含继承选项的完整帮助。日常使用这两组命令时，指定 `--home` 不会改变帮助格式。

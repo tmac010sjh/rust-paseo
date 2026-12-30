@@ -39,9 +39,19 @@
     - [`rust-paseo project delete`](rust-paseo.project.delete.md)
     - [`rust-paseo project ls`](rust-paseo.project.ls.md)
   - [`rust-paseo run`](rust-paseo.run.md) — Start an agent
+  - [`rust-paseo script`](rust-paseo.script.md) — Manage configured workspace scripts
+    - [`rust-paseo script ls`](rust-paseo.script.ls.md) — List configured workspace scripts
+    - [`rust-paseo script start`](rust-paseo.script.start.md) — Start an approved workspace script
+    - [`rust-paseo script stop`](rust-paseo.script.stop.md) — Stop a running workspace script
   - [`rust-paseo send`](rust-paseo.send.md)
   - [`rust-paseo status`](rust-paseo.status.md)
   - [`rust-paseo stop`](rust-paseo.stop.md)
+  - [`rust-paseo terminal`](rust-paseo.terminal.md) — Manage workspace terminals
+    - [`rust-paseo terminal capture`](rust-paseo.terminal.capture.md) — Capture terminal output
+    - [`rust-paseo terminal create`](rust-paseo.terminal.create.md) — Create a terminal
+    - [`rust-paseo terminal kill`](rust-paseo.terminal.kill.md) — Kill a terminal
+    - [`rust-paseo terminal ls`](rust-paseo.terminal.ls.md) — List terminals
+    - [`rust-paseo terminal send-keys`](rust-paseo.terminal.send-keys.md) — Send keys to a terminal
   - [`rust-paseo workspace`](rust-paseo.workspace.md)
     - [`rust-paseo workspace archive`](rust-paseo.workspace.archive.md)
     - [`rust-paseo workspace ls`](rust-paseo.workspace.ls.md)

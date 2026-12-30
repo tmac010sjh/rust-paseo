@@ -74,6 +74,7 @@ async fn scripted_peer_with_info(
         let hello: serde_json::Value =
             serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
         assert_eq!(hello["type"], "hello");
+        assert_eq!(hello["capabilities"]["agent_active_turn_behaviors"], true);
         socket
             .send(Message::text(
                 json!({"type":"session","message":{"type":"status","payload":info}}).to_string(),

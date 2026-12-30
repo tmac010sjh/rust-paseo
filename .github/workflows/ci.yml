@@ -45,4 +45,5 @@ jobs:
       - name: Run core CLI & Daemon integration tests
         run: |
           cargo test --locked -p paseo-cli --test timeline --test logs_timeline_limit
+          cargo test --locked -p paseo-cli --test lifecycle terminal::
           cargo test --locked -p paseo-daemon --test cli_rpcs --test relay_bridge

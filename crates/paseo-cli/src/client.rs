@@ -22,6 +22,8 @@ mod discovery;
 #[cfg(test)]
 #[path = "client_discovery_tests.rs"]
 mod discovery_regressions;
+#[path = "terminal_identity.rs"]
+mod terminal_identity;
 
 trait Io: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Io for T {}
@@ -234,6 +236,53 @@ impl Client {
         auth_home: &Path,
         prefer_local: bool,
     ) -> Result<Self, CliError> {
+        Self::connect_session(target, auth_home, prefer_local, None).await
+    }
+
+    pub(crate) async fn connect_terminal(
+        target: &DaemonTarget,
+        auth_home: &Path,
+    ) -> Result<Self, CliError> {
+        let id = match target {
+            DaemonTarget::Local { home } if home.is_dir() => {
+                Some(terminal_identity::load(home).map_err(|_| {
+                    CliError::new("CLIENT_ID_ERROR", "Cannot load private CLI identity")
+                })?)
+            }
+            _ => None,
+        };
+        Self::connect_session(target, auth_home, false, id.as_deref()).await
+    }
+
+    pub(crate) async fn terminal_input(&mut self, id: &str, data: &str) -> Result<(), CliError> {
+        if data.len() > 64 * 1024 {
+            return Err(CliError::new(
+                "TERMINAL_SEND_KEYS_FAILED",
+                "Terminal input exceeds chunk limit",
+            ));
+        }
+        let msg =
+            json!({"type":"terminal_input","terminalId":id,"message":{"type":"input","data":data}});
+        timeout(
+            RPC_TIMEOUT,
+            self.send(json!({"type":"session","message":msg})),
+        )
+        .await
+        .map_err(|_| CliError::new("TERMINAL_SEND_KEYS_FAILED", "Timed out writing keys"))??;
+        // Terminal input has no reply. A collection subscription on the same
+        // FIFO confirms dispatch before this short-lived connection closes.
+        // Unlike subscribing to the PTY it also works for an immediate exit.
+        self.request(json!({"type":"subscribe_terminals_request"}), RPC_TIMEOUT)
+            .await?;
+        Ok(())
+    }
+
+    async fn connect_session(
+        target: &DaemonTarget,
+        auth_home: &Path,
+        prefer_local: bool,
+        client_id: Option<&str>,
+    ) -> Result<Self, CliError> {
         const CONNECT_WINDOW: Duration = Duration::from_secs(5);
         const FIRST_ATTEMPT: Duration = Duration::from_secs(1);
         const RETRY_INTERVAL: Duration = Duration::from_millis(100);
@@ -270,7 +319,14 @@ impl Client {
             };
             match timeout(
                 budget,
-                Self::connect_inner(target, auth_home, prefer_local, allow_tcp_fallback),
+                Self::open(
+                    target,
+                    auth_home,
+                    prefer_local,
+                    allow_tcp_fallback,
+                    None,
+                    client_id,
+                ),
             )
             .await
             {
@@ -310,7 +366,15 @@ impl Client {
         prefer_local: bool,
         allow_tcp_fallback: bool,
     ) -> Result<Self, ConnectFailure> {
-        Self::open(target, auth_home, prefer_local, allow_tcp_fallback, None).await
+        Self::open(
+            target,
+            auth_home,
+            prefer_local,
+            allow_tcp_fallback,
+            None,
+            None,
+        )
+        .await
     }
 
     async fn open(
@@ -319,6 +383,7 @@ impl Client {
         prefer_local: bool,
         allow_tcp_fallback: bool,
         selection: Option<&discovery::Selection<'_>>,
+        client_id: Option<&str>,
     ) -> Result<Self, ConnectFailure> {
         let (address, preferred_unix) = match selection {
             Some(selected) => (
@@ -428,8 +493,18 @@ impl Client {
             retain_events: false,
             request_interrupted: false,
         };
-        let mut hello = json!({"type":"hello","clientId":format!("rust-cli-{}",std::process::id()),"clientType":"cli","protocolVersion":1,
-            "capabilities":{"selective_agent_timeline":true,"owned_subscriptions":true}});
+        let mut hello = json!({
+            "type": "hello",
+            "clientId": client_id.map(str::to_owned)
+                .unwrap_or_else(|| format!("rust-cli-{}", std::process::id())),
+            "clientType": "cli",
+            "protocolVersion": 1,
+            "capabilities": {
+                "selective_agent_timeline": true,
+                "owned_subscriptions": true,
+                "agent_active_turn_behaviors": true,
+            }
+        });
         if let Ok(password) = std::env::var("PASEO_PASSWORD")
             && !password.is_empty()
         {

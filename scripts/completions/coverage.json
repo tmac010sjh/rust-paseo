@@ -16,9 +16,11 @@
         "onboard",
         "project",
         "run",
+        "script",
         "send",
         "status",
         "stop",
+        "terminal",
         "workspace"
       ],
       "options": {},
@@ -842,6 +844,74 @@
       },
       "usage": "rust-paseo run [OPTIONS] <PROMPT>"
     },
+    "rust-paseo script": {
+      "arguments": [],
+      "commands": [
+        "help",
+        "ls",
+        "start",
+        "stop"
+      ],
+      "options": {},
+      "usage": "rust-paseo script [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo script ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        }
+      },
+      "usage": "rust-paseo script ls [OPTIONS]"
+    },
+    "rust-paseo script start": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "NAME"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        }
+      },
+      "usage": "rust-paseo script start [OPTIONS] <NAME>"
+    },
+    "rust-paseo script stop": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "NAME"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        }
+      },
+      "usage": "rust-paseo script stop [OPTIONS] <NAME>"
+    },
     "rust-paseo send": {
       "arguments": [
         {
@@ -909,6 +979,119 @@
         }
       },
       "usage": "rust-paseo stop [OPTIONS] <ID|--all|--cwd <CWD>>"
+    },
+    "rust-paseo terminal": {
+      "arguments": [],
+      "commands": [
+        "capture",
+        "create",
+        "help",
+        "kill",
+        "ls",
+        "send-keys"
+      ],
+      "options": {},
+      "usage": "rust-paseo terminal [OPTIONS] <COMMAND>"
+    },
+    "rust-paseo terminal capture": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "TERMINAL_ID"
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--ansi": {
+          "kind": "flag"
+        },
+        "--end": {
+          "kind": "value",
+          "value": "END"
+        },
+        "--scrollback": {
+          "kind": "flag",
+          "short": "-S"
+        },
+        "--start": {
+          "kind": "value",
+          "value": "START"
+        }
+      },
+      "usage": "rust-paseo terminal capture [OPTIONS] <TERMINAL_ID>"
+    },
+    "rust-paseo terminal create": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--name": {
+          "kind": "value",
+          "value": "NAME"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        }
+      },
+      "usage": "rust-paseo terminal create [OPTIONS]"
+    },
+    "rust-paseo terminal kill": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "TERMINAL_ID"
+        }
+      ],
+      "commands": [],
+      "options": {},
+      "usage": "rust-paseo terminal kill [OPTIONS] <TERMINAL_ID>"
+    },
+    "rust-paseo terminal ls": {
+      "arguments": [],
+      "commands": [],
+      "options": {
+        "--all": {
+          "kind": "flag"
+        },
+        "--cwd": {
+          "kind": "dir",
+          "value": "CWD"
+        },
+        "--workspace": {
+          "kind": "value",
+          "value": "WORKSPACE"
+        }
+      },
+      "usage": "rust-paseo terminal ls [OPTIONS]"
+    },
+    "rust-paseo terminal send-keys": {
+      "arguments": [
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "TERMINAL_ID"
+        },
+        {
+          "kind": "value",
+          "optional": false,
+          "value": "KEYS",
+          "variadic": true
+        }
+      ],
+      "commands": [],
+      "options": {
+        "--literal": {
+          "kind": "flag",
+          "short": "-l"
+        }
+      },
+      "usage": "rust-paseo terminal send-keys [OPTIONS] <TERMINAL_ID> <KEYS>..."
     },
     "rust-paseo workspace": {
       "arguments": [],

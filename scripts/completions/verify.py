@@ -86,6 +86,9 @@ def compare(tree):
 TABS = [
     ("dae", "daemon"),
     ("agent se", "agent send"),
+    ("terminal send-k", "terminal send-keys"),
+    ("terminal capture --scrollb", "terminal capture --scrollback"),
+    ("script star", "script start"),
     ("daemon set-p", "daemon set-password"),
     ("help workspace ar", "help workspace archive"),
     ("daemon help set-p", "daemon help set-password"),

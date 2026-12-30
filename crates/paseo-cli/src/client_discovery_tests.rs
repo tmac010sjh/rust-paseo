@@ -11,7 +11,7 @@ use tokio_tungstenite::accept_async;
 
 async fn attempt(target: &DaemonTarget, home: &Path) -> Result<Client, CliError> {
     let selection = Selection::read(home)?;
-    Client::open(target, home, false, true, Some(&selection))
+    Client::open(target, home, false, true, Some(&selection), None)
         .await
         .map_err(|failure| failure.error)
 }

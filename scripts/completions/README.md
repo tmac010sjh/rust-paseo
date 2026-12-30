@@ -33,3 +33,5 @@ python3 -B scripts/completions/verify.py
 ```
 
 数据源是 `rust-paseo --home <临时目录> [命令路径] --help`，不执行任何业务操作；`--home` 前置使 `onboard` 使用包含枚举的 Clap 帮助而不是手写摘要。`help` 是 Clap 自动提供的主题导航，不再向它传 `--help`。`coverage.json` 的 `global_options` 是每页都核对过的共同选项，各页只另列局部选项、子命令和位置参数。路径语义来自 `generate.py` 的 `PATHS` 映射，新增路径类参数须复核它；帮助布局无法识别时应先更新解析和回归。Shell 行为修改放在 `templates/`，不要手改生成文件。
+
+采集时设置 `RUST_PASEO_HELP_STYLE=clap`，让 `terminal` 和 `script` 显示包含继承选项的完整帮助。日常使用这两组命令时，指定 `--home` 不会改变帮助格式。

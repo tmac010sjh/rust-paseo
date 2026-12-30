@@ -7,7 +7,7 @@ _rust_paseo_load() {
     specs=(--format:enum,table,json,yaml -o:enum,table,json,yaml --help:flag -h:flag --home:dir --host:value --json:flag --no-color:flag --no-headers:flag --quiet:flag -q:flag --version:flag -v:flag)
     case $node in
         rust-paseo)
-            children=(agent archive daemon doctor help host import inspect logs ls onboard project run send status stop workspace)
+            children=(agent archive daemon doctor help host import inspect logs ls onboard project run script send status stop terminal workspace)
             ;;
         rust-paseo:agent)
             children=(archive help import inspect logs ls run send stop)
@@ -20,7 +20,7 @@ _rust_paseo_load() {
             specs+=(--cwd:dir --label:value --provider:value)
             positional='value:'
             ;;
-        rust-paseo:agent:inspect|rust-paseo:host:disable|rust-paseo:host:enable|rust-paseo:host:inspect|rust-paseo:host:rm|rust-paseo:inspect|rust-paseo:project:delete|rust-paseo:workspace:archive)
+        rust-paseo:agent:inspect|rust-paseo:host:disable|rust-paseo:host:enable|rust-paseo:host:inspect|rust-paseo:host:rm|rust-paseo:inspect|rust-paseo:project:delete|rust-paseo:terminal:kill|rust-paseo:workspace:archive)
             positional='value:'
             ;;
         rust-paseo:agent:logs|rust-paseo:logs)
@@ -79,6 +79,33 @@ _rust_paseo_load() {
             ;;
         rust-paseo:project:create)
             positional='dir:'
+            ;;
+        rust-paseo:script)
+            children=(help ls start stop)
+            ;;
+        rust-paseo:script:ls)
+            specs+=(--cwd:dir --workspace:value)
+            ;;
+        rust-paseo:script:start|rust-paseo:script:stop)
+            specs+=(--cwd:dir --workspace:value)
+            positional='value:'
+            ;;
+        rust-paseo:terminal)
+            children=(capture create help kill ls send-keys)
+            ;;
+        rust-paseo:terminal:capture)
+            specs+=(--ansi:flag --end:value --scrollback:flag -S:flag --start:value)
+            positional='value:'
+            ;;
+        rust-paseo:terminal:create)
+            specs+=(--cwd:dir --name:value --workspace:value)
+            ;;
+        rust-paseo:terminal:ls)
+            specs+=(--all:flag --cwd:dir --workspace:value)
+            ;;
+        rust-paseo:terminal:send-keys)
+            specs+=(--literal:flag -l:flag)
+            positional='value:value:'
             ;;
         rust-paseo:workspace)
             children=(archive help ls)

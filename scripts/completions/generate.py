@@ -65,9 +65,14 @@ def parse_help(command, text):
 
     arguments = []
     for label, description in rows(sections.get("Arguments", "")):
+        variadic = label.endswith("...")
+        label = label.removesuffix("...")
         if not re.fullmatch(r"<[A-Z0-9_]+>|\[[A-Z0-9_]+\]", label):
             raise ValueError(f"unexpected argument: {label!r}")
         arguments.append(dict(value_spec(label[1:-1], description), optional=label[0] == "["))
+
+        if variadic:
+            arguments[-1]["variadic"] = True
 
     options = {}
     for label, description in rows(sections["Options"]):
@@ -93,7 +98,8 @@ def discover(binary):
     globals_ = {}
     with tempfile.TemporaryDirectory(prefix="paseo-help-") as home:
         data = str(Path(home) / "data")
-        env = {"HOME": home, "PASEO_HOME": data, "LC_ALL": "C", "NO_COLOR": "1"}
+        env = {"HOME": home, "PASEO_HOME": data, "LC_ALL": "C", "NO_COLOR": "1",
+               "RUST_PASEO_HELP_STYLE": "clap"}
         for command in pending:
             path = command.split()[1:]
             # Clap takes the display name from argv[0], even for a renamed copy.

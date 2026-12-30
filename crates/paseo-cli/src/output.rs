@@ -105,7 +105,7 @@ fn printable(value: &str) -> String {
         .collect()
 }
 
-fn cell(value: &Value) -> String {
+pub(crate) fn cell(value: &Value) -> String {
     match value {
         Value::String(s) => printable(s),
         _ => value.to_string(),
