@@ -94,19 +94,18 @@ pub(crate) struct Timeline {
     head: u64,
     retained_bytes: usize,
     history: VecDeque<Arc<TimelineEntry>>,
-    sender: broadcast::Sender<Arc<TimelineEntry>>,
+    sender: Option<broadcast::Sender<Arc<TimelineEntry>>>,
     limits: TimelineLimits,
 }
 
 impl Timeline {
     pub(crate) fn new(limits: TimelineLimits) -> Self {
-        let (sender, _) = broadcast::channel(limits.broadcast_entries.get());
         Self {
             epoch: Uuid::new_v4().to_string(),
             head: 0,
             retained_bytes: 0,
             history: VecDeque::new(),
-            sender,
+            sender: None,
             limits,
         }
     }
@@ -139,7 +138,9 @@ impl Timeline {
         self.retained_bytes += encoded_bytes;
         self.history.push_back(entry.clone());
         // broadcast never waits for any consumer; no receivers is not an error.
-        let _ = self.sender.send(entry.clone());
+        if let Some(sender) = &self.sender {
+            let _ = sender.send(entry.clone());
+        }
         Ok(entry)
     }
 
@@ -164,9 +165,14 @@ impl Timeline {
         }
     }
 
-    pub(crate) fn subscribe(&self, after: Option<&TimelineCursor>) -> TimelineSubscription {
+    pub(crate) fn subscribe(&mut self, after: Option<&TimelineCursor>) -> TimelineSubscription {
         // Caller holds the same per-agent mutex as append().
-        let receiver = self.sender.subscribe();
+        // Durable agents may never use this in-memory subscription path.
+        // Replay already covers every append before the first receiver.
+        let receiver = self
+            .sender
+            .get_or_insert_with(|| broadcast::channel(self.limits.broadcast_entries.get()).0)
+            .subscribe();
         TimelineSubscription {
             snapshot: self.page(after),
             receiver: Some(receiver),
@@ -201,6 +207,31 @@ pub(crate) fn encoded_size(value: &Value, limit: usize) -> Result<usize, Timelin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn first_subscription_replays_history_then_shares_live_updates() {
+        let mut timeline = Timeline::new(TimelineLimits::default());
+        timeline.append(Value::Null, 4).unwrap();
+        assert!(timeline.sender.is_none());
+        let mut a = timeline.subscribe(None);
+        assert_eq!(a.snapshot.cursor.seq, 1);
+        assert_eq!(a.snapshot.entries[0].seq, 1);
+        let mut b = timeline.subscribe(Some(&a.snapshot.cursor));
+        assert!(b.snapshot.entries.is_empty());
+        timeline.append(Value::Null, 4).unwrap();
+        assert_eq!(a.recv().await.unwrap().seq, 2);
+        assert_eq!(b.recv().await.unwrap().seq, 2);
+        let cursor = a.snapshot.cursor.clone();
+        drop((a, b));
+        timeline.append(Value::Null, 4).unwrap();
+        let mut c = timeline.subscribe(Some(&cursor));
+        assert_eq!(
+            c.snapshot.entries.iter().map(|e| e.seq).collect::<Vec<_>>(),
+            [2, 3]
+        );
+        drop(timeline);
+        assert_eq!(c.recv().await.unwrap_err(), SubscriptionError::Closed);
+    }
 
     #[test]
     fn sequence_does_not_wrap_or_exceed_javascript_precision() {

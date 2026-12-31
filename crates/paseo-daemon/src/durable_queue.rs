@@ -164,21 +164,12 @@ impl Versions {
         }
     }
 }
+#[derive(Default)]
 struct Cell {
     loaded: bool,
     saved: Saved,
     versions: Option<Versions>,
-    changes: broadcast::Sender<Value>,
-}
-impl Default for Cell {
-    fn default() -> Self {
-        Self {
-            loaded: false,
-            saved: Saved::default(),
-            versions: None,
-            changes: broadcast::channel(64).0,
-        }
-    }
+    changes: Option<broadcast::Sender<Value>>,
 }
 pub(crate) struct DurableQueue {
     root: PathBuf,
@@ -193,7 +184,14 @@ impl DurableQueue {
     }
     pub async fn subscribe(&self, id: &str) -> Result<broadcast::Receiver<Value>> {
         let cell = self.cell(id).await?;
-        Ok(cell.lock().await.changes.subscribe())
+        // Empty queues also participate in cancellation and archive. Only
+        // allocate the notification ring when a client asks to observe it.
+        Ok(cell
+            .lock()
+            .await
+            .changes
+            .get_or_insert_with(|| broadcast::channel(64).0)
+            .subscribe())
     }
     fn path(&self, id: &str) -> PathBuf {
         self.root.join(format!(
@@ -266,7 +264,7 @@ impl DurableQueue {
             let Cell {ref saved,ref mut versions,..}=*cell;
             if let Some(versions)=versions.as_mut() {
                 let prev=versions.head;versions.apply(saved);
-                if prev!=versions.head {let _=changes.send(json!({"epoch":versions.epoch,"prevSeq":prev,"seq":versions.head,"event":versions.delta(prev)}));}
+                if prev != versions.head && let Some(changes) = changes {let _=changes.send(json!({"epoch":versions.epoch,"prevSeq":prev,"seq":versions.head,"event":versions.delta(prev)}));}
             }
             Ok(())
         }).await.map_err(|_|DispatchError::internal("Queue commit owner stopped"))?

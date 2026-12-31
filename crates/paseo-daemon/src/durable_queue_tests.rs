@@ -463,3 +463,36 @@ mod receipt_boundary_tests;
 
 #[path = "queue_size_boundary_tests.rs"]
 mod queue_size_boundary_tests;
+
+#[tokio::test]
+async fn unobserved_queue_keeps_versions_without_a_notification_ring() {
+    let home = tempfile::tempdir().unwrap();
+    let queue = DurableQueue::new(home.path().into());
+    let cell = queue.cell("agent").await.unwrap();
+    let empty = queue.sync("agent", &Value::Null).await.unwrap();
+    queue.enqueue("agent", turn("first")).await.unwrap();
+    let saved = queue.sync("agent", &Value::Null).await.unwrap();
+    assert_eq!(saved["sync"]["epoch"], empty["sync"]["epoch"]);
+    assert!(
+        saved["sync"]["headSeq"].as_u64().unwrap() > empty["sync"]["headSeq"].as_u64().unwrap()
+    );
+    assert!(cell.lock().await.changes.is_none());
+    let mut a = queue.subscribe("agent").await.unwrap();
+    let mut b = queue.subscribe("agent").await.unwrap();
+    assert!(matches!(
+        a.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    ));
+    queue.enqueue("agent", turn("second")).await.unwrap();
+    let change = a.try_recv().unwrap();
+    assert_eq!(change, b.try_recv().unwrap());
+    assert_eq!(change["prevSeq"], saved["sync"]["headSeq"]);
+    assert_eq!(change["epoch"], saved["sync"]["epoch"]);
+    drop((a, b));
+    queue.enqueue("agent", turn("third")).await.unwrap();
+    let after = queue.sync("agent", &Value::Null).await.unwrap();
+    assert_eq!(after["snapshot"]["items"].as_array().unwrap().len(), 3);
+    let mut c = queue.subscribe("agent").await.unwrap();
+    queue.enqueue("agent", turn("fourth")).await.unwrap();
+    assert_eq!(c.try_recv().unwrap()["prevSeq"], after["sync"]["headSeq"]);
+}
