@@ -568,6 +568,53 @@ fn binary(home: &Path, argv: &[&str]) -> std::process::Output {
 }
 
 #[test]
+fn public_terminal_help_checks_duplicate_selectors_within_each_scope() {
+    let home = tempfile::tempdir().unwrap();
+    for group in ["terminal", "script"] {
+        let expected = binary(home.path(), &[group, "ls", "--help"]);
+        assert!(expected.status.success());
+        for args in [
+            vec!["--home", "a", group, "ls", "--home", "b", "--help"],
+            vec![group, "ls", "--home", "a", "--home=a", "-h"],
+            vec![group, "--home", "a", "ls", "--help"],
+            vec![group, "ls", "--help", "--", "--home=a", "--home=b"],
+        ] {
+            let out = binary(home.path(), &args);
+            assert!(out.status.success(), "{args:?}");
+            assert_eq!(out.stdout, expected.stdout, "{args:?}");
+            assert!(out.stderr.is_empty(), "{args:?}");
+        }
+        for (name, args) in [
+            ("home", vec!["--home=a", "--home=b", group, "ls", "--help"]),
+            (
+                "home",
+                vec![group, "ls", "--home", "a", "--home=b", "--help"],
+            ),
+            ("home", vec![group, "ls", "--home=a", "--help", "--home=b"]),
+            (
+                "host",
+                vec![group, "ls", "--host=a", "--host", "b", "--version"],
+            ),
+            (
+                "host",
+                vec![
+                    group, "ls", "--host=a", "--host=b", "--home=a", "--home=b", "-h",
+                ],
+            ),
+        ] {
+            let out = binary(home.path(), &args);
+            assert_eq!(out.status.code(), Some(1), "{args:?}");
+            assert!(out.stdout.is_empty(), "{args:?}");
+            assert_eq!(
+                out.stderr,
+                format!("Error: Conflicting duplicate --{name} selectors.\n").as_bytes()
+            );
+        }
+    }
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn binary_help_version_and_parser_errors_do_not_touch_home() {
     let home = tempfile::tempdir().unwrap();
     for argv in [

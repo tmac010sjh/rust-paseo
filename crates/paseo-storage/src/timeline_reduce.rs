@@ -216,7 +216,7 @@ impl Entry {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Projection {
     provider: String,
     rows: Vec<Arc<Entry>>,
@@ -238,6 +238,44 @@ pub struct Projection {
     folded_through: u64,
     /// `rows[..first_hot]` are arena-backed; `rows[first_hot..]` are hot.
     first_hot: usize,
+}
+
+// Snapshot readers pin the previous projection. A derived clone copies
+// vectors at exactly their length, so the next append immediately grows
+// all three arrays at a different allocation size for every cursor.
+fn copy_for_append<T: Clone>(values: &[T]) -> Vec<T> {
+    if values.is_empty() {
+        return Vec::new();
+    }
+    // Keep the same geometric bound as normal Vec growth after one push,
+    // without retaining any extra capacity from a previously folded prefix.
+    let mut copy = Vec::with_capacity((values.len() + 1).next_power_of_two());
+    copy.extend_from_slice(values);
+    copy
+}
+
+impl Clone for Projection {
+    fn clone(&self) -> Self {
+        Self {
+            provider: self.provider.clone(),
+            rows: copy_for_append(&self.rows),
+            identities: self.identities.clone(),
+            active_segment_start_seq: self.active_segment_start_seq,
+            sizes: copy_for_append(&self.sizes),
+            bytes: self.bytes,
+            arena: self.arena.clone(),
+            ranges: self.ranges,
+            head: self.head,
+            source_frontier: self.source_frontier,
+            source: copy_for_append(&self.source),
+            retirements: self.retirements.clone(),
+            retired_identities: self.retired_identities.clone(),
+            retired_turns: self.retired_turns.clone(),
+            folded_rows: self.folded_rows,
+            folded_through: self.folded_through,
+            first_hot: self.first_hot,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1478,6 +1516,36 @@ mod tests {
             "seq":seq,"timestamp":"2026-12-09T00:00:00Z","provider":"pi","turnId":"one-turn",
             "item":{"type":"assistant_message","messageId":format!("m-{seq}"),"text":format!("part-{seq}")}
         })).unwrap())).collect()
+    }
+
+    #[test]
+    fn pinned_stream_copies_reserve_one_append_and_keep_folded_history() {
+        let mut live = Arc::new(Projection::new("pi".into()));
+        let rows = assistant_rows(900);
+        let capacities =
+            |v: &Projection| [v.rows.capacity(), v.sizes.capacity(), v.source.capacity()];
+        assert_eq!(capacities(&live.as_ref().clone()), [0; 3]);
+        let mut earlier = Vec::new();
+        for row in &rows {
+            if matches!(row.seq, 513 | 601 | 640 | 641 | 753 | 769) {
+                earlier.push((live.clone(), live.rows().unwrap()));
+                let v = Arc::make_mut(&mut live);
+                assert_eq!(capacities(v), [1024; 3]);
+                assert!(Arc::ptr_eq(&v.rows[0], &earlier.last().unwrap().0.rows[0]));
+                v.append(row).unwrap();
+                assert_eq!(capacities(v), [1024; 3]);
+            } else {
+                Arc::make_mut(&mut live).append(row).unwrap();
+            }
+            Arc::make_mut(&mut live).trim_live_assistant_tail(512);
+        }
+        assert_eq!(live.head(), 900);
+        assert_eq!(live.folded_rows() + live.size() as u64, 900);
+        for (view, expected) in earlier {
+            assert_eq!(view.rows().unwrap(), expected);
+            assert_eq!(view.head(), view.source_frontier());
+            assert_eq!(view.folded_rows() + view.size() as u64, view.head());
+        }
     }
 
     fn same_selection(actual: &Selection, expected: &Selection) {

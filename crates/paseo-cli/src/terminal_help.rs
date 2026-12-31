@@ -147,16 +147,50 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
     Some(ExitCode::SUCCESS)
 }
 
+// Commander parses root selectors and selectors following the group in
+// separate scopes, even when a help or version flag short-circuits execution.
+fn diagnostic_args<'a>(args: &[&'a str]) -> (Option<&'a str>, Option<&'static str>) {
+    let (mut home, mut host, mut action) = (None, None, None);
+    let mut words = args.iter().copied();
+    while let Some(word) = words.next() {
+        let (flag, inline) = match word.split_once('=') {
+            Some((key, value)) => (key, Some(value)),
+            None => (word, None),
+        };
+        let (name, slot) = match flag {
+            "--home" => ("--home", &mut home),
+            "--host" => ("--host", &mut host),
+            "-o" | "--format" => {
+                if inline.is_none() {
+                    words.next();
+                }
+                continue;
+            }
+            _ => {
+                if action.is_none() && !word.starts_with('-') && word != "help" {
+                    action = Some(word);
+                }
+                continue;
+            }
+        };
+        if let Some(value) = inline.or_else(|| words.next())
+            && slot.replace(value).is_some_and(|old| old != value)
+        {
+            return (action, Some(name));
+        }
+    }
+    (action, None)
+}
+
 // Only translate clap diagnostics. Successful actions always follow the typed parser.
 pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitCode> {
     use clap::error::ErrorKind;
-    let mut words = argv
+    let args = argv
         .iter()
         .skip(1)
         .map(|s| s.to_str())
-        .collect::<Option<Vec<_>>>()?
-        .into_iter()
-        .peekable();
+        .collect::<Option<Vec<_>>>()?;
+    let mut words = args.iter().copied().peekable();
     while let Some(&word) = words.peek() {
         match word {
             "--home" | "--host" | "-o" | "--format" => {
@@ -180,17 +214,20 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
     if !matches!(group, "terminal" | "script") {
         return None;
     }
+    let root = &args[..args.len() - words.len() - 1];
     let rest: Vec<_> = words.take_while(|s| *s != "--").collect();
-    let action = rest
-        .iter()
-        .copied()
-        .find(|s| !s.starts_with('-') && *s != "help");
+    let (action, conflict) = diagnostic_args(&rest);
     match error.kind() {
         // Offline generators need the complete inherited option schema.
         ErrorKind::DisplayHelp
             if std::env::var("RUST_PASEO_HELP_STYLE").as_deref() == Ok("clap") =>
         {
             return None;
+        }
+        ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
+            if let Some(flag) = diagnostic_args(root).1.or(conflict) =>
+        {
+            eprintln!("Error: Conflicting duplicate {flag} selectors.");
         }
         ErrorKind::DisplayHelp => return help(group, action),
         ErrorKind::DisplayVersion => {
