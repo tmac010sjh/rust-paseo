@@ -404,7 +404,8 @@ class NativePackageTests(unittest.TestCase):
 
     def test_failed_ci_pair_pins_real_elf_bytes_separately_from_local_diagnostics(self):
         for source, run_id in [
-                ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012')]:
+                ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012'),
+                ('d342045f', '53051352672')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
@@ -416,7 +417,15 @@ class NativePackageTests(unittest.TestCase):
                 self.assertNotIn(digest, local)
                 self.assertNotIn(package['archive_sha256'], measured_binaries())
                 self.assertIsNone(package['formal_load_report'])
-                self.assertEqual(package['load']['reported_labels'], ['rss_stable'])
+                load = package['load']
+                if source == 'd342045f':
+                    self.assertIn('threshold:persistent_each_operation_p99_lt_50ms', load['reported_labels'])
+                    self.assertNotIn('rss_stable', load['reported_labels'])
+                    self.assertEqual(load['failed'], len(load['reported_labels']))
+                    for operation in ('logs', 'workspace_ls'):
+                        self.assertGreaterEqual(load['ws_success_p99_ms'][operation], 50)
+                else:
+                    self.assertEqual(load['reported_labels'], ['rss_stable'])
                 with self.assertRaises(run.PreviouslyMeasuredBinary):
                     run.reject_measured_binary(digest)
 

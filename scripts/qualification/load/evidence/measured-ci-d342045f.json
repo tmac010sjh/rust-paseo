@@ -1,0 +1,105 @@
+{
+  "kind": "candidate_archives_and_job_diagnostics",
+  "admissible": false,
+  "sha": "d342045f4917a079c1abc239af26060f4ba2c47d",
+  "run_id": "53051352672",
+  "run_attempt": 1,
+  "packages": {
+    "aarch64-unknown-linux-gnu": {
+      "archive_sha256": "fb9f77cbcbeebdaa4e04c10dac9022d0c3b8f92102bcfa108835144480300fca",
+      "binary_sha256": "bd046fc36e726700325ef7c1d9e93b1abfd2b6a4a1a893d731b4bced0760c4e7",
+      "runner": "ubuntu-24.04-arm",
+      "build_job": 164274265428,
+      "qualification_job": 164278592674,
+      "package_artifact": {
+        "artifact_id": 18366311458,
+        "zip_sha256": "6f33e8a3112c314ad85909e2168f16782e56c8bd6bfe7b69d76724ac44111bb4"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18365078819,
+        "zip_sha256": "e2e0ca2bc145554e84b77a52b93a529b88a024acc5a477bb945fba2b3222ff89"
+      },
+      "smoke_passed": 21,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 21,
+        "failed": 12,
+        "skipped": 0,
+        "reported_labels": [
+          "acceptance_passed",
+          "benchmark_exit_zero",
+          "check:all_connections_streaming",
+          "check:no_request_failures",
+          "check:streams_intact",
+          "check:whole_run_streams_intact",
+          "integrity",
+          "measured_thresholds",
+          "request_samples",
+          "self_test",
+          "stream_integrity",
+          "threshold:persistent_each_operation_p99_lt_50ms"
+        ],
+        "rss_medians_kib": [
+          44536,
+          44536,
+          44536
+        ],
+        "stream_errors": 45,
+        "persistent_succeeded": 2382,
+        "cli_succeeded": 6000,
+        "ws_success_p99_ms": {
+          "inspect": 6.435,
+          "logs": 719.025,
+          "project_ls": 5.914,
+          "workspace_ls": 898.634
+        }
+      },
+      "formal_load_report": null
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive_sha256": "92c716c79f2c8e33bcbd53298ca0802624d1f9a07fabbe92370157515cd727ed",
+      "binary_sha256": "8b45b13e23de748c28459307ef700eb7a5fbf3939facaf0edb07f70cec1a56ab",
+      "runner": "ubuntu-24.04",
+      "build_job": 164274265885,
+      "qualification_job": 164278592634,
+      "package_artifact": {
+        "artifact_id": 18364944065,
+        "zip_sha256": "a5e5d08ce2793035f9e7c63b89ef180915439fa51fe75f09e98dc206d53e44bb"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18366215875,
+        "zip_sha256": "5ee7a13ef82023002954df3b0da78c75c92ec166913dcdf6e818112033438410"
+      },
+      "smoke_passed": 21,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 29,
+        "failed": 4,
+        "skipped": 0,
+        "reported_labels": [
+          "acceptance_passed",
+          "benchmark_exit_zero",
+          "measured_thresholds",
+          "threshold:persistent_each_operation_p99_lt_50ms"
+        ],
+        "rss_medians_kib": [
+          54984,
+          54864,
+          54916
+        ],
+        "stream_errors": 0,
+        "persistent_succeeded": 15000,
+        "cli_succeeded": 6000,
+        "ws_success_p99_ms": {
+          "inspect": 6.855,
+          "logs": 314.354,
+          "project_ls": 6.649,
+          "workspace_ls": 333.76
+        }
+      },
+      "formal_load_report": null
+    }
+  }
+}
