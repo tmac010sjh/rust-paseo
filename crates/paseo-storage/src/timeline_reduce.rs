@@ -33,10 +33,55 @@ pub struct Range {
     end_seq: u64,
 }
 
+// Nearly every projected row has one contiguous source span. Keep that
+// span in the row until an interleaved event creates an actual gap. Both
+// variants encode the same array as the timeline protocol.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(untagged)]
+enum SourceRanges {
+    Single([Range; 1]),
+    Multiple(Vec<Range>),
+}
+
+impl SourceRanges {
+    fn as_slice(&self) -> &[Range] {
+        match self {
+            Self::Single(one) => one,
+            Self::Multiple(ranges) => ranges,
+        }
+    }
+
+    fn absorb(&mut self, next: &Range) {
+        let last = match self {
+            Self::Single([one]) => Some(one),
+            Self::Multiple(ranges) => ranges.last_mut(),
+        };
+        if let Some(last) = last
+            && next.start_seq <= last.end_seq.saturating_add(1)
+        {
+            last.end_seq = last.end_seq.max(next.end_seq);
+            return;
+        }
+        match self {
+            Self::Single([one]) => *self = Self::Multiple(vec![one.clone(), next.clone()]),
+            Self::Multiple(ranges) => ranges.push(next.clone()),
+        }
+    }
+}
+
+// Reuse only the immediately preceding identifier. This keeps ownership
+// local to live rows and snapshots, even when every turn has a new ID.
+fn shared_label(value: &str, previous: Option<&Arc<str>>) -> Arc<str> {
+    previous
+        .filter(|s| s.as_ref() == value)
+        .cloned()
+        .unwrap_or_else(|| Arc::from(value))
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
-    provider: String,
+    provider: Arc<str>,
     #[serde(skip)]
     provider_explicit: bool,
     // Compute this from canonical writer metadata, before spilling the body.
@@ -45,14 +90,14 @@ pub struct Entry {
     item: Payload,
     timestamp: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    turn_id: Option<String>,
+    turn_id: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     // Avoid reserving four inline JSON objects for every ordinary text
     // entry. Some(Box::new(Value::Null)) still serializes as explicit null.
     turn_metrics: Option<Box<Value>>,
     seq_start: u64,
     seq_end: u64,
-    source_seq_ranges: Vec<Range>,
+    source_seq_ranges: SourceRanges,
     collapsed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_message_id: Option<Box<Value>>,
@@ -73,7 +118,7 @@ pub(crate) struct PromptMember<'a> {
 
 impl Entry {
     /// Fuse canonical-to-projection conversion at the decoded row boundary.
-    fn from_row(row: &TimelineRow, provider: &str) -> Result<Self> {
+    fn from_row(row: &TimelineRow, provider: &str, previous: Option<&Entry>) -> Result<Self> {
         let invalid = || StorageError::Invalid("Invalid persisted timeline event");
         if row.seq > MAX_SAFE_SEQUENCE
             || row
@@ -91,7 +136,7 @@ impl Entry {
             .map(|value| value.as_str().ok_or_else(invalid))
             .transpose()?
             .filter(|id| !id.is_empty())
-            .map(str::to_owned);
+            .map(|id| shared_label(id, previous.and_then(|e| e.turn_id.as_ref())));
         let item: AgentTimelineItem =
             serde_json::from_value(row.entry.item.clone()).map_err(|_| invalid())?;
         let turn_metrics = row
@@ -113,24 +158,25 @@ impl Entry {
                 .get("provider")
                 .and_then(Value::as_str)
                 .is_some_and(|p| !p.is_empty()),
-            provider: row
-                .entry
-                .extra
-                .get("provider")
-                .and_then(Value::as_str)
-                .filter(|value| !value.is_empty())
-                .unwrap_or(provider)
-                .to_owned(),
+            provider: shared_label(
+                row.entry
+                    .extra
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(provider),
+                previous.map(|e| &e.provider),
+            ),
             item: serde_json::to_value(item).expect("protocol item").into(),
             timestamp: row.entry.timestamp.clone(),
             turn_id,
             turn_metrics: turn_metrics.map(Box::new),
             seq_start: row.seq,
             seq_end: row.seq,
-            source_seq_ranges: vec![Range {
+            source_seq_ranges: SourceRanges::Single([Range {
                 start_seq: row.seq,
                 end_seq: row.seq,
-            }],
+            }]),
             collapsed: vec![],
             provider_message_id: row
                 .entry
@@ -182,14 +228,8 @@ impl Entry {
     }
 
     fn absorb_source(&mut self, incoming: &Self, kind: &str) {
-        for range in &incoming.source_seq_ranges {
-            if let Some(last) = self.source_seq_ranges.last_mut()
-                && range.start_seq <= last.end_seq + 1
-            {
-                last.end_seq = last.end_seq.max(range.end_seq);
-            } else {
-                self.source_seq_ranges.push(range.clone());
-            }
+        for range in incoming.source_seq_ranges.as_slice() {
+            self.source_seq_ranges.absorb(range);
         }
         self.seq_end = self.seq_end.max(incoming.seq_end);
         self.timestamp.clone_from(&incoming.timestamp);
@@ -352,7 +392,11 @@ impl Projection {
         if row.seq != self.head + 1 || row.seq > MAX_SAFE_SEQUENCE {
             return Err(StorageError::Invalid("non-contiguous timeline event union"));
         }
-        self.append_entry(Entry::from_row(row, &self.provider)?)?;
+        self.append_entry(Entry::from_row(
+            row,
+            &self.provider,
+            self.rows.last().map(Arc::as_ref),
+        )?)?;
         self.head = row.seq;
         self.source_frontier = row.seq;
         Ok(())
@@ -592,8 +636,8 @@ impl Projection {
         // Every admitted update carries a hot body; the previous version's
         // resident size may be smaller after an earlier spill.
         self.bytes = self.bytes - self.sizes[index].2 + size;
-        self.ranges = self.ranges - self.sizes[index].1 + entry.source_seq_ranges.len();
-        self.sizes[index] = (size, entry.source_seq_ranges.len(), size);
+        self.ranges = self.ranges - self.sizes[index].1 + entry.source_seq_ranges.as_slice().len();
+        self.sizes[index] = (size, entry.source_seq_ranges.as_slice().len(), size);
         if self.ranges > MAX_RANGES || self.source.len() > MAX_RANGES {
             return Err(budget_error());
         }
@@ -656,7 +700,7 @@ impl Projection {
     /// projection entry. Page replay uses this to allow large independent
     /// suffixes while refusing pages that depend on post-cursor merge events.
     pub(crate) fn would_merge(&self, row: &TimelineRow) -> Result<bool> {
-        let entry = Entry::from_row(row, &self.provider)?;
+        let entry = Entry::from_row(row, &self.provider, self.rows.last().map(Arc::as_ref))?;
         let identity_target = entry
             .identity()
             .as_ref()
@@ -791,7 +835,7 @@ impl Projection {
                 row.item.metadata()["callId"].as_str().map(|id| {
                     (
                         id.to_owned(),
-                        row.provider_explicit.then(|| row.provider.clone()),
+                        row.provider_explicit.then(|| row.provider.to_string()),
                     )
                 })
             })
@@ -828,9 +872,9 @@ impl Projection {
                 identities.insert(key);
             }
             if let Some(turn) = &row.turn_id
-                && !active.contains(turn.as_str())
+                && !active.contains(turn.as_ref())
             {
-                turns.insert(turn.clone());
+                turns.insert(turn.to_string());
             }
         }
         let tombstone_bytes: usize = identities
@@ -1007,6 +1051,7 @@ impl Projection {
                 covered.extend(
                     self.rows[index]
                         .source_seq_ranges
+                        .as_slice()
                         .iter()
                         .map(|r| (r.start_seq, r.end_seq)),
                 );
@@ -1240,7 +1285,7 @@ mod tests {
             .and_then(Value::as_str)
             .filter(|value| !value.is_empty())
             .unwrap_or(provider)
-            .to_owned();
+            .into();
         entry.turn_id = entry.turn_id.filter(|id| !id.is_empty());
         Ok(entry)
     }
@@ -1251,7 +1296,7 @@ mod tests {
 
     fn equal_adapter(row: &TimelineRow) {
         let expected = reference_entry(row, "session-provider");
-        let actual = Entry::from_row(row, "session-provider");
+        let actual = Entry::from_row(row, "session-provider", None);
         match (actual, expected) {
             (Ok(actual), Ok(expected)) => assert_eq!(
                 serde_json::to_value(actual).unwrap(),

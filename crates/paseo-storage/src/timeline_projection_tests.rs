@@ -432,3 +432,47 @@ fn boxed_optional_fields_preserve_missing_null_and_pinned_prompt_metadata() {
         Some(&json!("p2"))
     );
 }
+
+#[test]
+fn adjacent_labels_share_storage_without_masking_explicit_fields_or_source_gaps() {
+    let mut view = Projection::new("pi".into());
+    let mut first = row(1, "turn", tool("a"));
+    first.entry.extra.insert("provider".into(), json!("pi"));
+    view.append(&first).unwrap();
+    view.append(&row(2, "turn", tool("b"))).unwrap();
+    let a = &view.rows[0];
+    let b = &view.rows[1];
+    assert!(a.provider_explicit && !b.provider_explicit);
+    assert!(Arc::ptr_eq(&a.provider, &b.provider));
+    assert!(Arc::ptr_eq(
+        a.turn_id.as_ref().unwrap(),
+        b.turn_id.as_ref().unwrap()
+    ));
+    assert!(matches!(a.source_seq_ranges, SourceRanges::Single(_)));
+    assert_eq!(
+        view.retiring_tools(1),
+        vec![("a".into(), Some("pi".into())), ("b".into(), None)]
+    );
+    let pinned = view.clone();
+    view.append(&row(3, "turn", tool("a"))).unwrap();
+    view.append(&row(4, "turn", tool("a"))).unwrap();
+    let mut changed = row(5, "next", tool("c"));
+    changed
+        .entry
+        .extra
+        .insert("provider".into(), json!("other"));
+    view.append(&changed).unwrap();
+    assert_eq!(view.rows[2].provider.as_ref(), "other");
+    assert_eq!(view.rows[2].turn_id.as_deref(), Some("next"));
+    let before = json!([{"startSeq":1,"endSeq":1}]);
+    let after = json!([{"startSeq":1,"endSeq":1},{"startSeq":3,"endSeq":4}]);
+    for (entry, expected) in [(&pinned.rows[0], before), (&view.rows[0], after)] {
+        let bytes = serde_json::to_vec(entry).unwrap();
+        let restored: Entry = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(serde_json::to_vec(&restored).unwrap(), bytes);
+        assert_eq!(
+            serde_json::to_value(&restored).unwrap()["sourceSeqRanges"],
+            expected
+        );
+    }
+}
