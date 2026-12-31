@@ -1,3 +1,4 @@
+mod missing_value;
 mod terminal_help;
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
@@ -37,6 +38,17 @@ fn main() -> ExitCode {
         Err(error) => {
             if let Some(code) = terminal_help::diagnostic(&argv, &error) {
                 return code;
+            }
+            if let Some(option) = missing_value::signature(&argv, &error) {
+                let _ = writeln!(
+                    std::io::stderr().lock(),
+                    "error: option '{option}' argument missing"
+                );
+                return ExitCode::FAILURE;
+            }
+            if let Some(message) = missing_value::required(&argv, &error) {
+                let _ = writeln!(std::io::stderr().lock(), "error: {message}");
+                return ExitCode::FAILURE;
             }
             error.exit()
         }

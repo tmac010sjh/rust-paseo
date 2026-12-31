@@ -663,3 +663,107 @@ fn binary_missing_daemon_fails_explicitly_with_clean_machine_stdout() {
     assert_eq!(error["error"]["code"], "DAEMON_NOT_RUNNING");
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn missing_values_follow_the_public_signature_before_discovery() {
+    let home = tempfile::tempdir().unwrap();
+    for (argv, option) in [
+        (vec!["--host"], "--host <host>"),
+        (vec!["-o"], "-o, --format <format>"),
+        (
+            vec!["--home", "./home", "agent", "ls", "--home"],
+            "--home <path>",
+        ),
+        (
+            vec!["--home=agent", "host", "add", "--label"],
+            "--label <name>",
+        ),
+        (
+            vec!["--home", "host", "run", "--label"],
+            "--label <key=value>",
+        ),
+        (vec!["agent", "run", "--name"], "--name <name>"),
+        (
+            vec!["onboard", "--allowed-hosts"],
+            "--allowed-hosts <hosts>",
+        ),
+        (vec!["host", "update", "--meta"], "--meta <key=value>"),
+        (
+            vec!["daemon", "--json", "stop", "--kill-timeout"],
+            "--kill-timeout <seconds>",
+        ),
+    ] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(1), "{argv:?}");
+        assert!(proc.stdout.is_empty());
+        assert_eq!(
+            proc.stderr,
+            format!("error: option '{option}' argument missing\n").as_bytes(),
+            "{argv:?}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn missing_value_translation_preserves_other_parser_errors() {
+    let home = tempfile::tempdir().unwrap();
+    for argv in [
+        vec!["--format=bad", "--home"],
+        vec!["--format=", "--format"],
+        vec!["--format", "", "-o"],
+        vec!["--unknown", "--host"],
+        vec!["--home", "--host"],
+        vec!["--home", "--home"],
+        vec!["--", "--format"],
+        vec!["not-a-command", "--host"],
+        vec!["daemon", "restart", "--kill-timeout"],
+        vec!["doctor", "--offline", "--home"],
+        vec!["agent", "ls", "--format", "--help"],
+    ] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(2), "{argv:?}");
+        assert!(proc.stdout.is_empty());
+        assert!(
+            !String::from_utf8_lossy(&proc.stderr).contains("argument missing"),
+            "{argv:?}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn commander_reports_the_first_missing_public_operand() {
+    let home = tempfile::tempdir().unwrap();
+    for (argv, name) in [
+        (vec!["host", "add"], "connection"),
+        (vec!["host", "update"], "registration-id"),
+        (vec!["agent", "run"], "prompt"),
+        (vec!["--home", "host", "send"], "id"),
+        (vec!["agent", "import", "--provider", "pi"], "id"),
+        (vec!["workspace", "archive"], "workspace-id"),
+        (vec!["project", "delete"], "project-id"),
+    ] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(1), "{argv:?}");
+        assert!(proc.stdout.is_empty());
+        assert_eq!(
+            proc.stderr,
+            format!("error: missing required argument '{name}'\n").as_bytes(),
+            "{argv:?}"
+        );
+    }
+    for argv in [vec!["import"], vec!["agent", "import", "example"]] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(1));
+        assert!(proc.stdout.is_empty());
+        assert_eq!(
+            proc.stderr,
+            b"error: required option '--provider <provider>' not specified\n"
+        );
+    }
+    let proc = binary(home.path(), &["agent", "send", "example"]);
+    assert_eq!(proc.status.code(), Some(2));
+    assert!(!String::from_utf8_lossy(&proc.stderr).contains("missing required argument 'id'"));
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}

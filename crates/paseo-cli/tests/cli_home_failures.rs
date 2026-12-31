@@ -324,7 +324,7 @@ fn losing_the_working_directory_before_exec_reports_a_structured_error() {
 #[test]
 fn missing_selector_argument_is_a_usage_error_before_discovery() {
     let root = tempfile::tempdir().unwrap();
-    for (option, name) in [("--home", "HOME"), ("--host", "HOST")] {
+    for (option, name) in [("--home", "path"), ("--host", "host")] {
         let out = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
             .env_clear()
             .env("HOME", root.path())
@@ -333,12 +333,13 @@ fn missing_selector_argument_is_a_usage_error_before_discovery() {
             .args(["daemon", "status", "--json", option])
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(2));
+        assert_eq!(out.status.code(), Some(1));
         assert!(out.stdout.is_empty());
         let diagnostic = String::from_utf8(out.stderr).unwrap();
-        assert!(diagnostic.starts_with(&format!(
-            "error: a value is required for '{option} <{name}>' but none was supplied"
-        )));
+        assert_eq!(
+            diagnostic,
+            format!("error: option '{option} <{name}>' argument missing\n")
+        );
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
     }
 }
