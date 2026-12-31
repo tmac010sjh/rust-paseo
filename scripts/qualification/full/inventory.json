@@ -2926,7 +2926,7 @@
   "matrix_sources": {
     "scripts/async_lifetime/verify.py": "ef031cbeaebecc527d84ddcfefda59d719e9a379b5fa0a1018fb48f8542b2e6b",
     "scripts/io_recovery/archive.py": "047b4421c177b6e8ec712c561b3da661bcd0e18284d4c63603a2f1d48d583a2d",
-    "scripts/io_recovery/matrix.py": "21fc761eb8f9ff3a1668a877febebdd75ae1dbb681e8febd87d6e10e36f2ab1f",
+    "scripts/io_recovery/matrix.py": "f2470ae2177fd7124080d89dcdb363f4a8273f986c1e5a40fd45c299ae107a94",
     "scripts/io_recovery/oracle.py": "3cc7a16231377b9f0af51fa3ec1bef3ede886581f95e53f8d80164882fda0c24",
     "scripts/io_recovery/probe.py": "9976810cb52675318ab7a2d42a5821aa6272d1740b6d1e22b8c09dec315d48ee",
     "scripts/peer_turns/verify.py": "5c3edc36cf659eb42819bae3b4246975381ae985759b9930d7624ecb5a3c625b",
@@ -3040,5 +3040,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "8a715d882d986814ed38c833c6cf96eb2332956b4d1f18d58f35453819a009ef"
+  "rust_declarations": "4a5e1ad917e9d6015e84898ef6fe85420ff62c14580898d31b616bd1d6373c53"
 }

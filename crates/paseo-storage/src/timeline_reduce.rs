@@ -142,18 +142,22 @@ impl Entry {
     }
 
     fn kind(&self) -> &str {
-        self.item["type"].as_str().unwrap_or("")
+        self.item.kind()
     }
 
     fn identity(&self) -> Option<String> {
         match self.kind() {
             // A prompt is immutable, even if a tool later reuses its call ID.
-            "tool_call" if !self.agent_prompt => self.item["callId"].as_str().map(str::to_owned),
+            "tool_call" if !self.agent_prompt => {
+                self.item.metadata()["callId"].as_str().map(str::to_owned)
+            }
             // JS template interpolation uses "undefined" for absent pluginId.
             "plugin" => Some(format!(
                 "{}/{}",
-                self.item["pluginId"].as_str().unwrap_or("undefined"),
-                self.item["id"].as_str().unwrap_or("undefined")
+                self.item.metadata()["pluginId"]
+                    .as_str()
+                    .unwrap_or("undefined"),
+                self.item.metadata()["id"].as_str().unwrap_or("undefined")
             )),
             _ => None,
         }
@@ -187,7 +191,7 @@ impl Entry {
         !matches!(next.kind(), "user_message" | "provider_switch")
             && !(next.kind() == "tool_call"
                 && matches!(
-                    next.item["name"].as_str(),
+                    next.item.metadata()["name"].as_str(),
                     Some(
                         "heartbeat"
                             | "agent_message"
@@ -346,8 +350,10 @@ impl Projection {
                 entry.item.load()?["text"].as_str().unwrap_or("")
             );
             let mut item = json!({"type":"assistant_message","text":text});
-            if let Some(id) = previous.item["messageId"]
-                .as_str()
+            if let Some(id) = previous
+                .item
+                .message_id()
+                .and_then(Value::as_str)
                 .filter(|id| !id.is_empty())
             {
                 item["messageId"] = json!(id);
@@ -587,9 +593,11 @@ impl Projection {
         let skips_users = index + 1 < self.rows.len();
         (previous.kind() == "assistant_message"
             && previous.turn_id == entry.turn_id
-            && (entry.item.get("messageId").is_none()
-                || entry.item["messageId"] == previous.item["messageId"])
-            && (!skips_users || entry.item.get("messageId").is_some())
+            && (entry
+                .item
+                .message_id()
+                .is_none_or(|id| id == previous.item.message_id().unwrap_or(&Value::Null)))
+            && (!skips_users || entry.item.message_id().is_some())
             && through + 1 == entry.seq_start)
             .then_some(index)
     }
@@ -687,7 +695,7 @@ impl Projection {
             .filter(|row| row.kind() == "user_message" || row.agent_prompt)
             .map(|row| PromptMember {
                 seq: row.seq_start,
-                item: &row.item,
+                item: row.item.metadata(),
                 provider_message_id: row.provider_message_id.as_ref(),
                 batch_start_seq: row.provider_prompt_batch_start_seq,
             })
@@ -730,7 +738,7 @@ impl Projection {
             .iter()
             .filter(|row| row.seq_start >= from && row.kind() == "tool_call" && !row.agent_prompt)
             .filter_map(|row| {
-                row.item["callId"].as_str().map(|id| {
+                row.item.metadata()["callId"].as_str().map(|id| {
                     (
                         id.to_owned(),
                         row.provider_explicit.then(|| row.provider.clone()),

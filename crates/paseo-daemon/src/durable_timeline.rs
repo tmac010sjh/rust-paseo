@@ -460,6 +460,9 @@ struct Snapshot {
     epoch: String,
     head: u64,
     active_segment_start_seq: u64,
+    // Writer diagnostics only. Projected readers pin the view and manifest,
+    // never the independent raw history ring needed by canonical reads.
+    #[cfg(test)]
     rows: Vec<FrozenRow>,
     #[cfg(test)]
     committed_batches: usize,
@@ -1124,7 +1127,6 @@ impl DurableTimeline {
                     epoch,
                     head,
                     active_segment_start_seq,
-                    rows,
                     ..
                 } = self.request(id, Command::Snapshot).await?;
                 (
@@ -1133,7 +1135,7 @@ impl DurableTimeline {
                     epoch,
                     head,
                     active_segment_start_seq,
-                    rows,
+                    Vec::new(),
                 )
             };
         let retirement_count = manifest.control.retirements.len();
@@ -1569,6 +1571,7 @@ async fn run_writer(
                     epoch: state.epoch.clone(),
                     head: state.head,
                     active_segment_start_seq: state.control.active_segment_start_seq,
+                    #[cfg(test)]
                     rows: state.rows.iter().cloned().collect(),
                     #[cfg(test)]
                     committed_batches: state.committed_batches,

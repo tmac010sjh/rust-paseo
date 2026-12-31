@@ -82,12 +82,18 @@ def run_basic(probe, op, fault):
         hot = probe.data / "agent.jsonl"
         integrity = probe.data / "agent.integrity"
         before = hot.read_bytes()
+        # Steady appends atomically publish a disposable hint after JSONL
+        # sync. Only a locked rescan durably replaces it. Force that path
+        # before the append when testing the file and directory barriers.
+        repairing = fault.site in ("integrity.sync", "integrity.dir")
+        if repairing:
+            integrity.write_bytes(b"stale")
         old_stamp = integrity.read_bytes()
         append(probe, "inflight", 3, 130, fault)
         prefix, torn = None, b""
         if not fault.acknowledged:
             prefix = 3
-            if fault.site == "append.dir" or fault == Fault("append.write", "error"):
+            if repairing or fault.site == "append.dir" or fault == Fault("append.write", "error"):
                 prefix = 0
             elif fault.site == "append.write":
                 prefix, torn = 1, b'{"seq":'
@@ -98,6 +104,9 @@ def run_basic(probe, op, fault):
         suffix = raw[len(before):]
         check(suffix.count(b"\n") == (3 if prefix is None else prefix) and
               suffix.rsplit(b"\n", 1)[-1] == torn, "wrong crash suffix")
+        if repairing:
+            check(raw == before, "append ran before integrity recovery finished")
+            private(integrity)
         stamp_committed = (fault.acknowledged or fault.site.startswith("index.") or
                            (fault.site.startswith("integrity.") and published(fault)))
         check((integrity.read_bytes() != old_stamp) == stamp_committed, "wrong integrity generation")

@@ -65,6 +65,9 @@ pub(crate) struct TimelineIndex {
     // Never persisted: a checksummed record loaded from disk is not proof that
     // this writer has scanned the corresponding open batch in the JSONL.
     tail_scanned: bool,
+    // Only a successful local write establishes an in-place update candidate.
+    // A cold or repaired index still follows the truncating recovery path.
+    synced_sidecar: Option<SourceStamp>,
     pub batches: Vec<IndexBatch>,
 }
 
@@ -394,6 +397,7 @@ fn load_existing(path: &Path, source: &File) -> Result<Option<(TimelineIndex, bo
             ino,
             stamp,
             tail_scanned: false,
+            synced_sidecar: None,
             batches,
         },
         dirty,
@@ -411,7 +415,8 @@ fn private_index(path: &Path) -> Result<File> {
             .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC);
     }
     let file = options.open(path)?;
-    if !file.metadata()?.is_file() {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
         return Err(StorageError::Invalid(
             "timeline index is not a regular file",
         ));
@@ -419,7 +424,9 @@ fn private_index(path: &Path) -> Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        if metadata.permissions().mode() & 0o7777 != 0o600 {
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
     }
     Ok(file)
 }
@@ -429,7 +436,8 @@ fn append_batches(
     retained: usize,
     added: &[IndexBatch],
     stamp: SourceStamp,
-) -> Result<()> {
+    synced_sidecar: Option<SourceStamp>,
+) -> Result<SourceStamp> {
     let file_path = index_path(path);
     let mut file = private_index(&file_path)?;
     let prefix = HEADER_BYTES
@@ -442,7 +450,21 @@ fn append_batches(
     // Keep the already validated prefix in place. Only the open batch and the
     // newly appended batches are rewritten; a million-row append does not turn
     // each hot update into a full sidecar rewrite.
-    storage_io!("index.truncate", file.set_len(prefix as u64))?;
+    // A full replacement of the last fixed-width record changes no file
+    // length. Avoid shrinking and extending the inode on every event. If
+    // interrupted, either the old source stamp or the record checksum
+    // invalidates the sidecar. Keep all sync points and the header last.
+    let overwrite = if added.len() == 1
+        && let Some(previous) = synced_sidecar
+        && previous.len.checked_sub(RECORD_BYTES as u64) == Some(prefix as u64)
+    {
+        source_identity(&file)? == previous
+    } else {
+        false
+    };
+    if !overwrite {
+        storage_io!("index.truncate", file.set_len(prefix as u64))?;
+    }
     file.seek(SeekFrom::Start(prefix as u64))?;
     let mut record = Vec::with_capacity(RECORD_BYTES);
     for batch in added {
@@ -458,7 +480,7 @@ fn append_batches(
     if let Some(parent) = file_path.parent() {
         storage_io!("index.dir", File::open(parent)?.sync_all())?;
     }
-    Ok(())
+    source_identity(&file)
 }
 
 fn rebuild(path: &Path, source: &File) -> Result<TimelineIndex> {
@@ -468,6 +490,7 @@ fn rebuild(path: &Path, source: &File) -> Result<TimelineIndex> {
         ino: stamp.ino,
         stamp,
         tail_scanned: true,
+        synced_sidecar: None,
         batches: scan_batches(source, 0)?,
     };
     crate::write_file_atomic(&index_path(path), &encode_index(&index))?;
@@ -511,7 +534,13 @@ pub(crate) fn update_known_append(
     if updated.indexed_len() != stamp.len {
         return Err(StorageError::Invalid("incomplete timeline index append"));
     }
-    append_batches(path, retained, &updated.batches[retained..], stamp)?;
+    updated.synced_sidecar = Some(append_batches(
+        path,
+        retained,
+        &updated.batches[retained..],
+        stamp,
+        index.synced_sidecar,
+    )?);
     updated.stamp = stamp;
     updated.tail_scanned = true;
     Ok(updated)
@@ -554,7 +583,7 @@ pub(crate) fn ensure(path: &Path, source: &File) -> Result<(TimelineIndex, Timel
     };
     let changed = dirty || retained != index.batches.len() || !added.is_empty();
     if changed {
-        append_batches(path, retained, &added, stamp)?;
+        append_batches(path, retained, &added, stamp, None)?;
         index.batches.truncate(retained);
         index.batches.extend(added);
         index.stamp = stamp;
@@ -778,6 +807,45 @@ mod tests {
             rows.iter().map(|r| r.seq).collect::<Vec<_>>(),
             [127, 128, 129, 130]
         );
+    }
+
+    #[test]
+    fn hot_record_update_repairs_changed_permissions_and_invalid_suffix() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("agent.jsonl");
+        let sidecar = index_path(&path);
+        let mut source = crate::timeline::open_history(&path).unwrap();
+        let mut index = rebuild(&path, &source).unwrap();
+        assert!(index.synced_sidecar.is_none());
+        for seq in 1..=6 {
+            if seq == 3 {
+                fs::set_permissions(&sidecar, fs::Permissions::from_mode(0o640)).unwrap();
+            } else if seq == 4 {
+                OpenOptions::new()
+                    .append(true)
+                    .open(&sidecar)
+                    .unwrap()
+                    .write_all(b"torn")
+                    .unwrap();
+            } else if seq == 5 {
+                fs::rename(&sidecar, path.with_extension("replaced")).unwrap();
+                fs::write(&sidecar, encode_index(&index)).unwrap();
+            }
+            append_rows(&mut source, seq, seq);
+            index = update_known_append(&path, &source, &index, index.indexed_len()).unwrap();
+            let file = File::open(&sidecar).unwrap();
+            assert_eq!(
+                file.metadata().unwrap().permissions().mode() & 0o7777,
+                0o600
+            );
+            assert_eq!(Some(source_identity(&file).unwrap()), index.synced_sidecar);
+            assert_eq!(fs::read(&sidecar).unwrap(), encode_index(&index));
+            let (cold, stats) = ensure(&path, &source).unwrap();
+            assert!(!stats.rebuilt && !stats.incremental);
+            assert_eq!(cold.rows(), seq);
+            assert!(cold.synced_sidecar.is_none());
+        }
     }
 
     #[test]
