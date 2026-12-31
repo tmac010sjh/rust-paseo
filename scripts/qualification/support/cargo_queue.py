@@ -20,11 +20,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterator, Sequence
 
-if __package__:
-    from .cargo_daily import MANUAL_TEST, daily_args
-else:
-    from cargo_daily import MANUAL_TEST, daily_args
-
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_QUEUE_DIR = REPO_ROOT / "target" / ".compile-queue"
 DEFAULT_SHARED_DEV_TARGET = REPO_ROOT / "target" / "shared-dev"
@@ -967,7 +962,6 @@ def run_queued_cargo(
     repo_root: Path = REPO_ROOT,
     queue_dir: Path | None = None,
     shim_mode: bool = False,
-    changed: bool = False,
     on_tests: Callable[[], None] | None = None,
 ) -> int:
     run_env = dict(os.environ if env is None else env)
@@ -1101,19 +1095,6 @@ def run_queued_cargo(
             signal.signal(signal.SIGINT, _forward_signal)
             signal.signal(signal.SIGTERM, _forward_signal)
 
-        # Inspect Git only after waiting, outside dispatch.lock. Never use a stale
-        # enqueue-time plan or narrow a full integration gate.
-        if on_tests is None and (changed or shim_mode):
-            selected = daily_args(run_cwd, cargo_args, run_env, wt_label, manual=changed)
-            if changed or selected != cargo_args:
-                print(f"[compile-queue] 日常验证: cargo {' '.join(selected)}", file=sys.stderr, flush=True)
-            if selected != cargo_args:
-                cargo_args = selected
-                split_plan = _parse_splittable_cargo_test(cargo_args, subcmd, run_env)
-                with _dispatch_lock(qdir):
-                    active = json.loads(active_file.read_text(encoding="utf-8"))
-                    _write_json_atomic(active_file, {**active, "args": selected[:16]})
-
         if split_plan is not None:
             build_args, tfilters, after_sep_args, _nff, has_explicit_target = split_plan
             child = subprocess.Popen(
@@ -1214,16 +1195,6 @@ def main(argv: list[str] | None = None) -> int:
     if raw and raw[0] == "--shim":
         shim_mode = True
         raw = raw[1:]
-
-    if not shim_mode and raw and raw[0] == "--changed":
-        if raw == ["--changed", "--plan"]:
-            args = daily_args(Path.cwd(), MANUAL_TEST, dict(os.environ), "", manual=True)
-            print("cargo", *args)
-            return 0
-        if len(raw) != 1:
-            print("usage: cargo-queued --changed [--plan]", file=sys.stderr)
-            return 2
-        return run_queued_cargo(MANUAL_TEST, changed=True)
 
     if not shim_mode and raw and raw[0] == "--status":
         as_json = "--json" in raw[1:]

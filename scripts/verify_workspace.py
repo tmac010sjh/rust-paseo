@@ -20,12 +20,14 @@ class PhaseTimeout(BaseException):
 
 
 def run_single_pass(base_cmd, env):
-    # cargo_queue lives only on the managed host. Import from the script directory,
-    # not the worktree under verification.
-    if __package__:
-        from .cargo_queue import run_queued_cargo
+    # Host installations inject their queue beside this verifier. Public
+    # offline checks use the reviewed driver with a private queue directory.
+    if Path(__file__).with_name('cargo_queue.py').is_file():
+        from importlib import import_module
+        driver = import_module('.cargo_queue', __package__) if __package__ else import_module('cargo_queue')
+        run_queued_cargo = driver.run_queued_cargo
     else:
-        from cargo_queue import run_queued_cargo
+        from qualification.support.cargo_queue import run_queued_cargo
 
     phase = 'build'
     start = time.monotonic()
@@ -114,7 +116,8 @@ def main():
         env.setdefault('CARGO_QUEUE_PRIORITY', 'verify')
         env.update(HOME=home, PASEO_HOME=f'{home}/.paseo', CARGO_INCREMENTAL=incremental, RUST_TEST_THREADS='1')
         split = env.get('RUST_PASEO_SPLIT_TEST', '1').strip().lower() not in ('0', 'false', 'no')
-        if split and Path(__file__).with_name('cargo_queue.py').is_file():
+        if split and (Path(__file__).with_name('cargo_queue.py').is_file() or
+                      env.get('RUST_PASEO_OFFLINE_QUEUE') == '1'):
             # The queue prunes after rustdoc, before launching the collected
             # test binaries. Keep them all available for this invocation.
             env['RUST_PASEO_POST_BUILD_PRUNE'] = '0'

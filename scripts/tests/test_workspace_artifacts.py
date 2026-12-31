@@ -21,7 +21,7 @@ class WorkspaceArtifactTests(unittest.TestCase):
             # Exercise the checkout's verifier against the isolated queue.
             script = project / "verify_workspace.py"
             shutil.copyfile(ROOT / "scripts/verify_workspace.py", script)
-            (project / "cargo_queue.py").symlink_to(QUEUE)
+            self.assertTrue(QUEUE.is_file())
             (project / "Cargo.toml").write_text(
                 '[workspace]\n[package]\nname="artifact-check"\nversion="0.1.0"\nedition="2021"\n'
             )
@@ -36,7 +36,7 @@ fn keep_artifacts() {
     std::fs::write("test-ran", "ok").unwrap();
 }
 """)
-            env = dict(os.environ, PYTHONPATH=str(QUEUE.parent),
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "scripts"), RUST_PASEO_OFFLINE_QUEUE="1",
                        RUST_PASEO_COMPILE_QUEUE_DIR=str(project / "queue"),
                        CARGO_TARGET_DIR=str(project / "target"),
                        CARGO_NET_OFFLINE="true", RUST_PASEO_SPLIT_TEST="1",
