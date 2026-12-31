@@ -66,10 +66,16 @@ async fn connect(address: std::net::SocketAddr, id: &str, auth: Option<Value>) -
 async fn closed(socket: &mut Socket, reason: &str) {
     timeout(Duration::from_secs(10), async {
         loop {
-            if let Some(Ok(Message::Close(Some(close)))) = socket.next().await {
-                assert_eq!(u16::from(close.code), 4401);
-                assert_eq!(close.reason, reason);
-                return;
+            match socket.next().await {
+                Some(Ok(Message::Close(Some(close)))) => {
+                    assert_eq!(u16::from(close.code), 4401);
+                    assert_eq!(close.reason, reason);
+                    return;
+                }
+                Some(Ok(Message::Close(None))) => panic!("missing auth revocation close reason"),
+                Some(Ok(_)) => {}
+                Some(Err(_)) => panic!("auth revocation socket read failed"),
+                None => panic!("socket ended before auth revocation close frame"),
             }
         }
     })
@@ -107,7 +113,15 @@ async fn live_password_rpc_revokes_logical_sessions_preserves_issuer_and_trusted
         ),
     ));
     let server = SessionServer::bind_with_admission(
-        SessionServerConfig::default(),
+        SessionServerConfig {
+            transport: paseo_daemon::transport::LocalTransportConfig {
+                // Keep the pending hello alive across the bounded password RPC:
+                // debug bcrypt can exceed the production five-second handshake.
+                handshake_timeout: Duration::from_secs(30),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
         dispatcher.clone(),
         admission,
         None,
