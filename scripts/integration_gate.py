@@ -289,6 +289,7 @@ def main():
         result = integration_plan(json.loads(config_bytes), json.loads(state_bytes), resolve,
                                   lambda sha: is_ancestor(sha, head))
         result["head"] = head
+        result["origin_main"] = origin_main
         result["config_sha256"] = hashlib.sha256(config_bytes).hexdigest()
         result["state_sha256"] = hashlib.sha256(state_bytes).hexdigest()
         check_plan_sources(result)

@@ -190,6 +190,7 @@ class MainlineTests(unittest.TestCase):
             self.assertEqual(gate.main(), 0)
         result = json.loads(output.getvalue())
         self.assertEqual(result["head"], gate.git("rev-parse", "HEAD").stdout.strip())
+        self.assertIsNone(result["origin_main"])
         self.assertEqual(result["ready"][0]["sha"], gate.resolve("pi-dev/source"))
         self.assertEqual(result["config_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
         self.assertEqual(result["state_sha256"], hashlib.sha256(state.read_bytes()).hexdigest())
@@ -214,6 +215,8 @@ class MainlineTests(unittest.TestCase):
         gate.git("commit", "-qm", "merge source")
         self.assertEqual(gate.candidate()["tree"], base["tree"])
         merged = plan()
+        self.assertNotEqual(merged["head"], base["origin_main"])
+        self.assertEqual(merged["origin_main"], base["origin_main"])
         self.assertEqual(merged["ready"], [])
         self.assertEqual(merged["already_integrated"], pending["ready"])
 
