@@ -529,8 +529,21 @@ pub async fn execute(
                 a.behavior.as_deref(),
             )
             .await?;
+            // Only presentation uses the caller's UUID prefix. Every RPC and
+            // receipt above stays bound to the exact resolved ID, as do title
+            // lookups and wait results that identify the final agent.
+            let query = agent_query(&a.id);
+            let display_id = if a.no_wait
+                && !query.is_empty()
+                && is_full_agent_id(&agent.id)
+                && agent.id.starts_with(query)
+            {
+                query
+            } else {
+                &agent.id
+            };
             let data = if a.no_wait {
-                model::send_no_wait_summary(&agent.id, &receipt)
+                model::send_no_wait_summary(display_id, &receipt)
             } else {
                 let response = wait(&mut client, &agent.id, Some(Duration::from_secs(600))).await?;
                 if !wait_receipt_matches(&response, &agent.id) {
@@ -543,7 +556,7 @@ pub async fn execute(
             };
             data_output(
                 data,
-                vec![agent.id],
+                vec![display_id.to_owned()],
                 &[
                     ("AGENT ID", "agentId"),
                     ("STATUS", "status"),

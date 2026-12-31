@@ -21,6 +21,7 @@ from runtime import PY, bundle, check, decode
 
 FORMAT = '--message-format=json-render-diagnostics'
 SDK = 'sdk/rust/Cargo.toml'
+PI_INTEGRATION = 'rust:paseo-providers:test:pi_integration'
 LOAD_SHARD = 'rust:paseo-daemon:test:release_load_diag'
 LOAD_CASE = 'release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence'
 LOAD_GUARD = 'release_diagnostic_rejects_unpinned_package_before_startup'
@@ -305,6 +306,10 @@ def native_evidence(code, text, excluded):
             body.append(line)
 
     # Never synthesize an event from the final successes list.
+    if pending is not None and not heading:
+        # Removing an unfinished test also removed the newline before it.
+        # observed() discards the unterminated tail on a missing summary.
+        lines.append('')
     normalized = '\n'.join(lines) + heading + tail
     evidence = observed(code, normalized, excluded)
     if not evidence.error:
@@ -325,13 +330,17 @@ def native_evidence(code, text, excluded):
     return evidence
 
 
-def native(tree, binary, cwd, excluded, include, daemon):
+def native(tree, binary, cwd, excluded, include, daemon, shard):
     if daemon:
         result = tree.run([*PY, FULL / 'sdk_daemon.py', tree.debug], seconds=140, capture=True)
     else:
         args = [binary, '--test-threads=1', '--format=pretty', '--show-output']
         if include:
             args.append('--include-ignored')
+        if shard == PI_INTEGRATION:
+            # Match ProviderRuns initialization before Pi spawns. Its own
+            # reap_group must collect the children of the fake provider.
+            args = [*PY, Path(__file__).resolve(), '--pi-integration', *args]
         result = tree.run(['sh', '-c', 'exec "$@" 2>&1', 'libtest', *args], cwd=cwd, seconds=1200, capture=True)
     text = result.stdout.decode(errors='replace')
     evidence = native_evidence(result.returncode, text, excluded)
@@ -361,7 +370,7 @@ def register_target(tree, ledger, owners, shard, binary, cwd, kind, daemon, carg
             excluded.append(name)
     check(not (include and excluded), 'unsafe_mixed_ignore')
     ids = [i for i in names if i not in excluded]
-    run = partial(native, tree, binary, cwd, excluded, include, daemon)
+    run = partial(native, tree, binary, cwd, excluded, include, daemon, shard)
     if ids:
         ledger.add(shard, ids, run)
     else:
@@ -655,6 +664,10 @@ def register_rust(tree, ledger, owners, *, sdk=False):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:2] == ['--pi-integration']:
+        from python_leaf import subreaper
+        subreaper(True)
+        os.execv(sys.argv[2], sys.argv[2:])
     if sys.argv[1:2] == ['--doc-output']:
         sys.exit(record_doc_output(*sys.argv[2:]))
     list_pinned(*sys.argv[1:])

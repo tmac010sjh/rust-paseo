@@ -265,6 +265,13 @@ def check_extensions(plan, binary):
     changed = copy.deepcopy(declared)
     changed['cli']['daemon.restart']['flags'].remove('--force')
     rejects('reverse flag', check_index, changed, plan, wires)
+    for path in ('terminal', 'script.start'):
+        changed = copy.deepcopy(declared)
+        changed['cli'][path]['flags'].remove('--home')
+        rejects('missing public option', check_index, changed, plan, wires)
+        changed = copy.deepcopy(declared)
+        changed['cli'][path]['help_sha256'] = '0' * 64
+        rejects('changed public help', audit_candidate, binary, changed)
     # Inspect the actual executable; do not accept changing just the declaration.
     rejects('reverse candidate', audit_candidate, binary, {'cli': {'root': changed['cli']['ls']}})
     report = run_extensions(plan, binary)

@@ -142,4 +142,10 @@ def verified_clock(source):
 
 
 if __name__ == '__main__':
-    _launch()
+    if sys.argv[1:] == ['--check']:
+        counter = _open_self_clock()
+        if counter < 0:
+            sys.exit(1)
+        os.close(counter)
+    else:
+        _launch()

@@ -1,6 +1,7 @@
 """Isolated source, tool and process boundaries for the full suite."""
 from contextlib import contextmanager
 import ctypes
+import hashlib
 from dataclasses import dataclass
 import json
 import os
@@ -32,6 +33,37 @@ RESTART_TEMP_DIRS = {'scripts/restart_perf/test_audit.py': 5, 'scripts/restart_p
 FOLDER_TREE = 'scripts/sdk_folder/tree.mjs'
 FOLDER_COPY = 'target/fixtures/sdk_folder/tree.mjs'
 FOLDER_IMPORTERS = ('scripts/sdk_folder/tree.test.mjs', 'scripts/sdk_folder/scenario.mjs')
+
+
+# Only these two sources intentionally kill a daemon started by the test.
+CLI_CRASH = {
+    'crates/paseo-cli/tests/lifecycle.rs': (
+        '03360f988a35d9ca70ae2d452a7951725e5fb504e28ae72630d717fbdad4a126',
+        ('cli_sigkill_recovery_commits_owner_error_before_ready_and_preserves_history',
+         'concurrent_cli_starts_share_one_owner_and_stop_requires_force_after_timeout')),
+    'crates/paseo-cli/tests/lifecycle/agent_identity.rs': (
+        '2b97bdc0412da5c1e83d20468b0a2a09d13d6243b2830e6d74e84e125b5f8582',
+        ('agent_identity_is_queryable_immediately_after_graceful_and_crash_recovery',)),
+}
+
+
+def lifecycle_owners(path, data):
+    digest, methods = CLI_CRASH[path]
+    check(hashlib.sha256(data).hexdigest() == digest, 'cli_crash_fixture_drift')
+    for method in methods:
+        start = data.index(f'fn {method}() {{'.encode())
+        end = data.index(b'\n}', start)
+        body = data[start:end]
+        peer = b'libc::SIGKILL' in body
+        signal = b'libc::SIGKILL' if peer else b'libc::SIGSTOP'
+        before = b'    assert_eq!(unsafe { libc::kill(pid as i32, ' + signal
+        check(body.count(before) == body.count(b'wait_dead(pid);') == 1, 'cli_crash_fixture_drift')
+        capture = b'    let reap = crate::owned::capture(f.home(), pid, ' + (b'true' if peer else b'false') + b');\n'
+        body = body.replace(b'{\n', b'{\n    crate::owned::adopt();\n', 1)
+        data = data[:start] + body.replace(before, capture + before) + b'\n    reap();' + data[end:]
+    if path.endswith('/lifecycle.rs'):
+        data += b'\n#[path = "../../../scripts/qualification/full/lifecycle.rs"]\nmod owned;\n'
+    return data
 
 
 def folder_import(data):
@@ -486,6 +518,8 @@ class Tree:
                 continue
             if path in RESTART_TEMP_DIRS:
                 data = restart_tempdirs(path, data)
+            if path in CLI_CRASH:
+                data = lifecycle_owners(path, data)
             data = sdk_interrupt(path, data)
             if path == 'scripts/restart_perf/test_recovery.py':
                 # Only the setUp fixture changes. Keep copy_pin's real digest

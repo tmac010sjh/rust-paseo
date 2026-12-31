@@ -1,7 +1,7 @@
 """Rust CLI presentation actions. The private peer cannot run any operation it receives."""
 import json
 
-from extension_lists import FLAGS, STEPS, check_rendering, render
+from extension_lists import FLAGS, STEPS, check_rendering, host_directory, host_summary, render, stop_error, yaml
 from extensions import digest, sha
 
 AGENT = 'abcdeff0-0000-4000-8000-000000000001'
@@ -16,10 +16,10 @@ SNAPSHOT = dict(id=AGENT, provider='pi', status='idle', cwd='/fixture', title='�
 def host_contracts():
     add = dict(connection=TARGET, label='本机', metadata={'keep': '1', 'remove': 'x'})
     yield 'host.add', [TARGET, '--label', '本机', '--meta', 'keep=1', '--meta', 'remove=x'], [
-        (dict(type='hosts.add.request', input=add), ('hosts.add.response', dict(host=HOST)))], HOST, 'h1'
+        (dict(type='hosts.add.request', input=add), ('hosts.add.response', dict(host=host_summary(HOST))))], host_summary(HOST), 'h1'
     for op in ('inspect', 'disable', 'enable', 'update', 'rm'):
         old = dict(HOST, enabled=True, status='offline') if op == 'disable' else HOST
-        directory = dict(hosts=[dict(HOST, registrationId='h2'), old])
+        directory = host_directory([dict(HOST, registrationId='h2'), old])
         calls = [(dict(type='hosts.list.request'), ('hosts.list.response', dict(directory=directory)))]
         args = ['h1']
         row = old
@@ -35,8 +35,8 @@ def host_contracts():
                 patch = dict(enabled=op == 'enable')
                 row = dict(HOST, enabled=patch['enabled'], status='offline' if patch['enabled'] else 'disabled')
             calls.append((dict(type='hosts.update.request', registrationId='h1', patch=patch),
-                          ('hosts.update.response', dict(host=row))))
-        yield 'host.' + op, args, calls, row, 'h1'
+                          ('hosts.update.response', dict(host=host_summary(row)))))
+        yield 'host.' + op, args, calls, host_summary(row), 'h1'
 
 
 def project_contracts():
@@ -107,17 +107,6 @@ def scalar(value):
     return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
 
 
-def yaml(value, indent=''):
-    pairs = value.items() if isinstance(value, dict) else enumerate(value)
-    for key, child in pairs:
-        head = indent + (scalar(key) + ':' if isinstance(value, dict) else '-')
-        if child and isinstance(child, (list, dict)):
-            yield head
-            yield from yaml(child, indent + '  ')
-        else:
-            yield head + ' ' + scalar(child)
-
-
 def display(path, row, quiet_id, fmt, scenario):
     if fmt == 'json':
         return json.dumps(row, ensure_ascii=False, indent=2)
@@ -149,7 +138,8 @@ def cases():
                 refused = dict(requestType=request['type'], code='action_refused', error='Fixture refused')
                 trace = [*calls[:-1], (request, ('rpc_error', refused))]
                 err = json.dumps(dict(error=dict(code='action_refused', message='Fixture refused')), indent=2)
-                outputs = (1, sha(b''), sha((err + '\n').encode()))
+                message = stop_error(AGENT, '$PID') if path == 'agent.stop' else (err + '\n').encode()
+                outputs = (1, sha(b''), sha(message))
             else:
                 out = display(path, row, quiet_id, fmt, scenario)
                 outputs = (0, sha((out + '\n').encode() if out else b''), sha(b''))

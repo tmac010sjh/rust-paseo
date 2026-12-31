@@ -2,6 +2,33 @@
 use super::*;
 use crate::dispatch::text;
 
+// A workspace may have hundreds of active writers. Keep a bounded number of
+// barriers in flight, in the original order, without spawning detached tasks.
+pub(super) const ACTIVITY_IN_FLIGHT: usize = 16;
+
+pub(super) async fn collect_activity(
+    writers: impl Iterator<Item = mpsc::Sender<Command>> + Unpin,
+) -> Result<Vec<Value>> {
+    use futures_util::{StreamExt, stream};
+
+    let mut pending = stream::iter(writers)
+        .map(|writer| async move {
+            let (tx, rx) = oneshot::channel();
+            writer
+                .send(Command::ChildActivity(tx))
+                .await
+                .map_err(|_| DispatchError::internal("Timeline writer stopped"))?;
+            rx.await
+                .map_err(|_| DispatchError::internal("Timeline writer stopped"))?
+        })
+        .buffered(ACTIVITY_IN_FLIGHT);
+    let mut activity = Vec::new();
+    while let Some(result) = pending.next().await {
+        activity.extend(result?);
+    }
+    Ok(activity)
+}
+
 impl DurableTimeline {
     pub(crate) fn child_events(&self) -> broadcast::Receiver<Arc<Value>> {
         self.child_updates.subscribe()
@@ -23,19 +50,7 @@ impl DurableTimeline {
     /// Only loaded writers' current process observations contribute; disk does not imply activity.
     pub(crate) async fn child_activity(&self) -> Result<Vec<Value>> {
         let writers = self.cells.collect(|slot| slot.pin.clone()).await;
-        let mut activity = Vec::new();
-        for writer in writers.into_iter().flatten() {
-            let (tx, rx) = oneshot::channel();
-            writer
-                .send(Command::ChildActivity(tx))
-                .await
-                .map_err(|_| DispatchError::internal("Timeline writer stopped"))?;
-            activity.extend(
-                rx.await
-                    .map_err(|_| DispatchError::internal("Timeline writer stopped"))??,
-            );
-        }
-        Ok(activity)
+        collect_activity(writers.into_iter().flatten()).await
     }
 
     pub(crate) async fn fetch_child(

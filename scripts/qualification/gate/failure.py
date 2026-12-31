@@ -3,8 +3,9 @@ import argparse
 import json
 import os
 from pathlib import Path
+from statistics import median
 
-from evidence import (ARCHES, LOAD_CHECKS, LOAD_PROFILE, SMOKE_CHECKS, SUITES, GateError, Run, check_package,
+from evidence import (ARCHES, LOAD_CHECKS, LOAD_PROFILE, PROCESS_CHECKS, SMOKE_CHECKS, SUITES, GateError, Run, check_package,
                       dependencies, qualification_inputs, read_preflight, read_record, report_counts, require_native, unique)
 
 
@@ -34,7 +35,8 @@ ERROR_CODES = {
         "sha_mismatch", "dirty_tree", "invalid_actions_identity", "candidate_changed", "missing_shard", "run_incomplete",
         "missing_audit", "unexpected_audit", "invalid_audit",
         "historical_prd_drift", "history_unavailable", "catalog_export_failed", "missing_preview_fixture",
-        "catalog_snapshot_rejected", "missing_extensions", "missing_report", "tool_install_failed", "fixture_version",
+        "catalog_snapshot_rejected", "catalog_execution_failed", "catalog_unavailable",
+        "missing_extensions", "missing_report", "tool_install_failed", "fixture_version",
         "unreviewed_extensions", "cargo_build_failed", "timeout",
         "missing_queue_fixture", "open_obligations", "product_audit_rejected", "node_version",
         "npm_ci_failed", "chromium_unavailable", "restart_projection_mismatch", "restart_setup_drift", "restart_record_drift",
@@ -65,7 +67,53 @@ def discovery_failure(error: Exception, runtime) -> str:
     return message
 
 
+def load_resource_failures(report: dict):
+    """Print only reviewed codes and bounded numeric summaries from failed runs."""
+    acceptance = report.get("acceptance")
+    checks = acceptance.get("checks") if isinstance(acceptance, dict) else None
+    if isinstance(checks, dict):
+        for key in sorted(PROCESS_CHECKS):
+            if checks.get(key) is False:
+                yield "failed_process_check=" + key
+    resources = report.get("resources")
+    if isinstance(resources, dict):
+        for scope, reviewed in (
+            ("daemon_tree_clock", ("tree_clock_unavailable", "tree_clock_multiplexed",
+                                   "tree_clock_stalled_or_reversed", "tree_clock_inconsistent")),
+            ("cli_children", ("kernel_usage_mismatch", "incomplete_invocation")),
+            ("cli_cold_children", ("kernel_usage_mismatch", "incomplete_invocation")),
+            ("cli_warmup_children", ("kernel_usage_mismatch", "incomplete_invocation")),
+        ):
+            stats = resources.get(scope)
+            issues = stats.get("issues") if isinstance(stats, dict) else None
+            if isinstance(issues, list):
+                for code in reviewed:
+                    if code in issues:
+                        yield f"{scope}={code}"
+    observation = report.get("observation")
+    points = observation.get("rss_since_stream_epoch") if isinstance(observation, dict) else None
+    if not isinstance(points, list) or not 32 <= len(points) <= 10000:
+        return
+    end = LOAD_PROFILE["warmup"] + LOAD_PROFILE["duration"]
+    buckets = [[], [], []]
+    last = None
+    for point in points:
+        if not isinstance(point, list) or len(point) != 2:
+            return
+        at, mib = point
+        if (type(at) not in (int, float) or type(mib) not in (int, float)
+                or not 0 < mib <= 2**20 or mib * 1024 % 1
+                or not (at <= 0 if last is None else 0 < at - last <= 10)):
+            return
+        last = at
+        if end - 180 <= at < end:
+            buckets[int((at - (end - 180)) // 60)].append(int(mib * 1024))
+    if last >= end and all(len(bucket) >= 2 for bucket in buckets):
+        yield "rss_medians_kib=" + ",".join(f"{median(bucket):.1f}".removesuffix(".0") for bucket in buckets)
+
+
 def load_failures(report: dict):
+    yield from load_resource_failures(report)
     # Successful requests alone can have a low P99 even during a large outage.
     # Keep the denominator and failures separate. Never echo error_codes or IDs.
     streams = report.get("streams")
@@ -97,6 +145,38 @@ def load_failures(report: dict):
             # ceil(0.99 * count) - 1, using the scheduled-to-completion samples.
             p99 = sorted(samples)[(99 * count - 1) // 100]
             yield f"ws_{operation}_success_p99_ms={p99:.3f}"
+
+
+def full_diagnostics(report: dict):
+    """Expose counts by reviewed family, never a raw test or shard name."""
+    if report.get("ok") is not False:
+        return
+    errors = report.get("errors")
+    if isinstance(errors, list):
+        for family in sorted(FULL_FAMILIES):
+            if any(isinstance(row, dict) and row.get("reason") == "orphaned_descendant"
+                   and isinstance(row.get("shard"), str) and row["shard"].partition(":")[0] == family
+                   for row in errors):
+                yield "orphan_family=" + family
+    shards = report.get("shards")
+    if not isinstance(shards, list) or report.get("complete") is not True:
+        return
+    counts = {}
+    for item in shards:
+        if not isinstance(item, dict) or not isinstance(item.get("shard"), str):
+            return
+        family = item["shard"].partition(":")[0]
+        cases = item.get("cases")
+        if (not isinstance(cases, dict) or type(item.get("expected")) is not int
+                or item["expected"] != len(cases)
+                or any(state not in ("passed", "skipped", "failed") for state in cases.values())):
+            return
+        counts[family] = counts.get(family, 0) + sum(value == "failed" for value in cases.values())
+    failed = report.get("failed")
+    if type(failed) is int and 0 < failed == sum(counts.values()) < 2**31:
+        for family in sorted(FULL_FAMILIES):
+            if counts.get(family):
+                yield "failed_" + family + "=" + str(counts[family])
 
 
 def summary(suite: str, path: Path, *, identity: dict | None = None) -> str:
@@ -131,6 +211,7 @@ def summary(suite: str, path: Path, *, identity: dict | None = None) -> str:
     # A completed case and its process tree have independent outcomes. A
     # simultaneous test failure takes precedence in C's first_failure.
     if suite == "full" and isinstance(report.get("errors"), list):
+        fields.extend(full_diagnostics(report))
         errors = report["errors"]
         extra = {reason for item in errors if isinstance(item, dict)
                  and isinstance(reason := item.get("reason"), str) and reason in PROCESS_ERRORS and reason != code}

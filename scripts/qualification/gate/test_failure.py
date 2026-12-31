@@ -226,6 +226,80 @@ class FailureTests(QualificationFixture):
             self.assertNotIn("_succeeded", summary("load", raw))
             self.assertNotIn("_p99_ms", summary("load", raw))
 
+    def test_reviewed_full_failure_counts_without_identifiers(self):
+        private = "do-not-publish"
+        raw = self.root / "report.json"
+        failure = dict(shard="product:" + private, reason="catalog_execution_failed")
+        orphan = dict(shard="rust:" + private, reason="orphaned_descendant")
+        row = dict(shard="product:" + private, expected=2, cases={private: "failed", "ok": "passed"})
+        report = dict(suite="full", complete=True, ok=False, failed=2, first_failure=failure,
+                      errors=[failure, orphan, orphan], shards=[row, dict(row, shard=private)])
+        raw.write_text(json.dumps(report))
+        self.assertEqual(summary("full", raw), "failed=2 family=product error_code=catalog_execution_failed "
+                         "orphan_family=rust failed_product=1 process_errors=orphaned_descendant")
+        for change in (dict(complete=False), dict(ok=True), dict(failed=3),
+                       dict(shards=[dict(row, expected=True)]), dict(shards=[None]),
+                       dict(shards=[dict(row, cases={private: "failed", "ok": None})])):
+            raw.write_text(json.dumps(report | change))
+            self.assertNotIn("failed_product", summary("full", raw))
+            self.assertNotIn(private, summary("full", raw))
+
+    def test_task_clock_setup_is_hosted_only_and_restores_after_errors(self):
+        script = load()["jobs"]["qualify"]["steps"][-2]["run"]
+        fragment = script[script.index("initial_paranoid="):script.index("python3 -B scripts/qualification/gate/verify.py preflight")]
+        for suite, runner, available, after, expected, changed in (
+            ("smoke", "github-hosted", 1, 1, 37, False),
+            ("full", "github-hosted", 0, 1, 37, False),
+            ("load", "self-hosted", 1, 0, 1, False),
+            ("load", "github-hosted", 1, 0, 37, True),
+            ("full", "github-hosted", 1, 1, 1, True),
+        ):
+            with self.subTest(suite=suite, runner=runner, available=available, after=after):
+                probe = self.root / "clock-state"
+                probe.write_text("4")
+                work = self.root / "scratch"
+                work.mkdir()
+                shell = r"""set -euo pipefail
+tmp=$1
+state=$2
+python3() { if [[ $(<"$state") == 4 ]]; then return "__FIRST__"; else return "__SECOND__"; fi; }
+sudo() {
+  [[ "$*" == "-n /usr/sbin/sysctl -q -w kernel.perf_event_paranoid="* ]] || exit 91
+  value=${5#*=}
+  echo "clock=$value"
+  echo "$value" > "$state"
+}
+""".replace("__FIRST__", str(available)).replace("__SECOND__", str(after))
+                shell += fragment.replace(SUITE, suite).replace("/proc/sys/kernel/perf_event_paranoid", '"$state"')
+                result = subprocess.run(["bash", "-c", shell + "\nexit 37\n", "test", work, probe],
+                                        env={"RUNNER_ENVIRONMENT": runner, "GITHUB_JOB": "qualify", "PATH": "/usr/bin:/bin"},
+                                        capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, expected, result.stderr)
+                self.assertEqual(probe.read_text().strip(), "4")
+                self.assertEqual([s for s in result.stdout.splitlines() if s.startswith("clock=")],
+                                 ["clock=1", "clock=4"] if changed else [])
+                self.assertFalse(work.exists())
+
+    def test_load_resource_diagnostics_allowlist_and_complete_intervals(self):
+        raw = self.root / "report.json"
+        private = "private fixture payload"
+        samples = [[i, 25 + i // 60] for i in range(0, 306, 5)]
+        report = dict(suite="load", ok=False, qualification_checks={"resource_samples": False},
+                      acceptance={"checks": {"tree_clock_complete": False, private: False}},
+                      resources={"daemon_tree_clock": {"issues": [private, "tree_clock_unavailable"]},
+                                 "cli_children": {"issues": ["kernel_usage_mismatch", private]}},
+                      observation={"rss_since_stream_epoch": samples})
+        base = ("failed_checks=resource_samples failed_process_check=tree_clock_complete "
+                "daemon_tree_clock=tree_clock_unavailable cli_children=kernel_usage_mismatch")
+        raw.write_text(json.dumps(report))
+        self.assertEqual(summary("load", raw), base + " rss_medians_kib=27648,28672,29696")
+        for bad in (samples[1:], samples[:-1], samples[:20] + samples[22:],
+                    samples[:-1] + [[305, True]], samples[:-1] + [[305, private]], [[0, 1]] * 10001):
+            raw.write_text(json.dumps(report | {"observation": {"rss_since_stream_epoch": bad}}))
+            self.assertEqual(summary("load", raw), base)
+        raw.write_text(json.dumps(report | {"ok": True}))
+        self.assertNotIn("failed_process_check", summary("load", raw))
+
     def test_discovery_errors_before_and_after_the_full_report(self):
         class SmokeError(Exception):
             pass

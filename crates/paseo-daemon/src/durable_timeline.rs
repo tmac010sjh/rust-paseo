@@ -51,8 +51,46 @@ const TIMELINE_IDLE_UNLOAD: Duration = Duration::from_secs(60);
 #[derive(Clone)]
 struct FrozenRow {
     seq: u64,
-    row: Arc<TimelineRow>,
+    row: Arc<RetainedRow>,
     encoded_len: usize,
+}
+
+// Reuse the exact bytes already produced for cache accounting. Keep
+// receipts, structured values and unknown shapes fully materialized.
+enum RetainedRow {
+    Assistant(Box<[u8]>),
+    Full(TimelineRow),
+}
+
+impl RetainedRow {
+    fn new(row: TimelineRow, bytes: Vec<u8>) -> Self {
+        let entry = &row.entry;
+        if entry.item["type"] == "assistant_message"
+            && entry.item["text"].is_string()
+            && entry
+                .item
+                .as_object()
+                .is_some_and(|fields| fields.values().all(Value::is_string))
+            && entry.extra.iter().all(|(key, value)| {
+                matches!(key.as_str(), "provider" | "turnId" | "providerMessageId")
+                    && value.is_string()
+            })
+        {
+            Self::Assistant(bytes.into_boxed_slice())
+        } else {
+            Self::Full(row)
+        }
+    }
+
+    fn read(&self) -> Result<std::borrow::Cow<'_, TimelineRow>> {
+        use std::borrow::Cow;
+        match self {
+            Self::Full(row) => Ok(Cow::Borrowed(row)),
+            Self::Assistant(bytes) => serde_json::from_slice(bytes)
+                .map(Cow::Owned)
+                .map_err(|_| DispatchError::internal("Invalid retained assistant row")),
+        }
+    }
 }
 
 impl FrozenRow {
@@ -205,12 +243,13 @@ impl State {
         if self.head != 0 && row.seq != self.head + 1 {
             return Err(DispatchError::internal("Non-contiguous timeline history"));
         }
-        let encoded_len = serde_json::to_vec(&row).expect("JSON row").len();
+        let bytes = serde_json::to_vec(&row).expect("JSON row");
+        let encoded_len = bytes.len();
         self.head = row.seq;
         self.bytes += encoded_len;
         self.rows.push_back(FrozenRow {
             seq: row.seq,
-            row: Arc::new(row),
+            row: Arc::new(RetainedRow::new(row, bytes)),
             encoded_len,
         });
         while self.rows.len() > HISTORY || self.bytes > HISTORY_BYTES {
@@ -1156,7 +1195,12 @@ impl DurableTimeline {
                     0
                 };
                 for frozen in rows.iter().skip(skip) {
-                    if !page.push(&frozen.row)? {
+                    if actual_direction == "after"
+                        && cursor_seq.is_some_and(|seq| frozen.seq <= seq)
+                    {
+                        continue;
+                    }
+                    if !page.push(frozen.row.read()?.as_ref())? {
                         break;
                     }
                 }

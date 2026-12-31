@@ -383,6 +383,28 @@ async fn host_operator_title_can_only_resolve_a_visible_recipient() {
 }
 
 #[tokio::test]
+async fn host_operator_no_wait_displays_prefix_but_requires_exact_receipt() {
+    let id = "1c123abc-d580-4ac0-9dd1-abcd00001234";
+    for query in ["1c123ab", "1c123abc-d580", id] {
+        let args = ["send", query, "message", "--no-wait"];
+        let (out, calls) = attempt(json!({}), None, &args, id).await;
+        assert_eq!(out["agentId"], query);
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1]["agentId"], id);
+        let (bad, calls) = attempt_with_reply(
+            json!({}),
+            None,
+            &args,
+            Some(id),
+            json!({"send_agent_message_response":{"agentId":"1c123ab"}}),
+        )
+        .await;
+        assert_eq!(bad["error"]["code"], "PROTOCOL_ERROR");
+        assert_eq!(calls.len(), 2);
+    }
+}
+
+#[tokio::test]
 async fn host_operator_checks_wait_against_the_resolved_target_without_resending() {
     for (snapshot, valid) in [
         (json!({"id":"target"}), true),

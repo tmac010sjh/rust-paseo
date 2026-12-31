@@ -290,7 +290,28 @@ if [[ '${{ matrix.suite }}' == 'full' ]]; then
   done
 fi
 tmp="$(mktemp -d "$RUNNER_TEMP/qualification.XXXXXXXX")"
-trap 'rm -rf "$tmp"' EXIT
+initial_paranoid=
+cleanup_qualification() {
+  if [[ -n "$initial_paranoid" ]]; then
+    sudo -n /usr/sbin/sysctl -q -w "kernel.perf_event_paranoid=$initial_paranoid" || exit 1
+  fi
+  rm -rf "$tmp"
+}
+trap cleanup_qualification EXIT
+if [[ '${{ matrix.suite }}' != smoke ]]; then
+  check_task_clock() {
+    python3 -I -B -S scripts/benchlib/tree_clock.py --check
+  }
+  if ! check_task_clock; then
+    [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_JOB" == qualify ]]
+    previous="$(</proc/sys/kernel/perf_event_paranoid)"
+    [[ "$previous" =~ ^[2-9]$ ]]
+    initial_paranoid="$previous"
+    echo 'Task clock unavailable with the hosted image defaults. Enabling per-process counters for this suite.'
+    sudo -n /usr/sbin/sysctl -q -w kernel.perf_event_paranoid=1
+    check_task_clock || { echo '::error::Inherited task clock unavailable' >&2; exit 1; }
+  fi
+fi
 python3 -B scripts/qualification/gate/verify.py preflight \
   --arch "$ARCH" --suite ${{ matrix.suite }} --report "$tmp/report.json"
 preflight_sha256="$(sha256sum < "$tmp/preflight.json" | cut -d ' ' -f 1)"

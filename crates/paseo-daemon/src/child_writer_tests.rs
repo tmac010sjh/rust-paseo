@@ -519,3 +519,55 @@ async fn child_terminal_and_remove_updates_release_activity_even_across_resubscr
 
 #[path = "child_reload_tests.rs"]
 mod child_reload_tests;
+
+#[tokio::test]
+async fn child_activity_overlaps_bounded_writer_barriers_and_preserves_order() {
+    use children::{ACTIVITY_IN_FLIGHT, collect_activity};
+    let (senders, mut queues): (Vec<_>, Vec<_>) =
+        (0..=ACTIVITY_IN_FLIGHT).map(|_| mpsc::channel(1)).unzip();
+    let mut activity = std::pin::pin!(collect_activity(senders.into_iter()));
+    assert!(futures_util::poll!(&mut activity).is_pending());
+    let mut replies = Vec::new();
+    for queue in &mut queues[..ACTIVITY_IN_FLIGHT] {
+        let Command::ChildActivity(reply) = queue.try_recv().unwrap() else {
+            panic!("expected activity request");
+        };
+        replies.push(reply);
+    }
+    assert!(queues[ACTIVITY_IN_FLIGHT].is_empty());
+    for (index, reply) in replies.into_iter().enumerate().rev() {
+        assert!(reply.send(Ok(vec![json!(index)])).is_ok());
+    }
+    assert!(futures_util::poll!(&mut activity).is_pending());
+    let Command::ChildActivity(last) = queues[ACTIVITY_IN_FLIGHT].try_recv().unwrap() else {
+        panic!("last writer was skipped");
+    };
+    assert!(last.send(Ok(vec![json!(ACTIVITY_IN_FLIGHT)])).is_ok());
+    let expected: Vec<_> = (0..=ACTIVITY_IN_FLIGHT).map(|index| json!(index)).collect();
+    assert_eq!(activity.await.unwrap(), expected);
+}
+
+#[tokio::test]
+async fn child_activity_propagates_writer_failure_and_cancels_other_receivers() {
+    let (failed, mut first) = mpsc::channel(1);
+    let (live, mut second) = mpsc::channel(1);
+    let mut activity = Box::pin(children::collect_activity([failed, live].into_iter()));
+    assert!(futures_util::poll!(&mut activity).is_pending());
+    let Command::ChildActivity(reply) = first.try_recv().unwrap() else {
+        panic!("expected first request");
+    };
+    let Command::ChildActivity(other) = second.try_recv().unwrap() else {
+        panic!("expected concurrent request");
+    };
+    assert!(reply.send(Err(DispatchError::conflict("busy"))).is_ok());
+    assert_eq!(activity.await.unwrap_err().message, "busy");
+    assert!(other.is_closed());
+
+    let (closed, reader) = mpsc::channel(1);
+    drop(reader);
+    assert!(
+        children::collect_activity(std::iter::once(closed))
+            .await
+            .is_err()
+    );
+}

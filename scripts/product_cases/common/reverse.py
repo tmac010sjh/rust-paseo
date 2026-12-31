@@ -31,11 +31,60 @@ def wire_index():
                   for direction, layer, name in entries)
 
 
+# The public Commander help for these commands matches the pinned Node CLI.
+# Only follow independently reviewed paths, never children parsed from help.
+PUBLIC_GROUPS = {
+    'terminal': ('ls', 'create', 'kill', 'capture', 'send-keys'),
+    'script': ('ls', 'start', 'stop'),
+}
+PUBLIC_PATHS = set(PUBLIC_GROUPS) | {
+    f'{group}.{leaf}' for group, leaves in PUBLIC_GROUPS.items() for leaf in leaves
+}
+
+
+def public_registration(path, output):
+    args = path.split('.')
+    lines = output.decode().splitlines()
+    usage = [line[7:] for line in lines if line.startswith('Usage: ')]
+    if len(usage) != 1 or not usage[0].startswith(' '.join(['paseo', *args]) + ' '):
+        raise ValueError('invalid public command usage')
+    flags = re.findall(r'^  (?:-., )?(--[a-z][a-z0-9-]*)\b', output.decode(), re.M)
+    children = []
+    if 'Commands:' in lines:
+        for row in lines[lines.index('Commands:') + 1:]:
+            child = re.fullmatch(r'  ([a-z][a-z0-9-]*)\s+.*', row)
+            if not child:
+                raise ValueError('invalid public subcommand')
+            if child[1] != 'help':
+                children.append(child[1])
+    if '--help' not in flags or len(set(flags)) != len(flags) or tuple(children) != PUBLIC_GROUPS.get(path, ()):
+        raise ValueError('incomplete public registration')
+    return dict(children=children, flags=flags, usage=usage[0], help_sha256=sha(output))
+
+
+def check_inherited(binary, args, help_bytes):
+    # These inherited options are accepted after a leaf, but not advertised
+    # in Node's public leaf help. Check parsing without dispatching an action.
+    for flag in ('--format', '--no-color', '--no-headers', '--quiet', '--version'):
+        value = '--format=json' if flag == '--format' else flag
+        good = invoke(binary, [*args, value, '--help'])
+        expected = b'0.21.0\n' if flag == '--version' else help_bytes
+        bad = invoke(binary, [*args, flag + '=bad', '--help'])
+        if (good.returncode or good.stderr or good.stdout != expected or
+                bad.returncode != 2 or bad.stdout or flag.encode() not in bad.stderr or b"'bad'" not in bad.stderr):
+            raise ValueError('inherited terminal or script option drift')
+
+
 def inspect_command(binary, path):
     args = path.split('.') if path != 'root' else []
     proc = invoke(binary, [*args, '--help'])
     if proc.returncode or proc.stderr:
         raise ValueError(f'candidate CLI registration not readable: {path}')
+    if path in PUBLIC_PATHS:
+        registration = public_registration(path, proc.stdout)
+        if len(args) == 2:
+            check_inherited(binary, args, proc.stdout)
+        return registration, registration['help_sha256']
     output = proc.stdout.decode()
     if path == 'daemon-serve' and '--listen <LISTEN>  [default: 127.0.0.1:0]' not in output:
         raise ValueError('unreviewed worker default listener')
@@ -84,6 +133,12 @@ def inventory(declared, actual, cli, ws, options):
     paths = declared['cli']
     if not paths or set(paths) - cli != {'doctor', 'daemon-serve'}:
         raise ValueError('unknown Rust-only entry or stale extension')
+    if ({p for p in paths if p.split('.')[0] in PUBLIC_GROUPS} != PUBLIC_PATHS or
+            any(tuple(paths[p]['children']) != PUBLIC_GROUPS.get(p, ()) or
+                set(paths[p]['flags']) != options[p] | {'--help'} or
+                len(paths[p]['flags']) != len(options[p]) + 1 or
+                not re.fullmatch('[a-f0-9]{64}', paths[p].get('help_sha256', '')) for p in PUBLIC_PATHS)):
+        raise ValueError('public command inventory drift')
     reachable = ['root', 'daemon-serve']  # hidden worker, pinned in args.rs
     for parent, command in paths.items():
         for child in command['children']:

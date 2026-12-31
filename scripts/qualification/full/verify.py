@@ -21,9 +21,9 @@ from product import extension_ids, register_products, review_history
 from python_leaf import public_fixture
 from run import check_registration, install, prepare, require_cases
 from runner import node_leaf, python_leaf, register_units
-from runtime import (CAT, FOLDER_COPY, FOLDER_IMPORTERS, FOLDER_TREE, PY, RESTART_TEMP_DIRS, ROOT,
+from runtime import (CAT, CLI_CRASH, FOLDER_COPY, FOLDER_IMPORTERS, FOLDER_TREE, PY, RESTART_TEMP_DIRS, ROOT,
                      SmokeError, bundle, cargo_diagnostic, cargo_location, check, checkout, decode,
-                     folder_import, git, pristine, restart_tempdirs, sdk_interrupt)
+                     folder_import, git, lifecycle_owners, pristine, restart_tempdirs, sdk_interrupt)
 from rust import (DOC_EVENT, FORMAT, LOAD_CASE, LOAD_GUARD, LOAD_SHARD, PROGRESS_SHARD, auth_profile,
                   binaries, cargo_lists, check_lists, check_load_lists, check_sources, doc_command,
                   doc_id, fixture_jobs, list_artifacts, listed, native_evidence, observed, pin,
@@ -53,6 +53,12 @@ def drift_controls(tree):
     check_registration(queue, ledger)
     check(not ledger.errors and ledger.plan == {line_cases.QUEUE_SHARD: (key,)}, 'wrong_queue_registration')
     reject('unknown_id', lambda: prepare(tree, {}, line_cases.QUEUE_SHARD + '#unknown'))
+    for path, (_, methods) in CLI_CRASH.items():
+        original = (root / path).read_bytes()
+        adapted = lifecycle_owners(path, original)
+        check(adapted.count(b'    reap();') == len(methods), 'missing_crash_check')
+        for drift in (original + b'// drift', adapted):
+            reject('cli_crash_fixture_drift', lambda: lifecycle_owners(path, drift))
     shared = root / FOLDER_TREE
     original = shared.read_bytes()
     try:
@@ -1749,19 +1755,29 @@ def guard_plan(tree, owners):
     # Exercise the mixed target with its real Cargo runner. Never supply a
     # historical package or request execution of an ignored test.
     stage = tree.base / 'listed-guard'
-    rows, listings = list_artifacts(tree, stage, '-p', 'paseo-daemon', '--test', 'release_load_diag',
-                                    *auth_profile())
-    row, = (r for r in rows if r['profile']['test'])
-    cwd = tree.root / 'crates/paseo-daemon'
-    check(row['manifest_path'] == str(cwd / 'Cargo.toml') and row['target']['kind'] == ['test'] and
-          row['target']['src_path'] == str(cwd / 'tests/release_load_diag.rs'), 'wrong_guard_target')
-    binary = tree.base / 'tests' / LOAD_SHARD
-    take_pinned(stage, row['executable'], binary)
-    executable = os.path.basename(row['executable'])
-    check(set(listings) == {executable} and not any(stage.iterdir()), 'guard_listing_mismatch')
+    lifecycle = 'rust:paseo-cli:test:lifecycle'
+    targets = {'release_load_diag': LOAD_SHARD, 'lifecycle': lifecycle}
+    rows, listings = list_artifacts(tree, stage, '-p', 'paseo-daemon', '-p', 'paseo-cli',
+                                   '--test', 'release_load_diag', '--test', 'lifecycle', *auth_profile())
     part = Ledger()
-    register_target(tree, part, owners, LOAD_SHARD, binary, cwd, 'test', False, listings[executable])
-    require_registered(part, {LOAD_SHARD})
+    for row in rows:
+        if not row['profile']['test']:
+            continue
+        name = row['target']['name']
+        check(name in targets, 'wrong_guard_target')
+        shard = targets.pop(name)
+        cwd = tree.root / 'crates' / shard.split(':')[1]
+        check(row['manifest_path'] == str(cwd / 'Cargo.toml') and row['target']['kind'] == ['test'] and
+              row['target']['src_path'] == str(cwd / 'tests' / (name + '.rs')), 'wrong_guard_target')
+        binary = tree.base / 'tests' / shard
+        take_pinned(stage, row['executable'], binary)
+        executable = os.path.basename(row['executable'])
+        register_target(tree, part, owners, shard, binary, cwd, 'test', False, listings.pop(executable))
+    check(not targets and not listings and not any(stage.iterdir()), 'guard_listing_mismatch')
+    require_registered(part, {LOAD_SHARD, lifecycle})
+    names = {key.partition('#')[2].split('::')[-1] for key in part.plan[lifecycle]}
+    check(all(method in names
+              for _, methods in CLI_CRASH.values() for method in methods), 'missing_crash_case')
     return part, None
 
 

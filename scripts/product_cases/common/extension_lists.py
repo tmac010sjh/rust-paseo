@@ -40,6 +40,28 @@ STEPS = [
 ]
 
 
+MANAGER = 'fixture-manager'
+
+
+def host_summary(row):
+    rid = row['registrationId']
+    return dict(registrationId=rid, serverId=row['serverId'], label=row['label'],
+                source=dict(id='local', key=rid), metadata=row.get('metadata', {}),
+                enabled=row['enabled'], status=row['status'], targetDescription='local fixture',
+                lastOnlineAt=None, nextRetryAt=None, error=None)
+
+
+def host_directory(rows):
+    return {'self': {'serverId': MANAGER}, 'hosts': [host_summary(row) for row in rows]}
+
+
+def stop_error(agent, pid):
+    details = (f'phase=cancel_agent; currentAgent={agent}; confirmedStopped=[]; '
+               f'requestPrefix=cli-{pid}-; inspect the target and retry stop to confirm termination')
+    error = dict(code='action_refused', message='Fixture refused', details=details)
+    return (json.dumps(dict(error=error), indent=2) + '\n').encode()
+
+
 def fixture(group):
     page = dict(hasMore=False, nextCursor=None)
     if group == 'agent':
@@ -69,12 +91,23 @@ def fixture(group):
     if group == 'host':
         rows = [dict(registrationId='h1', label='甲', serverId='srv_a', enabled=False, status='disabled'),
                 dict(registrationId='h2', label='Beta', serverId='srv_b', enabled=False, status='disabled')]
-        return dict(type='hosts.list.request'), 'hosts.list.response', dict(directory=dict(hosts=rows)), rows
+        return dict(type='hosts.list.request'), 'hosts.list.response', dict(directory=host_directory(rows)), [host_summary(row) for row in rows]
     raise ValueError('unreviewed Rust list path')
 
 
 def scalar(value):
     return json.dumps(value, ensure_ascii=False)
+
+
+def yaml(value, indent=''):
+    pairs = value.items() if isinstance(value, dict) else enumerate(value)
+    for key, child in pairs:
+        head = indent + (scalar(key) + ':' if isinstance(value, dict) else '-')
+        if child and isinstance(child, (list, dict)):
+            yield head
+            yield from yaml(child, indent + '  ')
+        else:
+            yield head + ' ' + json.dumps(child, ensure_ascii=False, separators=(',', ':'))
 
 
 def render(group, rows, fmt):
@@ -83,8 +116,7 @@ def render(group, rows, fmt):
     if fmt == 'json':
         return json.dumps(rows, ensure_ascii=False, indent=2)
     if fmt == 'yaml':
-        # Only flat scalar records and the empty labels object occur here.
-        return '\n'.join('-\n' + '\n'.join(f'  {scalar(k)}: {scalar(row[k])}' for k in row) for row in rows)
+        return '\n'.join(yaml(rows))
     if fmt == 'ids':
         return '\n'.join(row[key] for row in rows)
     if fmt not in ('table', 'body'):
@@ -162,12 +194,20 @@ def exchange(listener, pid, calls, cwd):
     with conn, conn.makefile('rb') as stream:
         conn.settimeout(6)
         read_cli_hello(stream, conn, pid)
-        reply(conn, 'status', status='server_info', protocolVersion=1, version='0.21.0')
+        hello = dict(status='server_info', protocolVersion=1, version='0.21.0')
+        if calls[0][0]['type'].startswith('hosts.'):
+            hello.update(serverId=MANAGER, features=dict(connectedHosts=True))
+        if calls[-1][0]['type'] == 'send_agent_message_request':
+            hello.update(features=dict(nonAgentMessageQueue=True))
+        reply(conn, 'status', **hello)
         trace = []
         for n, (request, (kind, fields)) in enumerate(calls, 1):
             frame = receive(stream)
             key = f'cli-{pid}-{n}'
             check_request(frame, request, key, cwd)
+            if kind == 'send_agent_message_response':
+                fields = dict(fields, accepted=True, agentId=request['agentId'],
+                              messageId=frame['message']['messageId'])
             reply(conn, kind, requestId=key, **fields)
             trace.extend([frame['message']['type'], kind])
         if stream.read(1) not in (b'', b'\x88'):
@@ -212,6 +252,13 @@ def probe(binary, meta, calls, outputs):
             raise RuntimeError('unexpected second list connection')
         unchanged = (list(root.iterdir()) == [home] and not home.is_symlink() and not any(home.iterdir())
                      and before == (home.stat().st_ctime_ns, root.stat().st_ctime_ns))
+        if meta['behavior_id'] == 'rust:cli:agent.stop' and meta['scenario'] == 'refused':
+            agent = calls[-1][0]['agentId']
+            # Only normalize after validating the complete live PID-bound diagnostic.
+            if err == stop_error(agent, proc.pid):
+                err = stop_error(agent, '$PID')
+            else:
+                unchanged = False
         row = dict(meta, exit_code=proc.returncode, stdout_sha256=sha(out), stderr_sha256=sha(err),
                    trace=trace, unchanged=unchanged)
         row['assertion_ok'] = valid(row, outputs)

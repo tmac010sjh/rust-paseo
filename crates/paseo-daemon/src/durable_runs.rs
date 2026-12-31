@@ -29,7 +29,11 @@ impl State {
     ) -> Result<bool> {
         let mut found = None;
         for frozen in self.rows.iter().rev() {
-            found = receipt_fingerprint(&frozen.row, &key);
+            // A plain assistant message cannot be a user or tool receipt.
+            let RetainedRow::Full(row) = frozen.row.as_ref() else {
+                continue;
+            };
+            found = receipt_fingerprint(row, &key);
             if found.is_some() {
                 break;
             }

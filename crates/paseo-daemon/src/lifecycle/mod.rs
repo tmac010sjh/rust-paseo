@@ -20,6 +20,33 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+/// Create the executable's daemon runtime before any worker threads start.
+/// Short-lived CLI calls and embedded servers keep their own allocator policy.
+pub fn daemon_runtime(workers: usize) -> io::Result<tokio::runtime::Runtime> {
+    #[cfg(all(target_os = "linux", target_env = "gnu", not(feature = "mimalloc")))]
+    {
+        // A stream moves between Tokio and blocking workers. One mostly empty
+        // glibc arena per thread otherwise retains pages across those handoffs.
+        let tunables = std::env::var_os("GLIBC_TUNABLES");
+        let explicit = std::env::var_os("MALLOC_ARENA_MAX").is_some()
+            || std::env::var_os("MALLOC_TRIM_THRESHOLD_").is_some()
+            || tunables.as_ref().is_some_and(|v| {
+                v.to_string_lossy()
+                    .split(':')
+                    .any(|s| s.starts_with("glibc.malloc."))
+            });
+        // SAFETY: fixed glibc option and positive integer, no borrowed memory.
+        // Both executable entrypoints call this before starting the runtime.
+        if !explicit {
+            unsafe { libc::mallopt(libc::M_ARENA_MAX, 2) };
+        }
+    }
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(workers)
+        .enable_all()
+        .build()
+}
+
 fn private_options() -> OpenOptions {
     let mut options = OpenOptions::new();
     options

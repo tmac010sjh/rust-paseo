@@ -84,7 +84,7 @@ fn execute(cli: Cli) -> Result<bool, CliError> {
         .map(PathBuf::from)
         .unwrap_or_else(|| user_home.join(".paseo"));
     // One event loop is enough for a short CLI request; daemon workers use native Tokio threads.
-    let mut builder = if matches!(
+    let runtime = if matches!(
         command,
         Command::DaemonServe { .. }
             | Command::Daemon {
@@ -94,16 +94,13 @@ fn execute(cli: Cli) -> Result<bool, CliError> {
                 }
             }
     ) {
-        let mut builder = tokio::runtime::Builder::new_multi_thread();
-        builder.worker_threads(4);
-        builder
+        paseo_daemon::lifecycle::daemon_runtime(4)
     } else {
         tokio::runtime::Builder::new_current_thread()
-    };
-    let runtime = builder
-        .enable_all()
-        .build()
-        .map_err(|_| CliError::new("RUNTIME_FAILED", "Cannot initialize runtime"))?;
+            .enable_all()
+            .build()
+    }
+    .map_err(|_| CliError::new("RUNTIME_FAILED", "Cannot initialize runtime"))?;
     if let Command::DaemonServe { listen } = command {
         let DaemonTarget::Local { home } = target else {
             unreachable!()

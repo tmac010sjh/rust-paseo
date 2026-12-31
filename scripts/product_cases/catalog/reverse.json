@@ -354,6 +354,8 @@
   "cli": {
     "root": {
       "children": [
+        "terminal",
+        "script",
         "run",
         "ls",
         "logs",
@@ -1157,6 +1159,153 @@
         "--help"
       ],
       "usage": "rust-paseo agent import [OPTIONS] --provider <PROVIDER> <ID>"
+    },
+    "terminal": {
+      "children": [
+        "ls",
+        "create",
+        "kill",
+        "capture",
+        "send-keys"
+      ],
+      "flags": [
+        "--format",
+        "--json",
+        "--quiet",
+        "--no-headers",
+        "--no-color",
+        "--host",
+        "--home",
+        "--version",
+        "--help"
+      ],
+      "usage": "paseo terminal [options] [command]",
+      "help_sha256": "49de608b19307f9ef8caf71961de32b2f8ee20c9076a8ddf7fdf6ba126ff4029"
+    },
+    "terminal.ls": {
+      "children": [],
+      "flags": [
+        "--all",
+        "--workspace",
+        "--cwd",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo terminal ls [options]",
+      "help_sha256": "f4a6f27c230a2761fb008fc143be1fbf7652f60d850a5e05c1cc93905a0ed318"
+    },
+    "terminal.create": {
+      "children": [],
+      "flags": [
+        "--workspace",
+        "--cwd",
+        "--name",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo terminal create [options]",
+      "help_sha256": "39dec59af0f03cdcbb76128091ce1ec962814b897e4adf3e18c865b070942d87"
+    },
+    "terminal.kill": {
+      "children": [],
+      "flags": [
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo terminal kill [options] <terminal-id>",
+      "help_sha256": "37c7d625f5ef8de8b0b941ff1b05c9cf31d973557ef9e23ed73c527ccc04d033"
+    },
+    "terminal.capture": {
+      "children": [],
+      "flags": [
+        "--start",
+        "--end",
+        "--scrollback",
+        "--ansi",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo terminal capture [options] <terminal-id>",
+      "help_sha256": "0b8879f7a8b213545c38dda8a02f253101f30304b7b8225f80411d2645f89d85"
+    },
+    "terminal.send-keys": {
+      "children": [],
+      "flags": [
+        "--literal",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo terminal send-keys [options] <terminal-id> <keys...>",
+      "help_sha256": "ceb7089c5b86961b1bc21078f32014edbc68fa1227290aa55989faaf8d8e38ab"
+    },
+    "script": {
+      "children": [
+        "ls",
+        "start",
+        "stop"
+      ],
+      "flags": [
+        "--format",
+        "--json",
+        "--quiet",
+        "--no-headers",
+        "--no-color",
+        "--host",
+        "--home",
+        "--version",
+        "--help"
+      ],
+      "usage": "paseo script [options] [command]",
+      "help_sha256": "c6324a5eb13c5a5dd028f5e554ccfcc1f9803e1b36d33707d8757f8cac470020"
+    },
+    "script.ls": {
+      "children": [],
+      "flags": [
+        "--cwd",
+        "--workspace",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo script ls [options]",
+      "help_sha256": "9e10c703f18d784d2ca25dcb7afbb206a01f904adcd1a73b1cb68a9dce96c4c7"
+    },
+    "script.start": {
+      "children": [],
+      "flags": [
+        "--cwd",
+        "--workspace",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo script start [options] <name>",
+      "help_sha256": "0a426f5af8e4f6455c460dbc4151b67c5b4089825594ffafdcbefe29dc93a63a"
+    },
+    "script.stop": {
+      "children": [],
+      "flags": [
+        "--cwd",
+        "--workspace",
+        "--json",
+        "--host",
+        "--home",
+        "--help"
+      ],
+      "usage": "paseo script stop [options] <name>",
+      "help_sha256": "03b722e02d21ed932e5153f5a3ad12c39cf874a0f3cd5d20bf9ad2db7c0cd787"
     }
   }
 }

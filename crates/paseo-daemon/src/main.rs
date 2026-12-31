@@ -108,10 +108,7 @@ fn main() {
         let Some(args) = args().map_err(str::to_owned)? else {
             return Ok(());
         };
-        let runtime = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(args.workers)
-            .enable_all()
-            .build()
+        let runtime = paseo_daemon::lifecycle::daemon_runtime(args.workers)
             .map_err(|_| "runtime initialization failed")?;
         runtime.block_on(run(args))
     })();

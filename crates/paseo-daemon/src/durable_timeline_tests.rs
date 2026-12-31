@@ -694,7 +694,7 @@ async fn receipt_survives_hot_window_eviction_and_restart_without_loading_all_hi
         snapshot
             .rows
             .iter()
-            .all(|frozen| frozen.row.seq == frozen.seq)
+            .all(|frozen| frozen.row.read().unwrap().seq == frozen.seq)
     );
     assert!(
         timeline
@@ -1068,3 +1068,45 @@ mod admission_storage_tests;
 
 #[path = "timeline_generation_tests.rs"]
 mod timeline_generation_tests;
+
+#[test]
+fn retained_assistant_bytes_round_trip_without_compacting_receipts() {
+    let mut state = State::new(None, None);
+    let mut row = TimelineRow {
+        seq: 1,
+        entry: TimelineEntry {
+            timestamp: now(),
+            item: json!({"type":"assistant_message", "text":"甲\n🙂", "other":"extra"}),
+            extra: BTreeMap::from([
+                ("turnId".into(), json!("turn-1")),
+                ("provider".into(), json!("pi")),
+            ]),
+        },
+    };
+    state.retain(row.clone()).unwrap();
+    let first = state.rows[0].clone();
+    let RetainedRow::Assistant(bytes) = first.row.as_ref() else {
+        panic!("ordinary assistant output should keep the encoded row");
+    };
+    assert_eq!(bytes.len(), state.bytes);
+    assert_eq!(bytes.as_ref(), serde_json::to_vec(&row).unwrap());
+    assert_eq!(first.row.read().unwrap().as_ref(), &row);
+    row.seq = 2;
+    row.entry.item = json!({"type":"user_message","clientMessageId":"keep"});
+    state.retain(row.clone()).unwrap();
+    assert!(matches!(state.rows[1].row.as_ref(), RetainedRow::Full(_)));
+    row.seq = 3;
+    row.entry.item = json!({"type":"assistant_message","text":"rich","meta":{"n":1.0}});
+    state.retain(row.clone()).unwrap();
+    assert!(matches!(state.rows[2].row.as_ref(), RetainedRow::Full(_)));
+    row.seq = 4;
+    row.entry.item = json!({"type":"tool_call","name":"send"});
+    row.entry
+        .extra
+        .insert("messageFingerprint".into(), json!("abc"));
+    state.retain(row.clone()).unwrap();
+    assert!(matches!(state.rows[3].row.as_ref(), RetainedRow::Full(_)));
+    state.unload();
+    assert_eq!(first.row.read().unwrap().seq, 1);
+    assert!(RetainedRow::Assistant(Box::new([])).read().is_err());
+}
