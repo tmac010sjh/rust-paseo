@@ -55,6 +55,10 @@ CI_FAILED_BINARIES = {
         ("4261fd8c7e55ebe20cf9ff526fd82dd4005f2c0d", "x86_64-unknown-linux-gnu"),
     "7f3f9c91c5ca89ebc6e6d626755b4849a2df08f8305f254f4d542c4c3b651506":
         ("4261fd8c7e55ebe20cf9ff526fd82dd4005f2c0d", "aarch64-unknown-linux-gnu"),
+    "44b7a0873dbc2b4a5e99b1a0ee54d910b552e2fb831b3ed76c24c0fe1ea40eb3":
+        ("1843dc397e2d52877a4c43ce12ae0f92053a4e9d", "aarch64-unknown-linux-gnu"),
+    "b7d172c28656bd7b3a8de271951392d694fef58225235403ec2dbf407695921d":
+        ("1843dc397e2d52877a4c43ce12ae0f92053a4e9d", "x86_64-unknown-linux-gnu"),
 }
 
 

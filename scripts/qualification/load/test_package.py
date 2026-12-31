@@ -403,7 +403,8 @@ class NativePackageTests(unittest.TestCase):
         self.assertEqual(binaries, local.union(run.CI_FAILED_BINARIES))
 
     def test_failed_ci_pair_pins_real_elf_bytes_separately_from_local_diagnostics(self):
-        for source, run_id in [('977e235c', '52970126889'), ('4261fd8c', '52989781571')]:
+        for source, run_id in [
+                ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
