@@ -1,0 +1,73 @@
+{
+  "kind": "candidate_archives_and_job_diagnostics",
+  "admissible": false,
+  "sha": "4261fd8c7e55ebe20cf9ff526fd82dd4005f2c0d",
+  "run_id": "52989781571",
+  "run_attempt": 1,
+  "packages": {
+    "aarch64-unknown-linux-gnu": {
+      "archive_sha256": "819d5f1dde1a10226fab5d2202c6d264de2ffa3be3d73a813f020c1f44b9ef05",
+      "binary_sha256": "7f3f9c91c5ca89ebc6e6d626755b4849a2df08f8305f254f4d542c4c3b651506",
+      "runner": "ubuntu-24.04-arm",
+      "build_job": 164069173144,
+      "qualification_job": 164075510992,
+      "package_artifact": {
+        "artifact_id": 18340426981,
+        "zip_sha256": "25f205dde77cb67a3ce39166a2e05972d39cc1adcda09d6e900d75d329cbadbe"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18340782897,
+        "zip_sha256": "0ef2b3ad5c9d9d5ea504a9226707de3ae468b7b42d027875964e2e2286896822"
+      },
+      "smoke_passed": 21,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 32,
+        "failed": 1,
+        "skipped": 0,
+        "reported_labels": [
+          "rss_stable"
+        ],
+        "rss_medians_kib": [
+          54464,
+          54736,
+          54812
+        ]
+      },
+      "formal_load_report": null
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive_sha256": "2236b169a2ec68f3a430dca27adafcb7a13b50e53a1ca5e5556862cfdc9ca8a2",
+      "binary_sha256": "623fe4c312b9c894968b95628b95c974d96f1e41f27a1d818d4e034b934527b9",
+      "runner": "ubuntu-24.04",
+      "build_job": 164069172889,
+      "qualification_job": 164075510906,
+      "package_artifact": {
+        "artifact_id": 18341121558,
+        "zip_sha256": "5fa1ccda7cf4b315ce9a2ad8e44c473dd301ecd7de3eda6b40433b968c45fe11"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18339329672,
+        "zip_sha256": "da7f266d2f5c857cde21b017abae623240891433941d992941f8a7832c2aa3f8"
+      },
+      "smoke_passed": 21,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 32,
+        "failed": 1,
+        "skipped": 0,
+        "reported_labels": [
+          "rss_stable"
+        ],
+        "rss_medians_kib": [
+          61440,
+          61576,
+          61780
+        ]
+      },
+      "formal_load_report": null
+    }
+  }
+}

@@ -403,37 +403,46 @@ class NativePackageTests(unittest.TestCase):
         self.assertEqual(binaries, local.union(run.CI_FAILED_BINARIES))
 
     def test_failed_ci_pair_pins_real_elf_bytes_separately_from_local_diagnostics(self):
-        record = run.load_json(HERE / 'evidence/measured-ci-977e235c.json')
-        self.assertEqual((record['run_id'], record['run_attempt']), ('52970126889', 1))
-        self.assertIs(record['admissible'], False)
-        self.assertEqual(set(record['packages']), set(TARGETS))
-        local = {row['package_binary_sha256'] for row in verify.measured_failures()}
-        for package in record['packages'].values():
-            digest = package['binary_sha256']
-            self.assertNotIn(digest, local)
-            self.assertNotIn(package['archive_sha256'], measured_binaries())
-            self.assertIsNone(package['formal_load_report'])
-            self.assertEqual(package['load']['reported_labels'], ['rss_stable'])
-            with self.assertRaises(run.PreviouslyMeasuredBinary):
-                run.reject_measured_binary(digest)
+        for source, run_id in [('977e235c', '52970126889'), ('4261fd8c', '52989781571')]:
+            record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
+            self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
+            self.assertTrue(record['sha'].startswith(source))
+            self.assertIs(record['admissible'], False)
+            self.assertEqual(set(record['packages']), set(TARGETS))
+            local = {row['package_binary_sha256'] for row in verify.measured_failures()}
+            for package in record['packages'].values():
+                digest = package['binary_sha256']
+                self.assertNotIn(digest, local)
+                self.assertNotIn(package['archive_sha256'], measured_binaries())
+                self.assertIsNone(package['formal_load_report'])
+                self.assertEqual(package['load']['reported_labels'], ['rss_stable'])
+                with self.assertRaises(run.PreviouslyMeasuredBinary):
+                    run.reject_measured_binary(digest)
 
     def test_ci_pair_cannot_lose_a_target_or_substitute_archive_hashes(self):
-        record = run.load_json(HERE / 'evidence/measured-ci-977e235c.json')
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            path = root / 'measured-ci-977e235c.json'
-            with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
-                verify.measured_ci_pairs(root)
-            for triple in TARGETS:
-                package = record['packages'].pop(triple)
-                path.write_text(json.dumps(record))
+            for original in (HERE / 'evidence').glob('measured-ci-*.json'):
+                (root / original.name).write_bytes(original.read_bytes())
+            self.assertEqual(verify.measured_ci_pairs(root), run.CI_FAILED_BINARIES)
+            for path in sorted(root.glob('measured-ci-*.json')):
+                saved = path.read_bytes()
+                record = json.loads(saved)
+                path.unlink()
                 with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
                     verify.measured_ci_pairs(root)
-                record['packages'][triple] = dict(package, binary_sha256=package['archive_sha256'])
-                path.write_text(json.dumps(record))
-                with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
-                    verify.measured_ci_pairs(root)
-                record['packages'][triple] = package
+                for triple in TARGETS:
+                    package = record['packages'].pop(triple)
+                    path.write_text(json.dumps(record))
+                    with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                        verify.measured_ci_pairs(root)
+                    record['packages'][triple] = dict(package, binary_sha256=package['archive_sha256'])
+                    path.write_text(json.dumps(record))
+                    with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                        verify.measured_ci_pairs(root)
+                    record['packages'][triple] = package
+                path.write_bytes(saved)
+                self.assertEqual(verify.measured_ci_pairs(root), run.CI_FAILED_BINARIES)
 
     def test_round38_elf_is_pinned_separately_from_the_withdrawn_archives(self):
         local = run.load_json(HERE / 'evidence/local-arm64-3bee3aac.json')
