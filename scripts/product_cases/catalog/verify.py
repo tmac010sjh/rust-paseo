@@ -220,8 +220,12 @@ def check_legacy(plan, binary, current_oracle):
     missing = {'cli:hub.run', 'cli:plugin.require', 'cli:plugin.unrequire'}
     api_count = sum(i['behavior_id'].startswith('legacy:api:') for i in old)
     config_count = sum(i['behavior_id'].startswith('legacy:config:') for i in old)
+    history = {i['behavior_id'] for i in plan if i['behavior_id'].startswith('history:')}
+    old_history = {i['behavior_id'].removeprefix('legacy:') for i in old
+                   if i['behavior_id'].startswith('legacy:history:')}
     if (historical != current - missing or api_count != 699 or config_count != 150
-            or len(historical) + len(wires) + api_count + config_count + 33 != len(old)):
+            or len(history) != 39 or old_history != history
+            or len(historical) + len(wires) + api_count + config_count + len(old_history) != len(old)):
         raise AssertionError('unreviewed historical path changes')
     cases = [c for i in old for c in i['cases']]
     ids = {c['case_id'] for c in cases}

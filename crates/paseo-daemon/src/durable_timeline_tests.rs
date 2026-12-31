@@ -1110,3 +1110,61 @@ fn retained_assistant_bytes_round_trip_without_compacting_receipts() {
     assert_eq!(first.row.read().unwrap().seq, 1);
     assert!(RetainedRow::Assistant(Box::new([])).read().is_err());
 }
+
+#[test]
+fn assistant_history_only_recycles_exclusive_evicted_rows() {
+    let mut state = State::new(None, None);
+    let message = |seq, text: &str| TimelineRow {
+        seq,
+        entry: TimelineEntry {
+            timestamp: "2026-12-01T00:00:00.000Z".into(),
+            item: json!({"type":"assistant_message","text":text}),
+            extra: BTreeMap::new(),
+        },
+    };
+    let buffer = |entry: &FrozenRow| match entry.row.as_ref() {
+        RetainedRow::Assistant(bytes) => bytes.as_ptr(),
+        RetainedRow::Full(_) => panic!("expected plain assistant"),
+    };
+    // All sequence numbers have the same encoded width.
+    for seq in 1000..1000 + HISTORY as u64 {
+        state.retain(message(seq, "abc")).unwrap();
+    }
+    let start = 1000 + HISTORY as u64;
+    let owner = Arc::as_ptr(&state.rows[0].row);
+    let bytes = buffer(&state.rows[0]);
+    let pinned = state.rows[1].clone();
+    state.retain(message(start, "xyz")).unwrap();
+    let last = state.rows.back().unwrap();
+    assert_eq!(Arc::as_ptr(&last.row), owner);
+    assert_eq!(buffer(last), bytes);
+    assert_eq!(last.row.read().unwrap().as_ref(), &message(start, "xyz"));
+    state.retain(message(start + 1, "xyz")).unwrap();
+    assert!(!Arc::ptr_eq(&state.rows.back().unwrap().row, &pinned.row));
+    assert_eq!(pinned.row.read().unwrap().as_ref(), &message(1001, "abc"));
+    for (i, text) in ["新消息".repeat(500), String::new()]
+        .into_iter()
+        .enumerate()
+    {
+        let row = message(start + 2 + i as u64, &text);
+        state.retain(row.clone()).unwrap();
+        let last = state.rows.back().unwrap();
+        assert_eq!(last.encoded_len(), serde_json::to_vec(&row).unwrap().len());
+        assert_eq!(last.row.read().unwrap().as_ref(), &row);
+    }
+    let mut receipt = message(start + 4, "xyz");
+    receipt
+        .entry
+        .extra
+        .insert("messageFingerprint".into(), json!("keep"));
+    state.retain(receipt.clone()).unwrap();
+    let last = state.rows.back().unwrap();
+    assert!(matches!(last.row.as_ref(), RetainedRow::Full(_)));
+    assert_eq!(last.row.read().unwrap().as_ref(), &receipt);
+    assert_eq!(state.rows.len(), HISTORY);
+    assert_eq!(state.rows[0].seq, 1005);
+    assert_eq!(
+        state.bytes,
+        state.rows.iter().map(FrozenRow::encoded_len).sum::<usize>()
+    );
+}

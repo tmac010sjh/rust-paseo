@@ -125,4 +125,5 @@ def check_history(plan, binary, oracle, rejects, *, legacy=False):
     if 'agents' not in report(failed)['no_dual_success']:
         raise AssertionError('send refusal counted as successful action')
     print(f'real {LEGACY_VERSION if legacy else VERSION} CLI prompt file: {summary["matched"]}/8 matched, '
-          '33 incident sources and 36 open replays checked', flush=True)
+          f'{len(history)} incident sources and {summary["unimplemented_count"]} open replays checked',
+          flush=True)

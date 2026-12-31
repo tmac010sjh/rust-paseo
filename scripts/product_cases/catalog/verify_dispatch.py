@@ -1,4 +1,6 @@
 """Break ownership and evidence accounting without synthesizing a successful peer."""
+from collections import Counter
+
 import dispatch
 import run
 
@@ -17,7 +19,12 @@ def check_dispatch(plan, rejects):
     shortened = dict(root, cases=root['cases'][:-1])
     rejects('missing case in full plan', run.select, [shortened, *plan[1:]], 'all')
     ids = [name for i in plan for name in i.get('pending_case_ids', {}).values()]
-    if (len(ids) != (2667 if legacy else 2908) or len(set(ids)) != len(ids)
+    # Keep the independent review by source, including all 42 history replays.
+    expected = (dict(cli=1028, ws=525, api=709, config=369, history=42) if legacy else
+                dict(cli=1055, ws=550, api=853, config=414, history=42))
+    counts = Counter(i['behavior_id'].removeprefix('legacy:').split(':', 1)[0]
+                     for i in plan for _ in i.get('pending_case_ids', {}))
+    if (counts != expected or len(set(ids)) != len(ids)
             or len(ids) != sum(len(i['unimplemented']) for i in plan)
             or not set(ids).isdisjoint(c['case_id'] for i in plan for c in i['cases'])):
         raise AssertionError('pending IDs lost or counted as executed')

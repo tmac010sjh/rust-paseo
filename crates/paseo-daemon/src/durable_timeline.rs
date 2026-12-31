@@ -63,9 +63,9 @@ enum RetainedRow {
 }
 
 impl RetainedRow {
-    fn new(row: TimelineRow, bytes: Vec<u8>) -> Self {
+    fn plain_assistant(row: &TimelineRow) -> bool {
         let entry = &row.entry;
-        if entry.item["type"] == "assistant_message"
+        entry.item["type"] == "assistant_message"
             && entry.item["text"].is_string()
             && entry
                 .item
@@ -75,11 +75,6 @@ impl RetainedRow {
                 matches!(key.as_str(), "provider" | "turnId" | "providerMessageId")
                     && value.is_string()
             })
-        {
-            Self::Assistant(bytes.into_boxed_slice())
-        } else {
-            Self::Full(row)
-        }
     }
 
     fn read(&self) -> Result<std::borrow::Cow<'_, TimelineRow>> {
@@ -94,6 +89,36 @@ impl RetainedRow {
 }
 
 impl FrozenRow {
+    fn encode(row: TimelineRow, evicted: Option<Self>) -> Self {
+        let seq = row.seq;
+        if RetainedRow::plain_assistant(&row) {
+            // Only recycle a slot already outside the history window. A pinned
+            // snapshot must keep its exact bytes until the last reader exits.
+            if let Some(mut slot) = evicted
+                && let Some(RetainedRow::Assistant(buffer)) = Arc::get_mut(&mut slot.row)
+            {
+                let mut bytes = std::mem::take(buffer).into_vec();
+                bytes.clear();
+                serde_json::to_writer(&mut bytes, &row).expect("JSON row");
+                slot.seq = seq;
+                slot.encoded_len = bytes.len();
+                *buffer = bytes.into_boxed_slice();
+                return slot;
+            }
+            let bytes = serde_json::to_vec(&row).expect("JSON row");
+            return Self {
+                seq,
+                encoded_len: bytes.len(),
+                row: Arc::new(RetainedRow::Assistant(bytes.into_boxed_slice())),
+            };
+        }
+        Self {
+            seq,
+            encoded_len: serde_json::to_vec(&row).expect("JSON row").len(),
+            row: Arc::new(RetainedRow::Full(row)),
+        }
+    }
+
     fn encoded_len(&self) -> usize {
         self.encoded_len
     }
@@ -243,16 +268,18 @@ impl State {
         if self.head != 0 && row.seq != self.head + 1 {
             return Err(DispatchError::internal("Non-contiguous timeline history"));
         }
-        let bytes = serde_json::to_vec(&row).expect("JSON row");
-        let encoded_len = bytes.len();
-        self.head = row.seq;
-        self.bytes += encoded_len;
-        self.rows.push_back(FrozenRow {
-            seq: row.seq,
-            row: Arc::new(RetainedRow::new(row, bytes)),
-            encoded_len,
-        });
-        while self.rows.len() > HISTORY || self.bytes > HISTORY_BYTES {
+        let evicted = if self.rows.len() == HISTORY {
+            let oldest = self.rows.pop_front().expect("full history");
+            self.bytes -= oldest.encoded_len();
+            Some(oldest)
+        } else {
+            None
+        };
+        let frozen = FrozenRow::encode(row, evicted);
+        self.head = frozen.seq;
+        self.bytes += frozen.encoded_len();
+        self.rows.push_back(frozen);
+        while self.bytes > HISTORY_BYTES {
             self.bytes -= self.rows.pop_front().expect("retained row").encoded_len();
         }
         Ok(())
