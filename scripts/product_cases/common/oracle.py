@@ -48,7 +48,9 @@ def runtime_base(base):
 def resolve_oracle(expected, *, legacy=False):
     mirror, local, version = ((LEGACY_MIRROR, LEGACY_LOCAL, LEGACY_VERSION)
                               if legacy else (MIRROR, LOCAL, VERSION))
-    mode = os.environ.get('PRODUCT_CASES_ORACLE', 'mirror' if mirror.is_dir() else 'npm')
+    mode = os.environ.get('PRODUCT_CASES_ORACLE')
+    if mode is None:
+        mode = 'mirror' if mirror.is_dir() else 'npm'
     if mode not in ('mirror', 'npm'):
         raise ValueError('PRODUCT_CASES_ORACLE must be mirror or npm')
     base = mirror if mode == 'mirror' else local

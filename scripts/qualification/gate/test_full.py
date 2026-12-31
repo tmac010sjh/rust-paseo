@@ -4,6 +4,9 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import hashlib
+import importlib.util
+import os
+from unittest import mock
 import json
 import shutil
 from types import SimpleNamespace
@@ -24,6 +27,59 @@ Observation = namedtuple("Observation", "shard exit_code executed outcomes")
 
 
 class LedgerTests(unittest.TestCase):
+    def test_oracle_source_selection_respects_explicit_mode_for_both_profiles(self):
+        path = Path(__file__).resolve().parents[2] / "product_cases/common/oracle.py"
+        spec = importlib.util.spec_from_file_location("catalog_oracle", path)
+        oracle = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(oracle)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ), \
+                mock.patch.object(shutil, "which", return_value="node"):
+            mirror = Path(tmp) / "mirror"
+            is_dir = Path.is_dir
+
+            def deny_mirror(path):
+                if path == mirror:
+                    raise PermissionError
+                return is_dir(path)
+
+            for legacy, version in ((False, oracle.VERSION), (True, oracle.LEGACY_VERSION)):
+                with self.subTest(version=version):
+                    local = Path(tmp) / version
+                    oracle.MIRROR = oracle.LEGACY_MIRROR = mirror
+                    oracle.LOCAL = oracle.LEGACY_LOCAL = local
+                    pins = {}
+                    for name in oracle.PACKAGES:
+                        package = local / name
+                        package.mkdir(parents=True)
+                        (package / "package.json").write_text(json.dumps(
+                            {"name": "@getpaseo/" + name, "version": version}))
+                        pins[name] = oracle.package_digest(package)
+
+                    def resolve():
+                        return oracle.resolve_oracle(pins, legacy=legacy)
+
+                    with mock.patch.object(Path, "is_dir", deny_mirror):
+                        os.environ["PRODUCT_CASES_ORACLE"] = "npm"
+                        self.assertEqual(resolve(), ("node", local))
+                        for invalid in ("", "auto"):
+                            os.environ["PRODUCT_CASES_ORACLE"] = invalid
+                            with self.assertRaisesRegex(ValueError, "must be mirror or npm"):
+                                resolve()
+                        os.environ["PRODUCT_CASES_ORACLE"] = "mirror"
+                        with self.assertRaises(PermissionError):
+                            resolve()
+                    with self.assertRaisesRegex(ValueError, "missing Node or upstream tree"):
+                        resolve()
+                    del os.environ["PRODUCT_CASES_ORACLE"]
+                    self.assertEqual(resolve(), ("node", local))
+                    shutil.copytree(local, mirror)
+                    self.assertEqual(resolve(), ("node", mirror))
+                    os.environ["PRODUCT_CASES_ORACLE"] = "npm"
+                    (local / "cli/extra").write_text("drift")
+                    with self.assertRaisesRegex(ValueError, "source drift"):
+                        resolve()
+                    shutil.rmtree(mirror)
+
     def test_export_failure_identifies_profile_without_child_text_or_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

@@ -73,7 +73,7 @@
     "../common/obligations.py": "b05554e954837c5cc9e4cc5c6283d5f8efc20f48eb006ac6a30dc5c8dfbbbd23",
     "../common/browser_host.py": "5fffe41ea63b58d2bd7672ecee50e658e17b88a48a188c05ea5f71707b2f8eb4",
     "../common/browser-host.mjs": "f963a96aae17085e16585d57ada625b8ddaa732da80cc2cdf707ca66ba1759b0",
-    "../common/oracle.py": "87493aa3e683b47bbbc79960d98c42ad215cd33e8bf76e6f12fe3c3664474577",
+    "../common/oracle.py": "8f4451154b39781a14f9c144f1e57a775b003a041c6be1c7cc4c7d48a393ff5d",
     "../common/candidate.py": "190ab4565cfd1268f2970898ef77b77c0081e5bd9ae851f6f00a86bd73aab7bd",
     "../common/api.py": "d0aa5f533be57a243234aaf45b86397ec41d42d7f8418d50f9e7d55c2b295bf8",
     "../common/config.py": "b1da9e7dd7bac9bb707d204059893771ca30508932a582cf3e20e89f9665eae7",
