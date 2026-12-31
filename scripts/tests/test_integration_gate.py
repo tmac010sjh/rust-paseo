@@ -234,6 +234,33 @@ class MainlineTests(unittest.TestCase):
         self.assertEqual(output.getvalue(), "")
         self.assertIn("HEAD changed", errors.getvalue())
 
+    def test_plan_rejects_main_changes_even_with_identical_tree(self):
+        self.plan_inputs()
+        sibling = self.enterContext(tempfile.TemporaryDirectory())
+        gate.git("worktree", "add", "-qb", "main", sibling, "pi-dev/source")
+        gate.git("remote", "add", "origin", ".")
+        original = gate.is_ancestor
+
+        def change_main(sha, tip):
+            if change == "delete":
+                gate.git("-C", sibling, "update-ref", "-d", self.main)
+            else:
+                gate.git("-C", sibling, "fetch", "-q", "origin", "main")
+            return original(sha, tip)
+
+        for change in ("advance", "delete", "create"):
+            with self.subTest(change=change), patch.object(gate, "is_ancestor", change_main), \
+                    contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                if change == "create":
+                    gate.git("update-ref", "-d", self.main)
+                else:
+                    gate.git("update-ref", self.main, "HEAD")
+                self.assertEqual(gate.main(), 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("origin/main changed", errors.getvalue())
+                self.assertIn("rerun", errors.getvalue())
+
     def test_plan_rejects_a_deleted_ready_branch_or_advanced_integrated_branch(self):
         self.plan_inputs()
         ref = "refs/heads/pi-dev/source"
@@ -340,7 +367,7 @@ class GateTests(unittest.TestCase):
                   ("ls-files", "--others", "--exclude-standard"): self.untracked,
                   ("diff", "--name-only"): self.unstaged,
                   ("rev-parse", "HEAD"): self.head,
-                  ("rev-parse", "--verify", "refs/remotes/origin/main^{commit}"): self.origin_main,
+                  ("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}"): self.origin_main,
                   ("merge-base", "--is-ancestor", self.origin_main, self.head): "",
                   ("write-tree",): self.tree,
                   ("rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"): str(self.merge_head),

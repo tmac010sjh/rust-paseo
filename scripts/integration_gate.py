@@ -119,6 +119,14 @@ def resolve(branch):
     return result.stdout.strip() if result.returncode == 0 else None
 
 
+def main_tip():
+    result = git("rev-parse", "--verify", "--quiet", "refs/remotes/origin/main^{commit}", check=False)
+    if result.returncode == 1:
+        return None
+    result.check_returncode()
+    return result.stdout.strip()
+
+
 def is_ancestor(sha, tip="HEAD"):
     result = git("merge-base", "--is-ancestor", sha, tip, check=False)
     if result.returncode not in (0, 1):
@@ -172,10 +180,9 @@ def candidate():
         parents.append(source)
     # Remote-tracking refs are shared across worktrees. Another fetch can
     # advance main without changing this worktree's HEAD, index or MERGE_HEAD.
-    main = git("rev-parse", "--verify", "refs/remotes/origin/main^{commit}", check=False)
-    if main.returncode:
+    origin_main = main_tip()
+    if origin_main is None:
         raise IntegrationError("cannot resolve origin/main; run git fetch origin main before the gate")
-    origin_main = main.stdout.strip()
     if origin_main not in parents and not is_ancestor(origin_main, head):
         raise IntegrationError(f"merge origin/main ({origin_main}) into the integration branch first")
     return {"tree": git("write-tree").stdout.strip(), "parents": parents, "origin_main": origin_main}
@@ -278,12 +285,15 @@ def main():
         state_bytes = args.state.read_bytes()
         # A long scan must classify every source against the same integration commit.
         head = git("rev-parse", "--verify", "HEAD").stdout.strip()
+        origin_main = main_tip()
         result = integration_plan(json.loads(config_bytes), json.loads(state_bytes), resolve,
                                   lambda sha: is_ancestor(sha, head))
         result["head"] = head
         result["config_sha256"] = hashlib.sha256(config_bytes).hexdigest()
         result["state_sha256"] = hashlib.sha256(state_bytes).hexdigest()
         check_plan_sources(result)
+        if main_tip() != origin_main:
+            raise IntegrationError("origin/main changed during planning; rerun the integration plan")
         if git("rev-parse", "--verify", "HEAD").stdout.strip() != head:
             raise IntegrationError("HEAD changed during planning; rerun the integration plan")
         print(json.dumps(result, ensure_ascii=False, indent=2))
