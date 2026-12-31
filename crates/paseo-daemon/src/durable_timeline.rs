@@ -42,6 +42,8 @@ const COMMANDS: usize = 64;
 // 16 bounded 32 KiB events leave encoding/metadata headroom below the
 // storage batch's 1 MiB ceiling, even for escape-heavy payloads.
 const COMMIT_ROWS: usize = 16;
+pub(crate) const RUN_TEXT_ROWS: usize = COMMIT_ROWS;
+pub(crate) const RUN_TEXT_BYTES: usize = EVENT_BYTES / 2;
 const LIVE_EVENTS: usize = 128;
 fn reader_capacity(cpus: usize) -> usize {
     cpus.saturating_mul(4).clamp(8, 64)
@@ -126,6 +128,7 @@ impl FrozenRow {
 
 enum Command {
     Publish(Option<RunToken>, Value, oneshot::Sender<Result<Value>>),
+    RunText(RunToken, Vec<Value>, oneshot::Sender<Result<()>>),
     Receipt(String, String, oneshot::Sender<Result<bool>>),
     Begin(Vec<(Value, String)>, oneshot::Sender<Result<RunToken>>),
     Finish(RunToken, Value, oneshot::Sender<Result<()>>),
@@ -965,6 +968,37 @@ impl DurableTimeline {
             .await
     }
 
+    pub(crate) async fn publish_run_text(
+        &self,
+        id: &str,
+        token: RunToken,
+        mut events: Vec<Value>,
+    ) -> Result<()> {
+        if !(2..=RUN_TEXT_ROWS).contains(&events.len()) {
+            return Err(DispatchError::invalid("Invalid text group size"));
+        }
+        for event in &mut events {
+            if event["type"] != "timeline"
+                || event["provider"] != "pi"
+                || event["item"]["type"] != "assistant_message"
+                || event["item"]["text"].as_str().is_none_or(str::is_empty)
+                || [
+                    "providerMessageId",
+                    "providerPromptText",
+                    "rejected",
+                    "turnMetrics",
+                ]
+                .iter()
+                .any(|key| event.get(*key).is_some())
+            {
+                return Err(DispatchError::invalid("Non-text event in text group"));
+            }
+            *event = Self::validate_event(event.take())?;
+        }
+        self.request(id, |reply| Command::RunText(token, events, reply))
+            .await
+    }
+
     pub(crate) async fn publish_run(
         &self,
         id: &str,
@@ -1393,7 +1427,10 @@ async fn run_writer(
                 Command::Begin(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
-                Command::Finish(_, _, tx) | Command::Resume(_, _, tx) | Command::Cancel(_, tx) => {
+                Command::RunText(_, _, tx)
+                | Command::Finish(_, _, tx)
+                | Command::Resume(_, _, tx)
+                | Command::Cancel(_, tx) => {
                     let _ = tx.send(Err(error));
                 }
                 Command::Subscribe(_, tx) => {
@@ -1439,6 +1476,28 @@ async fn run_writer(
             }
             Command::ProviderSwitch(operation, tx) => {
                 let _ = tx.send(state.switch(&storage, &manager, &id, operation).await);
+            }
+            Command::RunText(token, events, tx) => {
+                let result = async {
+                    manager
+                        .validate_run(&id, token)
+                        .await
+                        .map_err(runs::manager_error)?;
+                    // Check the active turn inside the same mailbox ordering as
+                    // cancellation, replacement and durable prompt confirmation.
+                    let turn = state.turn_id.as_deref().filter(|id| !id.is_empty());
+                    if turn.is_none() || events.iter().any(|event| event["turnId"].as_str() != turn)
+                    {
+                        return Err(DispatchError::conflict("Mismatched Pi text turn"));
+                    }
+                    let events = events.into_iter().map(|event| (event, None)).collect();
+                    for result in state.commit_events(&storage, &id, events, true).await {
+                        result?;
+                    }
+                    Ok(())
+                }
+                .await;
+                let _ = tx.send(result);
             }
             Command::Publish(run, event, tx) if event["type"] == "timeline" => {
                 let mut group = vec![(run, event, tx)];

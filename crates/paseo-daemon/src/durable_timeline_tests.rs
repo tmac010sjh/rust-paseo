@@ -1168,3 +1168,129 @@ fn assistant_history_only_recycles_exclusive_evicted_rows() {
         state.rows.iter().map(FrozenRow::encoded_len).sum::<usize>()
     );
 }
+
+#[tokio::test]
+async fn ready_pi_text_commits_once_in_sequence_and_rejects_stale_runs() {
+    let (home, timeline) = fixture().await;
+    let token = begin_active_turn(&timeline).await;
+    let mut live = timeline.subscribe(AGENT, None).await.unwrap();
+    let before = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    let events = (0..RUN_TEXT_ROWS)
+        .map(|n| {
+            let mut row = event(&format!("part-{n}"));
+            row["turnId"] = json!("active");
+            row["item"]["messageId"] = json!(format!("m-{n}"));
+            row
+        })
+        .collect::<Vec<_>>();
+    for (key, value) in [
+        ("turnId", json!("previous")),
+        ("turnId", Value::Null),
+        ("provider", json!("claude")),
+        ("providerPromptText", json!("other")),
+        ("turnMetrics", json!({})),
+    ] {
+        let mut bad = events.clone();
+        bad[1][key] = value;
+        assert!(
+            timeline.publish_run_text(AGENT, token, bad).await.is_err(),
+            "{key}"
+        );
+    }
+    let mut bad = events.clone();
+    bad[1]["item"]["text"] = json!("");
+    assert!(timeline.publish_run_text(AGENT, token, bad).await.is_err());
+    let mut bad = events.clone();
+    bad[1]["item"]["type"] = json!("tool_call");
+    assert!(timeline.publish_run_text(AGENT, token, bad).await.is_err());
+    assert!(
+        timeline
+            .publish_run_text(AGENT, token, events[..1].to_vec())
+            .await
+            .is_err()
+    );
+    assert!(
+        timeline
+            .publish_run_text(AGENT, token, vec![event("x"); RUN_TEXT_ROWS + 1])
+            .await
+            .is_err()
+    );
+    let mut bad = events.clone();
+    bad[1]["item"]["text"] = json!("x".repeat(EVENT_BYTES + 1));
+    assert!(timeline.publish_run_text(AGENT, token, bad).await.is_err());
+    timeline
+        .publish_run_text(AGENT, token, events.clone())
+        .await
+        .unwrap();
+    let after = timeline.request(AGENT, Command::Snapshot).await.unwrap();
+    assert_eq!(after.committed_batches, before.committed_batches + 1);
+    assert_eq!(before.head, 1);
+    let (_other_home, other) = fixture().await;
+    let other_token = begin_active_turn(&other).await;
+    for row in &events {
+        other
+            .publish_run(AGENT, other_token, row.clone())
+            .await
+            .unwrap();
+    }
+    let single = other.request(AGENT, Command::Snapshot).await.unwrap();
+    let normalize = |mut rows: Vec<Value>| {
+        for row in &mut rows {
+            row.as_object_mut().unwrap().remove("timestamp");
+        }
+        rows
+    };
+    assert_eq!(
+        normalize(after.view.rows().unwrap()),
+        normalize(single.view.rows().unwrap())
+    );
+    for seq in 2..=1 + RUN_TEXT_ROWS {
+        let wire = timeout(Duration::from_secs(2), live.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(wire["payload"]["seq"], seq);
+    }
+    let restored = timeline.storage.timelines.snapshot(AGENT).await.unwrap();
+    assert_eq!(restored.replay("pi".into()).unwrap().head(), after.head);
+    assert_eq!(after.head, 1 + RUN_TEXT_ROWS as u64);
+    let path = home.path().join("timelines").join(format!("{AGENT}.jsonl"));
+    let contents = std::fs::read_to_string(&path).unwrap();
+    let rows: Vec<Value> = contents
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 1 + RUN_TEXT_ROWS);
+    for (n, row) in rows[1..].iter().enumerate() {
+        assert_eq!(row["seq"], n + 2);
+        assert_eq!(row["item"], events[n]["item"]);
+        assert_eq!(row["turnId"], "active");
+    }
+    let saved = path.with_extension("saved");
+    std::fs::rename(&path, &saved).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    assert!(
+        timeline
+            .publish_run_text(AGENT, token, events.clone())
+            .await
+            .is_err()
+    );
+    std::fs::remove_dir(&path).unwrap();
+    std::fs::rename(&saved, &path).unwrap();
+    assert_eq!(
+        timeline
+            .request(AGENT, Command::Snapshot)
+            .await
+            .unwrap()
+            .head,
+        after.head
+    );
+    timeline.cancel_run(AGENT).await.unwrap();
+    assert!(
+        timeline
+            .publish_run_text(AGENT, token, events)
+            .await
+            .is_err()
+    );
+    assert_eq!(std::fs::read_to_string(path).unwrap(), contents);
+}

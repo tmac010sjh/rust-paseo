@@ -359,6 +359,7 @@ pub struct PiTurn {
     rx: mpsc::Receiver<ProviderEvent>,
     terminal: oneshot::Receiver<VecDeque<ProviderEvent>>,
     prompt_identity: watch::Receiver<Option<String>>,
+    buffered: Option<ProviderEvent>,
     tail: Option<VecDeque<ProviderEvent>>,
     protocol: PiProtocolAdapter,
     protocol_pending: VecDeque<AgentStreamEvent>,
@@ -386,6 +387,9 @@ impl PiTurn {
         &self.id
     }
     pub async fn recv(&mut self) -> Option<ProviderEvent> {
+        if let Some(event) = self.buffered.take() {
+            return Some(event);
+        }
         if let Some(event) = self.rx.recv().await {
             return Some(event);
         }
@@ -401,6 +405,45 @@ impl PiTurn {
             })
             .pop_front()
     }
+    /// A non-blocking hint for consumers that can coalesce ready writes.
+    pub fn has_queued_events(&self) -> bool {
+        !self.rx.is_empty()
+    }
+
+    /// Drain at most one already queued text delta (and its optional message
+    /// start). Never poll an async translation: a tool may own image I/O.
+    /// Leave all other events for the normal ordered receiver.
+    pub fn try_recv_protocol_text(
+        &mut self,
+        identity_pending: bool,
+        max_bytes: usize,
+    ) -> Option<AgentStreamEvent> {
+        if self.buffered.is_some() || !self.protocol_pending.is_empty() {
+            return None;
+        }
+        for _ in 0..2 {
+            let event = self.rx.try_recv().ok()?;
+            if (identity_pending && self.prompt_identity.borrow().is_some())
+                || !matches!(
+                    event,
+                    ProviderEvent::MessageStart { .. } | ProviderEvent::Text { .. }
+                )
+            {
+                self.buffered = Some(event);
+                return None;
+            }
+            // Neither arm performs I/O or can fail protocol conversion.
+            if let Some(text) = self.protocol.translate(event).expect("Pi text translation") {
+                if serde_json::to_vec(&text).expect("protocol text").len() > max_bytes {
+                    self.protocol_pending.push_back(text);
+                    return None;
+                }
+                return Some(text);
+            }
+        }
+        None
+    }
+
     pub async fn recv_protocol_event(&mut self) -> Result<Option<AgentStreamEvent>, ProviderError> {
         loop {
             if let Some(event) = self.protocol_pending.pop_front() {
@@ -662,7 +705,7 @@ async fn run(
                             provider: "pi".into(), turn_id: turn_id.clone().into(),
                         }));
                         let (ack, admission) = oneshot::channel();
-                        let turn = PiTurn { id: turn_id.clone(), admission, rx, terminal: terminal_rx, prompt_identity: prompt_identity_rx, tail: None, protocol, protocol_pending: VecDeque::from([started]) };
+                        let turn = PiTurn { id: turn_id.clone(), admission, rx, terminal: terminal_rx, prompt_identity: prompt_identity_rx, buffered: None, tail: None, protocol, protocol_pending: VecDeque::from([started]) };
                         let frame = json!({"id":id, "type":"prompt", "message":message, "streamingBehavior":"followUp"});
                         if serde_json::to_vec(&frame).map_or(true, |b| b.len() > limits.max_frame_bytes) {
                             let _ = reply.send(Err(ProviderError::FrameTooLarge)); continue;
@@ -812,4 +855,76 @@ async fn run(
         status: exit_status,
         exit_code,
     })
+}
+
+#[cfg(test)]
+mod ready_text_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn ready_text_keeps_identity_tool_size_and_terminal_boundaries() {
+        let (tx, rx) = mpsc::channel(16);
+        let (finish, terminal) = oneshot::channel();
+        let (identity, prompt_identity) = watch::channel(None);
+        let mut turn = PiTurn {
+            id: "t".into(),
+            admission: oneshot::channel().1,
+            rx,
+            terminal,
+            prompt_identity,
+            buffered: None,
+            tail: None,
+            protocol: PiProtocolAdapter::default(),
+            protocol_pending: VecDeque::new(),
+        };
+        turn.protocol.set_turn_id("t".into());
+        let delta = |s: &str| ProviderEvent::Text {
+            content_index: 0,
+            text: s.to_owned(),
+        };
+        assert!(turn.try_recv_protocol_text(false, 512).is_none());
+        tx.try_send(ProviderEvent::MessageStart {
+            message_id: Some("m".into()),
+        })
+        .unwrap();
+        tx.try_send(delta("first")).unwrap();
+        tx.try_send(delta("long")).unwrap();
+        tx.try_send(ProviderEvent::Thinking {
+            content_index: 0,
+            text: "wait".into(),
+        })
+        .unwrap();
+        tx.try_send(delta("later")).unwrap();
+        let first = serde_json::to_value(turn.try_recv_protocol_text(true, 512).unwrap()).unwrap();
+        assert_eq!(first["item"]["messageId"], "m");
+        assert_eq!(first["item"]["text"], "first");
+        assert!(turn.try_recv_protocol_text(false, 1).is_none());
+        assert!(turn.try_recv_protocol_text(false, 512).is_none());
+        let long =
+            serde_json::to_value(turn.recv_protocol_event().await.unwrap().unwrap()).unwrap();
+        assert_eq!(long["item"]["text"], "long");
+        assert!(turn.try_recv_protocol_text(false, 512).is_none());
+        assert!(turn.try_recv_protocol_text(false, 512).is_none());
+        assert!(matches!(
+            turn.recv().await,
+            Some(ProviderEvent::Thinking { .. })
+        ));
+        identity.send_replace(Some("id".into()));
+        assert!(turn.try_recv_protocol_text(true, 512).is_none());
+        let later =
+            serde_json::to_value(turn.recv_protocol_event().await.unwrap().unwrap()).unwrap();
+        assert_eq!(later["item"]["text"], "later");
+        finish
+            .send(VecDeque::from([ProviderEvent::TurnEnd {
+                status: TurnStatus::Failed,
+            }]))
+            .unwrap();
+        drop(tx);
+        assert!(turn.try_recv_protocol_text(false, 512).is_none());
+        assert!(matches!(
+            turn.recv().await,
+            Some(ProviderEvent::TurnEnd { .. })
+        ));
+        assert!(turn.recv().await.is_none());
+    }
 }

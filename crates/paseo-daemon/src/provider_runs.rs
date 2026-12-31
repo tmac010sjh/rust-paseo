@@ -27,7 +27,7 @@ use tokio::{
 use crate::{
     dispatch::{DispatchError, Result},
     durable_queue::{DurableQueue, QueuedTurn},
-    durable_timeline::DurableTimeline,
+    durable_timeline::{DurableTimeline, RUN_TEXT_BYTES, RUN_TEXT_ROWS},
     manager::RunToken,
     provider_modes::parse_permission_mode,
     resource_locks::ResourceLocks,
@@ -2450,6 +2450,48 @@ async fn drive(
             && let Some(metrics) = &run.metrics
         {
             metrics.observe_stream_first_byte(started.elapsed());
+        }
+        // Storage may have stalled while Pi kept producing. Drain only the
+        // already available text prefix, with no batching delay or extra task.
+        // The next permission, image, terminal or pending prompt identity
+        // remains owned by the regular event loop.
+        if let RunningProvider::Pi {
+            turn,
+            identity_pending,
+            ..
+        } = &mut provider
+            && event["type"] == "timeline"
+            && event["item"]["type"] == "assistant_message"
+            && !*stopped.borrow()
+            && turn.has_queued_events()
+            && DurableTimeline::encoded_len(&event) <= RUN_TEXT_BYTES
+            && let Some(next) = turn.try_recv_protocol_text(*identity_pending, RUN_TEXT_BYTES)
+        {
+            let to_event = |text| {
+                let mut value = serde_json::to_value(text).expect("protocol text");
+                value["turnId"] = json!(run.turn_id);
+                value
+            };
+            let mut events = vec![event, to_event(next)];
+            while events.len() < RUN_TEXT_ROWS && !*stopped.borrow() {
+                let Some(text) = turn.try_recv_protocol_text(*identity_pending, RUN_TEXT_BYTES)
+                else {
+                    break;
+                };
+                events.push(to_event(text));
+            }
+            if let Err(error) = run
+                .timeline
+                .publish_run_text(&run.agent_id, run.token, events)
+                .await
+            {
+                terminal["error"] = json!(format!(
+                    "Provider event could not be committed: {}",
+                    error.message
+                ));
+                break;
+            }
+            continue;
         }
         if let Err(error) = run
             .timeline

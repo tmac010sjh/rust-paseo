@@ -63,6 +63,18 @@ impl State {
         id: &str,
         events: Vec<(Value, Option<String>)>,
     ) -> Vec<Result<Value>> {
+        self.commit_events(storage, id, events, false).await
+    }
+
+    // A single producer must not publish later rows after a rejected delta.
+    // Independent mailbox requests still get their individual outcomes.
+    pub(super) async fn commit_events(
+        &mut self,
+        storage: &Storage,
+        id: &str,
+        events: Vec<(Value, Option<String>)>,
+        same_run: bool,
+    ) -> Vec<Result<Value>> {
         let count = events.len();
         if let Err(error) = admit(storage, id) {
             return errors(count, error);
@@ -81,6 +93,9 @@ impl State {
             for (event, fingerprint) in events {
                 let checkpoint = isolate.then(|| candidate.clone());
                 let result = prepare(&mut candidate, &agent_id, event, fingerprint);
+                if same_run && let Err(error) = &result {
+                    return Err(error.clone());
+                }
                 if result.is_err() {
                     // A failed spill or budget check can partially mutate a
                     // projection. Restore the pinned prefix plus valid neighbours

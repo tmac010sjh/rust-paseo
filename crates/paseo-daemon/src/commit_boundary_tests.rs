@@ -191,3 +191,39 @@ async fn failed_batch_does_not_mask_a_preflight_error_and_retry_starts_at_the_ol
 
 #[path = "writer_expiry_tests.rs"]
 mod writer_expiry_tests;
+
+#[tokio::test]
+async fn same_run_rejects_the_entire_prefix_on_projection_error() {
+    let (_home, timeline) = fixture().await;
+    let storage = &timeline.storage;
+    let mut state = State::new(None, None);
+    state.load(storage, AGENT).await.unwrap();
+    state
+        .publish(storage, AGENT, event("prefix"), None)
+        .await
+        .unwrap();
+    let before = state.view.clone();
+    let mut live = state.sender.subscribe();
+    let mut invalid = event("invalid");
+    invalid["turnId"] = json!(23);
+    let events = [event("before"), invalid, event("after")]
+        .into_iter()
+        .map(|e| (e, None))
+        .collect();
+    let results = state.commit_events(storage, AGENT, events, true).await;
+    assert_eq!(results.len(), 3);
+    assert!(results.into_iter().all(|r| r.is_err()));
+    assert!(matches!(
+        live.try_recv(),
+        Err(broadcast::error::TryRecvError::Empty)
+    ));
+    assert_eq!(storage.timelines.snapshot(AGENT).await.unwrap().head, 1);
+    state.load(storage, AGENT).await.unwrap();
+    assert_eq!(before.rows().unwrap(), state.view.rows().unwrap());
+    let next = state
+        .publish(storage, AGENT, event("retry"), None)
+        .await
+        .unwrap();
+    assert_eq!(next["payload"]["seq"], 2);
+    assert_eq!(*live.try_recv().unwrap().legacy(), next);
+}
