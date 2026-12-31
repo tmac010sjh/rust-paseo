@@ -1,5 +1,12 @@
 use super::*;
 
+// Exercise the same wire representation that a client receives.
+fn display_metadata(hello: &Hello, peer: &PeerIdentity) -> Value {
+    let clients = Arc::new(ConnectedClients::default());
+    let registration = clients.register(hello, peer.clone());
+    clients.snapshot(&registration.id, true)[0].take()
+}
+
 #[test]
 fn metadata_fallbacks_preserve_explicit_names_and_clip_at_utf16_boundaries() {
     let mut h = hello("session", "browser");
@@ -15,17 +22,17 @@ fn metadata_fallbacks_preserve_explicit_names_and_clip_at_utf16_boundaries() {
     ] {
         let mut p = peer("local");
         p.user_agent = Some(ua.into());
-        let info = metadata(&h, &p);
+        let info = display_metadata(&h, &p);
         assert_eq!(info["appKind"], "web");
         assert_eq!(info["name"], expected);
     }
     let mut p = peer("local");
     p.user_agent = Some("unknown".into());
-    assert_eq!(metadata(&h, &p)["browserName"], Value::Null);
+    assert_eq!(display_metadata(&h, &p)["browserName"], Value::Null);
     p.user_agent = Some("Electron/1".into());
-    assert_eq!(metadata(&h, &p)["platform"], Value::Null);
+    assert_eq!(display_metadata(&h, &p)["platform"], Value::Null);
     h.client_info = json!({"name":"named","appKind":"custom","platform":"linux"});
-    let info = metadata(&h, &p);
+    let info = display_metadata(&h, &p);
     assert_eq!(info["name"], "named");
     assert_eq!(info["appKind"], "custom");
     assert_eq!(info["platform"], "linux");
@@ -180,7 +187,7 @@ async fn reconnect_capacity_evicts_only_the_oldest_disconnected_peer() {
     cli.client_info = Value::Null;
     let mut remote = peer("local");
     remote.user_agent = Some("Linux Chrome/1".into());
-    let info = metadata(&cli, &remote);
+    let info = display_metadata(&cli, &remote);
     assert_eq!(info["browserName"], Value::Null);
     assert_eq!(info["appKind"], "cli");
 }

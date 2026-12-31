@@ -364,3 +364,71 @@ fn legacy_user_agents_and_sanitization_match_node_metadata() {
 #[cfg(test)]
 #[path = "client_boundary_tests.rs"]
 mod client_boundary_tests;
+
+#[test]
+fn disconnected_client_preserves_the_complete_display_and_revocation_contract() {
+    let clients = Arc::new(ConnectedClients::default());
+    let mut h = hello("retained", "cli");
+    h.client_info = json!({
+        "name":"named", "platform":"linux","appKind":"custom", "osName":"OS",
+        "osVersion":"version", "deviceModel":"model", "browserName":"browser"
+    });
+    h.host_link = true;
+    let first = clients.register(&h, peer("local"));
+    let mut second_peer = peer("relay");
+    second_peer.ip = Some("::ffff:127.0.0.2".parse().unwrap());
+    let second = clients.register(&h, second_peer);
+    let id = first.id.clone();
+    let active = clients.snapshot("", false);
+    let mut expected = json!({
+        "principalId":"owner","deviceKey":"client:owner:retained","permissions":OWNER_PERMISSIONS,
+        "connectedAt":active[0]["connectedAt"],"name":"named","platform":"linux",
+        "appKind":"custom","osName":"OS","osVersion":"version","deviceModel":"model",
+        "browserName":"browser","clientType":"cli","authMethod":"unprotected",
+        "servesHostLink":true,"appVersion":"0.21.0","sessionId":id,"isCurrentSession":false,
+        "socketCount":2,"transport":"relay","remoteIp":"127.0.0.2","ipSource":"direct"
+    });
+    assert!(expected["connectedAt"].is_string());
+    assert_eq!(active, json!([expected]));
+    drop(second);
+    assert_eq!(clients.snapshot("", false)[0]["remoteIp"], "127.0.0.1");
+    drop(first);
+    expected["socketCount"] = json!(0);
+    assert_eq!(clients.snapshot("", false), json!([expected]));
+
+    h.client_info = Value::Null;
+    h.app_version = None;
+    h.host_link = false;
+    h.auth_method = "password";
+    let resumed = clients.register(&h, peer("local"));
+    assert_eq!(resumed.id, id);
+    expected["authMethod"] = json!("password");
+    expected["socketCount"] = json!(1);
+    expected["transport"] = json!("local");
+    expected["remoteIp"] = json!("127.0.0.1");
+    assert_eq!(clients.snapshot("", false), json!([expected]));
+    drop(resumed);
+    assert_eq!(clients.revoke_remote(None, "rotation"), 1);
+    assert_eq!(clients.snapshot("", true), json!([]));
+    assert_ne!(clients.register(&h, peer("local")).id, id);
+}
+
+#[test]
+fn current_and_hidden_clients_update_explicitly_empty_metadata_on_resume() {
+    let clients = Arc::new(ConnectedClients::default());
+    let mut h = hello("blank", "mcp");
+    let a = clients.register(&h, peer("local"));
+    let id = a.id.clone();
+    drop(a);
+    h.client_info = json!({});
+    h.app_version = Some("  ".into());
+    let b = clients.register(&h, peer("relay"));
+    assert_eq!(b.id, id);
+    assert_eq!(clients.snapshot("", false), json!([]));
+    let snapshot = clients.snapshot(&id, false);
+    assert_eq!(snapshot[0]["appKind"], "mcp");
+    for key in ["appVersion", "platform", "name", "osName", "browserName"] {
+        assert_eq!(snapshot[0].get(key), Some(&Value::Null));
+    }
+    assert!(snapshot[0].get("servesHostLink").is_none());
+}

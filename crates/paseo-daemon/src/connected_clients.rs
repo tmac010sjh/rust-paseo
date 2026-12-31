@@ -21,13 +21,37 @@ pub struct PeerIdentity {
     pub user_agent: Option<String>,
 }
 
+// Keep only display fields during the reconnect grace period. A snapshot
+// supplies the common permission list and wire keys for visible clients.
+#[derive(Default)]
+struct Metadata {
+    name: Option<String>,
+    platform: Value,
+    app_kind: Option<String>,
+    os_name: Option<String>,
+    os_version: Option<String>,
+    device_model: Option<String>,
+    browser_name: Option<String>,
+}
+
+#[derive(Clone, Copy)]
+struct Endpoint {
+    transport: &'static str,
+    ip: Option<std::net::IpAddr>,
+}
+
 struct Entry {
     id: String,
-    summary: Value,
-    sockets: BTreeMap<u64, PeerIdentity>,
-    revocations: BTreeMap<u64, watch::Sender<Option<&'static str>>>,
+    device_key: String,
+    connected_at: String,
+    info: Metadata,
+    kind: &'static str,
+    auth_method: &'static str,
+    host_link: bool,
+    app_version: Option<String>,
+    sockets: BTreeMap<u64, (Endpoint, watch::Sender<Option<&'static str>>)>,
     next_socket: u64,
-    last_peer: PeerIdentity,
+    last_peer: Endpoint,
     expires: Option<Instant>,
 }
 
@@ -80,12 +104,6 @@ impl ConnectedClients {
         let mut shard = self.shard(&key).lock().unwrap();
         let now = Instant::now();
         shard.retain(|_, e| e.expires.is_none_or(|expiry| expiry > now));
-        let entry = shard.entry(key.clone()).or_insert_with(|| Entry {
-            id: uuid::Uuid::new_v4().to_string(),
-            summary: json!({"principalId":"owner","deviceKey":format!("client:owner:{}",hello.client_id),
-                "permissions":OWNER_PERMISSIONS,"connectedAt":crate::dispatch::now()}),
-            sockets: BTreeMap::new(), revocations: BTreeMap::new(), next_socket: 0, last_peer: peer.clone(), expires: None,
-        });
         let kind = match hello.client_type {
             crate::auth::ClientType::Browser => "browser",
             crate::auth::ClientType::Mobile => "mobile",
@@ -93,29 +111,39 @@ impl ConnectedClients {
             crate::auth::ClientType::Mcp => "mcp",
             crate::auth::ClientType::Hub => "hub",
         };
+        let endpoint = Endpoint {
+            transport: peer.transport,
+            ip: peer.ip,
+        };
+        let entry = shard.entry(key.clone()).or_insert_with(|| Entry {
+            id: uuid::Uuid::new_v4().to_string(),
+            device_key: format!("client:owner:{}", hello.client_id),
+            connected_at: crate::dispatch::now(),
+            info: Metadata::default(),
+            kind,
+            auth_method: hello.auth_method,
+            host_link: false,
+            app_version: None,
+            sockets: BTreeMap::new(),
+            next_socket: 0,
+            last_peer: endpoint,
+            expires: None,
+        });
         // Node resumes keep absent clientInfo/appVersion but update explicit metadata.
-        if !hello.client_info.is_null() || entry.summary.get("name").is_none() {
-            let mut metadata = metadata(hello, &peer);
-            entry
-                .summary
-                .as_object_mut()
-                .unwrap()
-                .append(metadata.as_object_mut().unwrap());
+        if entry.next_socket == 0 || !hello.client_info.is_null() {
+            entry.info = metadata(hello, &peer);
         }
-        entry.summary["clientType"] = json!(kind);
-        entry.summary["authMethod"] = json!(hello.auth_method);
-        if hello.host_link {
-            entry.summary["servesHostLink"] = json!(true);
-        }
-        if hello.app_version.is_some() || entry.summary.get("appVersion").is_none() {
-            entry.summary["appVersion"] = json!(sanitize(&json!(hello.app_version), 64));
+        entry.kind = kind;
+        entry.auth_method = hello.auth_method;
+        entry.host_link |= hello.host_link;
+        if let Some(version) = &hello.app_version {
+            entry.app_version = sanitize(&json!(version), 64);
         }
         entry.expires = None;
         let socket = entry.next_socket;
         entry.next_socket += 1;
-        entry.last_peer = peer.clone();
-        entry.sockets.insert(socket, peer);
-        entry.revocations.insert(socket, revocation);
+        entry.last_peer = endpoint;
+        entry.sockets.insert(socket, (endpoint, revocation));
         let id = entry.id.clone();
         drop(shard);
         self.notify();
@@ -138,12 +166,12 @@ impl ConnectedClients {
                     return false;
                 }
                 if except_session == Some(entry.id.as_str())
-                    || entry.summary["authMethod"] == "local_credential"
+                    || entry.auth_method == "local_credential"
                 {
                     return true;
                 }
                 count += 1;
-                for signal in entry.revocations.values() {
+                for (_, signal) in entry.sockets.values() {
                     signal.send_replace(Some(reason));
                 }
                 false
@@ -202,19 +230,31 @@ impl ConnectedClients {
                 let is_current = entry.id == current;
                 if !include_internal
                     && !is_current
-                    && entry.summary["servesHostLink"] != true
-                    && matches!(entry.summary["clientType"].as_str(), Some("cli" | "mcp"))
+                    && !entry.host_link
+                    && matches!(entry.kind, "cli" | "mcp")
                 {
                     continue;
                 }
-                let mut row = entry.summary.clone();
+                let info = &entry.info;
+                let mut row = json!({
+                    "principalId":"owner", "deviceKey":entry.device_key,
+                    "permissions":OWNER_PERMISSIONS, "connectedAt":entry.connected_at,
+                    "name":info.name, "platform":info.platform, "appKind":info.app_kind,
+                    "osName":info.os_name, "osVersion":info.os_version,
+                    "deviceModel":info.device_model, "browserName":info.browser_name,
+                    "clientType":entry.kind, "authMethod":entry.auth_method
+                });
+                if entry.host_link {
+                    row["servesHostLink"] = json!(true);
+                }
+                row["appVersion"] = json!(entry.app_version);
                 row["sessionId"] = json!(entry.id);
                 row["isCurrentSession"] = json!(is_current);
                 row["socketCount"] = json!(entry.sockets.len());
                 let peer = entry
                     .sockets
                     .last_key_value()
-                    .map(|(_, p)| p)
+                    .map(|(_, (p, _))| p)
                     .unwrap_or(&entry.last_peer);
                 row["transport"] = json!(peer.transport);
                 row["remoteIp"] = json!(peer.ip.map(|ip| {
@@ -244,7 +284,7 @@ impl ConnectedClients {
                 })
                 .then_with(|| a["connectedAt"].as_str().cmp(&b["connectedAt"].as_str()))
         });
-        json!(rows)
+        Value::Array(rows)
     }
 }
 
@@ -258,8 +298,9 @@ impl Drop for Registration {
             && entry.id == self.id
         {
             entry.sockets.remove(&self.socket);
-            entry.revocations.remove(&self.socket);
             if entry.sockets.is_empty() {
+                // Removing the last socket may leave an empty B-tree node.
+                entry.sockets = BTreeMap::new();
                 entry.expires = Some(Instant::now() + RECONNECT_GRACE);
             }
         }
@@ -277,17 +318,22 @@ impl Drop for Registration {
     }
 }
 
-fn metadata(hello: &Hello, peer: &PeerIdentity) -> Value {
+fn metadata(hello: &Hello, peer: &PeerIdentity) -> Metadata {
     let kind = match hello.client_type {
         crate::auth::ClientType::Cli => Some("cli"),
         crate::auth::ClientType::Mcp => Some("mcp"),
         crate::auth::ClientType::Hub => Some("hub"),
         _ => None,
     };
-    let mut info = json!({"name":sanitize(&hello.client_info["name"],128),"platform":hello.client_info["platform"],
-        "appKind":sanitize(&hello.client_info["appKind"],32),"osName":sanitize(&hello.client_info["osName"],48),
-        "osVersion":sanitize(&hello.client_info["osVersion"],48),"deviceModel":sanitize(&hello.client_info["deviceModel"],96),
-        "browserName":sanitize(&hello.client_info["browserName"],48)});
+    let mut info = Metadata {
+        name: sanitize(&hello.client_info["name"], 128),
+        platform: hello.client_info["platform"].clone(),
+        app_kind: sanitize(&hello.client_info["appKind"], 32),
+        os_name: sanitize(&hello.client_info["osName"], 48),
+        os_version: sanitize(&hello.client_info["osVersion"], 48),
+        device_model: sanitize(&hello.client_info["deviceModel"], 96),
+        browser_name: sanitize(&hello.client_info["browserName"], 48),
+    };
     if let Some(ua) = peer.user_agent.as_deref() {
         let os = if ["iPhone", "iPad", "iPod"].iter().any(|s| ua.contains(s)) {
             Some(("ios", "iOS"))
@@ -308,10 +354,12 @@ fn metadata(hello: &Hello, peer: &PeerIdentity) -> Value {
             None
         };
         if ua.contains("Electron/") {
-            fallback(&mut info, "appKind", json!("desktop"));
+            info.app_kind.get_or_insert_with(|| "desktop".into());
             if let Some((platform, name)) = os {
-                fallback(&mut info, "platform", json!(platform));
-                fallback(&mut info, "osName", json!(name));
+                if info.platform.is_null() {
+                    info.platform = json!(platform);
+                }
+                info.os_name.get_or_insert_with(|| name.to_owned());
             }
         } else if hello.client_type == crate::auth::ClientType::Browser {
             let browser = if ["Edg/", "EdgA/", "EdgiOS/"].iter().any(|s| ua.contains(s)) {
@@ -327,29 +375,28 @@ fn metadata(hello: &Hello, peer: &PeerIdentity) -> Value {
             } else {
                 None
             };
-            fallback(&mut info, "appKind", json!("web"));
-            fallback(&mut info, "browserName", json!(browser));
-            fallback(&mut info, "osName", json!(os.map(|(_, name)| name)));
+            info.app_kind.get_or_insert_with(|| "web".into());
+            if let Some((_, os)) = os {
+                info.os_name.get_or_insert_with(|| os.to_owned());
+            }
             if let Some(browser) = browser {
-                let name = info["osName"]
-                    .as_str()
-                    .map(|os| format!("{browser} on {os}"))
-                    .unwrap_or_else(|| browser.to_owned());
-                fallback(&mut info, "name", json!(name));
+                info.browser_name.get_or_insert_with(|| browser.to_owned());
+                info.name.get_or_insert_with(|| {
+                    info.os_name
+                        .as_deref()
+                        .map(|os| format!("{browser} on {os}"))
+                        .unwrap_or_else(|| browser.to_owned())
+                });
             }
         }
     }
     if hello.client_type == crate::auth::ClientType::Hub {
-        fallback(&mut info, "name", json!("Paseo Hub"));
+        info.name.get_or_insert_with(|| "Paseo Hub".into());
     }
-    fallback(&mut info, "appKind", json!(kind));
+    if info.app_kind.is_none() {
+        info.app_kind = kind.map(str::to_owned);
+    }
     info
-}
-
-fn fallback(info: &mut Value, field: &str, value: Value) {
-    if info[field].is_null() {
-        info[field] = value;
-    }
 }
 
 fn sanitize(value: &Value, max: usize) -> Option<String> {
