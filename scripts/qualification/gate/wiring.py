@@ -94,7 +94,16 @@ def verify_layout(doc: dict) -> None:
                            "CARGO_TERM_COLOR": "always", "CARGO_INCREMENTAL": "0"}, "invalid workflow environment")
     jobs = doc["jobs"]
     chain = ["build", "qualify", "admit", "publish"]
-    require(set(jobs) == set(chain), "only candidate build, qualification, admission and publish are permitted")
+    require(set(jobs) == {*chain, "withdraw"}, "unexpected candidate jobs")
+    # Cleanup is a terminal sibling. It cannot grant admission, check out
+    # candidate code, receive contents access or operate on another attempt.
+    cleanup = jobs["withdraw"]
+    require({k: v for k, v in cleanup.items() if k != "steps"} == {
+        "needs": chain, "runs-on": "ubuntu-24.04", "timeout-minutes": "5",
+        "permissions": {"actions": "write"},
+        "if": "always() && (needs.admit.result != 'success' || needs.publish.result == 'failure' || needs.publish.result == 'cancelled')",
+    } and "steps" in cleanup, "invalid candidate withdrawal")
+    steps(cleanup, [{"env": {"GH_TOKEN": "${{ github.token }}"}, "run": WITHDRAW}], "withdraw")
     for i, name in enumerate(chain):
         job = jobs[name]
         keys = {"runs-on", "steps", "timeout-minutes"}
@@ -164,6 +173,15 @@ def verify_layout(doc: dict) -> None:
 
 # Reviewed shell commands, including the fail-fast boundary. A substring test
 # would accept a commented-out suite, `|| true` or a repack after qualification.
+WITHDRAW = r'''set -euo pipefail
+api="repos/$GITHUB_REPOSITORY/actions"
+ids=$(gh api --paginate "$api/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+  --jq '.artifacts[] | select(.name | startswith(env.BATCH + "-")) | .id')
+for id in $ids; do
+  gh api -X DELETE "$api/artifacts/$id" --silent
+  echo "Removed candidate artifact $id"
+done'''
+
 ADMIT = r'''set -euo pipefail
 receipt="$(mktemp "$RUNNER_TEMP/admission.XXXXXXXX")"
 trap 'rm -f "$receipt"' EXIT

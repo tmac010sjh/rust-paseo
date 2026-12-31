@@ -405,3 +405,24 @@ jobs:
             exit 1
           fi
           bash .github/scripts/publish-candidate.sh
+
+  withdraw:
+    needs: [build, qualify, admit, publish]
+    if: always() && (needs.admit.result != 'success' || needs.publish.result == 'failure' || needs.publish.result == 'cancelled')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Withdraw this attempt's temporary files only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          ids=$(gh api --paginate "$api/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith(env.BATCH + "-")) | .id')
+          for id in $ids; do
+            gh api -X DELETE "$api/artifacts/$id" --silent
+            echo "Removed candidate artifact $id"
+          done
