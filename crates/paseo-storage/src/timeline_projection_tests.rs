@@ -369,3 +369,66 @@ fn live_assistant_trim_keeps_identity_anchors_and_cross_user_merges() {
     assert_eq!(page.start, Some(20));
     assert_eq!(page.entries[0]["item"]["text"], "aa");
 }
+
+#[test]
+fn fold_reuses_coverage_without_crossing_live_or_retired_rows_or_gaps() {
+    let mut ranges: Vec<_> = (1..=12)
+        .filter(|&seq| seq != 10)
+        .map(|seq| Coverage {
+            start: seq,
+            end: seq,
+            anchor: (seq == 7).then_some(seq),
+        })
+        .collect();
+    let buffer = ranges.as_ptr();
+    merge_covered(&mut ranges, &[retire(4, 1)]);
+    assert_eq!(ranges.as_ptr(), buffer);
+    assert_eq!(
+        ranges
+            .iter()
+            .map(|r| (r.start, r.end, r.anchor))
+            .collect::<Vec<_>>(),
+        [
+            (1, 3, None),
+            (4, 4, None),
+            (5, 6, None),
+            (7, 7, Some(7)),
+            (8, 9, None),
+            (11, 12, None)
+        ]
+    );
+}
+
+#[test]
+fn boxed_optional_fields_preserve_missing_null_and_pinned_prompt_metadata() {
+    let mut view = Projection::new("pi".into());
+    let user = |seq| row(seq, "t", json!({"type":"user_message","text":"hello"}));
+    view.append(&user(1)).unwrap();
+    let mut next = user(2);
+    for (key, value) in [
+        ("providerMessageId", json!("p2")),
+        ("providerPromptText", json!("original")),
+        ("rejected", Value::Null),
+        ("turnMetrics", json!([])),
+    ] {
+        next.entry.extra.insert(key.into(), value);
+    }
+    view.append(&next).unwrap();
+    let pinned = view.clone();
+    view.append(&user(3)).unwrap();
+    let rows = pinned.rows().unwrap();
+    assert_eq!(rows.len(), 2);
+    for key in [
+        "providerMessageId",
+        "providerPromptText",
+        "rejected",
+        "turnMetrics",
+    ] {
+        assert!(rows[0].get(key).is_none());
+        assert_eq!(rows[1].get(key), next.entry.extra.get(key));
+    }
+    assert_eq!(
+        pinned.prompt_members().last().unwrap().provider_message_id,
+        Some(&json!("p2"))
+    );
+}

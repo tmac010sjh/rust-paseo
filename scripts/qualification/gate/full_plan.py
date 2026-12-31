@@ -167,15 +167,48 @@ def script_cases(discovery: dict) -> dict:
     return {shard: [shard + "#" + name for name in ids] for shard, ids in cases.items()}
 
 
+def export_category(message: bytes) -> str:
+    # The exporter can include arbitrary paths or upstream text. Emit only
+    # reviewed categories, even for an unknown or truncated failure.
+    if not message.startswith(b"catalog export failed, "):
+        return "process"
+    detail = message.removeprefix(b"catalog export failed, ")
+    if detail.startswith((b"upstream version or source drift", b"incomplete package pin set",
+                          b"missing Node or upstream tree", b"unexpected nested current CLI")):
+        return "upstream_inputs"
+    if b"registration export failed" in detail:
+        return "node_registration"
+    if detail.startswith((b"CLI registration drift", b"new parser conventions")):
+        return "registration"
+    if detail.startswith((b"stale source snapshot", b"unreviewed", b"case or behavior snapshot drift")):
+        return "snapshot"
+    if b"timed out after" in detail:
+        return "child_timeout"
+    if detail.startswith(b"[Errno "):
+        return "io"
+    return "catalog"
+
+
 def export(root: Path, path: Path, *args):
     # The two public locks were installed by the workflow. Do not inherit
     # provider settings, Actions command files, or a developer's oracle path.
-    with tempfile.TemporaryDirectory() as home:
-        result = subprocess.run([sys.executable, "-B", path, *args], cwd=root, timeout=600,
-                                env={"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": home,
-                                     "PRODUCT_CASES_ORACLE": "npm", "LANG": "C.UTF-8"},
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    require(result.returncode == 0, f"full: independent {path.name} export failed")
+    profile = ("extensions" if path.name == "extension_plan.py" else
+               "0.18.2" if "--legacy" in args else "0.21.0")
+    error = f"full: independent export failed profile={profile}"
+    with tempfile.TemporaryDirectory() as home, tempfile.TemporaryFile() as diagnostics:
+        try:
+            result = subprocess.run([sys.executable, "-B", path, *args], cwd=root, timeout=600,
+                                    env={"PATH": os.environ["PATH"], "HOME": home, "TMPDIR": home,
+                                         "PRODUCT_CASES_ORACLE": "npm", "LANG": "C.UTF-8"},
+                                    stdout=subprocess.PIPE, stderr=diagnostics)
+        except subprocess.TimeoutExpired:
+            raise GateError(f"{error} reason=timeout") from None
+        except OSError:
+            raise GateError(f"{error} reason=launch") from None
+        if result.returncode:
+            diagnostics.seek(0)
+            reason = export_category(diagnostics.read(4096))
+            raise GateError(f"{error} exit={result.returncode} reason={reason}")
     return json.loads(result.stdout, object_pairs_hook=unique)
 
 

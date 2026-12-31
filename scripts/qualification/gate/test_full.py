@@ -1,6 +1,8 @@
 """Offline full accounting and refusal of unverified summaries."""
 from collections import namedtuple
 from copy import deepcopy
+from pathlib import Path
+import tempfile
 import hashlib
 import json
 import shutil
@@ -12,6 +14,7 @@ from evidence import (ARCHES, ARTIFACTS, GateError, canonical, check_report_file
 from full_plan import (LOAD_GUARD, MANUAL_CASE, MANUAL_OWNER, MANUAL_SHARD, PRODUCTS, cargo_targets, check_history_export,
                        check_product_export, inventory_digest, native_audits, native_index, native_owners, script_cases,
                        shared_shards, target_pins)
+from full_plan import export
 from sources import INVENTORY
 from test_gate import GateFixture, admit, producer_needs
 
@@ -21,6 +24,30 @@ Observation = namedtuple("Observation", "shard exit_code executed outcomes")
 
 
 class LedgerTests(unittest.TestCase):
+    def test_export_failure_identifies_profile_without_child_text_or_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for filename, flags, profile, diagnostic, reason in (
+                ("export_plan.py", ["--all"], "0.21.0",
+                 "catalog export failed, upstream version or source drift: ", "upstream_inputs"),
+                ("export_plan.py", ["--all", "--legacy"], "0.18.2",
+                 "catalog export failed, CLI registration drift: ", "registration"),
+                ("export_plan.py", ["--all"], "0.21.0",
+                 "catalog export failed, cli registration export failed", "node_registration"),
+                ("extension_plan.py", [], "extensions", "arbitrary ", "process"),
+            ):
+                with self.subTest(profile=profile):
+                    script = root / filename
+                    script.write_text("import sys\nprint('untrusted stdout')\n"
+                                      f"print({diagnostic!r} + __file__, file=sys.stderr)\n"
+                                      "raise SystemExit(2)\n")
+                    with self.assertRaises(GateError) as raised:
+                        export(root, Path(filename), *flags)
+                    self.assertEqual(str(raised.exception),
+                                     f"full: independent export failed profile={profile} exit=2 reason={reason}")
+            script.write_text("print('{\"ok\":1}')\n")
+            self.assertEqual(export(root, Path(filename)), {"ok": 1})
+
     def test_native_audits_require_the_planned_jobs_before_execution(self):
         def unexpected_run():
             self.fail("discovery must not run audits")

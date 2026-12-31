@@ -47,19 +47,21 @@ pub struct Entry {
     #[serde(skip_serializing_if = "Option::is_none")]
     turn_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    turn_metrics: Option<Value>,
+    // Avoid reserving four inline JSON objects for every ordinary text
+    // entry. Some(Box::new(Value::Null)) still serializes as explicit null.
+    turn_metrics: Option<Box<Value>>,
     seq_start: u64,
     seq_end: u64,
     source_seq_ranges: Vec<Range>,
     collapsed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    provider_message_id: Option<Value>,
+    provider_message_id: Option<Box<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_prompt_batch_start_seq: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    provider_prompt_text: Option<Value>,
+    provider_prompt_text: Option<Box<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    rejected: Option<Value>,
+    rejected: Option<Box<Value>>,
 }
 
 pub(crate) struct PromptMember<'a> {
@@ -122,7 +124,7 @@ impl Entry {
             item: serde_json::to_value(item).expect("protocol item").into(),
             timestamp: row.entry.timestamp.clone(),
             turn_id,
-            turn_metrics,
+            turn_metrics: turn_metrics.map(Box::new),
             seq_start: row.seq,
             seq_end: row.seq,
             source_seq_ranges: vec![Range {
@@ -130,14 +132,24 @@ impl Entry {
                 end_seq: row.seq,
             }],
             collapsed: vec![],
-            provider_message_id: row.entry.extra.get("providerMessageId").cloned(),
+            provider_message_id: row
+                .entry
+                .extra
+                .get("providerMessageId")
+                .cloned()
+                .map(Box::new),
             provider_prompt_batch_start_seq: row
                 .entry
                 .extra
                 .get("providerPromptBatchStartSeq")
                 .and_then(Value::as_u64),
-            provider_prompt_text: row.entry.extra.get("providerPromptText").cloned(),
-            rejected: row.entry.extra.get("rejected").cloned(),
+            provider_prompt_text: row
+                .entry
+                .extra
+                .get("providerPromptText")
+                .cloned()
+                .map(Box::new),
+            rejected: row.entry.extra.get("rejected").cloned().map(Box::new),
         })
     }
 
@@ -696,7 +708,7 @@ impl Projection {
             .map(|row| PromptMember {
                 seq: row.seq_start,
                 item: row.item.metadata(),
-                provider_message_id: row.provider_message_id.as_ref(),
+                provider_message_id: row.provider_message_id.as_deref(),
                 batch_start_seq: row.provider_prompt_batch_start_seq,
             })
     }
@@ -1139,22 +1151,21 @@ fn merge_covered(source: &mut Vec<Coverage>, retirements: &[TimelineRetirement])
             .binary_search_by_key(&seq, |event| event.seq)
             .is_ok()
     };
-    let mut merged: Vec<Coverage> = Vec::with_capacity(source.len());
-    for range in source.drain(..) {
-        match merged.last_mut() {
-            Some(last)
-                if last.anchor.is_none()
-                    && range.anchor.is_none()
-                    && last.end + 1 == range.start
-                    && !is_retirement(last.start)
-                    && !is_retirement(range.start) =>
-            {
-                last.end = last.end.max(range.end);
-            }
-            _ => merged.push(range),
+    // dedup_by receives the later element first. Reusing the buffer avoids
+    // a full-width allocation at every fold of a live timeline.
+    source.dedup_by(|next, last| {
+        if last.anchor.is_none()
+            && next.anchor.is_none()
+            && last.end + 1 == next.start
+            && !is_retirement(last.start)
+            && !is_retirement(next.start)
+        {
+            last.end = last.end.max(next.end);
+            true
+        } else {
+            false
         }
-    }
-    *source = merged;
+    });
 }
 
 fn budget_error() -> StorageError {
