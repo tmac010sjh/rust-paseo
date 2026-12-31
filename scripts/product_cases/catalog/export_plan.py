@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Export the verified Node case index without a candidate or an execution report."""
 import argparse
+import errno
 from pathlib import Path
 import subprocess
 import sys
@@ -47,6 +48,25 @@ def export_plan(plan, suite, *, legacy=False):
                 reference_count=sum(len(r['reference_only']) for r in rows), behaviors=rows)
 
 
+def io_failure(exc):
+    """Report fixed labels only, including for errors carrying arbitrary filenames."""
+    cause = {errno.ENOENT: 'missing', errno.EACCES: 'denied', errno.EPERM: 'denied',
+             errno.ENOTEMPTY: 'not_empty', errno.EMFILE: 'files', errno.ENFILE: 'files',
+             errno.ENOSPC: 'space', errno.EDQUOT: 'space', errno.ENOMEM: 'memory',
+             errno.EAGAIN: 'busy', errno.EPIPE: 'pipe', errno.E2BIG: 'size',
+             errno.ENAMETOOLONG: 'length', errno.ETXTBSY: 'executable_busy',
+             errno.EIO: 'device'}.get(exc.errno, 'other')
+    stages = {'verify_sources': 'snapshot', 'resolve_oracle': 'package', 'package_digest': 'package',
+              'export_registration': 'registration', '_execute_child': 'launch',
+              '_rmtree': 'cleanup', 'sources': 'history', 'write_report': 'output'}
+    stage = 'catalog'
+    frame = exc.__traceback__
+    while frame:
+        stage = stages.get(frame.tb_frame.f_code.co_name, stage)
+        frame = frame.tb_next
+    return f'io_{stage}_{cause}'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--legacy', action='store_true', help='use only the 0.18.2 profile')
@@ -57,7 +77,10 @@ def main():
     try:
         _, plan = run.load_legacy() if args.legacy else run.load()
         run.write_report(None, export_plan(plan, args.suite, legacy=args.legacy))
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+    except OSError as exc:
+        print(f'catalog export failed, {io_failure(exc)}', file=sys.stderr)
+        return 2
+    except (ValueError, RuntimeError, subprocess.SubprocessError) as exc:
         print(f'catalog export failed, {exc}', file=sys.stderr)
         return 2
     return 0

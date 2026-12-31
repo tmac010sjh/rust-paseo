@@ -173,6 +173,12 @@ def export_category(message: bytes) -> str:
     if not message.startswith(b"catalog export failed, "):
         return "process"
     detail = message.removeprefix(b"catalog export failed, ")
+    if detail.startswith(b"io_"):
+        tag = detail.removesuffix(b"\n")
+        if re.fullmatch(rb"io_(snapshot|package|registration|launch|cleanup|history|output|catalog)_"
+                        rb"(missing|denied|not_empty|files|space|memory|busy|pipe|size|length|executable_busy|device|other)", tag):
+            return tag.decode("ascii")
+        return "io"
     if detail.startswith((b"upstream version or source drift", b"incomplete package pin set",
                           b"missing Node or upstream tree", b"unexpected nested current CLI")):
         return "upstream_inputs"

@@ -14,7 +14,7 @@ from evidence import (ARCHES, ARTIFACTS, GateError, canonical, check_report_file
 from full_plan import (LOAD_GUARD, MANUAL_CASE, MANUAL_OWNER, MANUAL_SHARD, PRODUCTS, cargo_targets, check_history_export,
                        check_product_export, inventory_digest, native_audits, native_index, native_owners, script_cases,
                        shared_shards, target_pins)
-from full_plan import export
+from full_plan import export, export_category
 from sources import INVENTORY
 from test_gate import GateFixture, admit, producer_needs
 
@@ -45,6 +45,14 @@ class LedgerTests(unittest.TestCase):
                         export(root, Path(filename), *flags)
                     self.assertEqual(str(raised.exception),
                                      f"full: independent export failed profile={profile} exit=2 reason={reason}")
+            for tag in (b"io_launch_busy", b"io_cleanup_not_empty", b"io_package_missing",
+                        b"io_registration_files", b"io_catalog_other", b"io_history_denied"):
+                record = b"catalog export failed, " + tag
+                self.assertEqual(export_category(record + b"\n"), tag.decode())
+                for extra in (b" private", b"\nsecond line", b"\xff", b"\n\n"):
+                    self.assertEqual(export_category(record + extra), "io")
+            self.assertEqual(export_category(b"catalog export failed, io_unknown_secret"), "io")
+            self.assertEqual(export_category(b"catalog export failed, [Errno 2] private"), "io")
             script.write_text("print('{\"ok\":1}')\n")
             self.assertEqual(export(root, Path(filename)), {"ok": 1})
 
