@@ -9,17 +9,16 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
-QUEUE = Path("/home/ubuntu/ws/project/rust-paseo/scripts/cargo_queue.py")
+QUEUE = ROOT / "scripts/qualification/support/cargo_queue.py"
 
 
-@unittest.skipUnless(QUEUE.is_file(), "requires the managed host's Cargo queue")
 class WorkspaceArtifactTests(unittest.TestCase):
     def test_split_gate_keeps_test_binaries_after_rustdoc(self):
         target = ROOT / "target"
         target.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=target, prefix="verify-artifacts-") as tmp:
             project = Path(tmp)
-            # Exercise the checkout's verifier against the installed queue.
+            # Exercise the checkout's verifier against the isolated queue.
             script = project / "verify_workspace.py"
             shutil.copyfile(ROOT / "scripts/verify_workspace.py", script)
             (project / "cargo_queue.py").symlink_to(QUEUE)
@@ -38,6 +37,7 @@ fn keep_artifacts() {
 }
 """)
             env = dict(os.environ, PYTHONPATH=str(QUEUE.parent),
+                       RUST_PASEO_COMPILE_QUEUE_DIR=str(project / "queue"),
                        CARGO_TARGET_DIR=str(project / "target"),
                        CARGO_NET_OFFLINE="true", RUST_PASEO_SPLIT_TEST="1",
                        RUST_PASEO_POST_BUILD_PRUNE="1")

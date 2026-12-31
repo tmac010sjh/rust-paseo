@@ -15,20 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 
-def _preview_script(root: Path) -> Path:
-    # This host-only helper is gitignored and absent from linked worktrees.
-    relative = Path("scripts/release/auto_deploy_preview.py")
-    local = root / relative
-    if local.is_file() or not (root / ".git").is_file():
-        return local
-    common = Path(subprocess.check_output(
-        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        cwd=root, text=True,
-    ).rstrip("\n"))
-    return common.parent / relative if common.name == ".git" else local
-
-
-SCRIPT = _preview_script(Path(__file__).resolve().parents[2])
+SCRIPT = Path(__file__).resolve().parents[1] / "qualification/support/auto_deploy_preview.py"
 SPEC = importlib.util.spec_from_file_location("auto_deploy_preview", SCRIPT)
 adp = importlib.util.module_from_spec(SPEC)
 with patch.object(sys, "dont_write_bytecode", True):

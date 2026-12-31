@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-SCRIPT = Path(__file__).parents[1] / "release/cross_build.py"
+SCRIPT = Path(__file__).parents[1] / "qualification/support/cross_build.py"
 SPEC = importlib.util.spec_from_file_location("release_cross_build", SCRIPT)
 cross = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(cross)

@@ -12,7 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/run_acceptance_r110.sh"
-ORACLE = "/home/ubuntu/ws/project/rust-paseo/scripts/cargo_queue.py"
+ORACLE = ROOT / "scripts/qualification/support/cargo_queue.py"
 
 
 class AcceptanceQueueTests(unittest.TestCase):
@@ -58,6 +58,10 @@ class AcceptanceQueueTests(unittest.TestCase):
                        CARGO_TARGET_DIR=str(root / "cache"), RUST_PASEO_COMPILE_SLOTS="1",
                        RUST_PASEO_OFFLOAD="0", RUST_PASEO_SPLIT_TEST="0",
                        FAKE_LOG=str(root / "calls"), FAKE_RC=str(cargo_rc))
+            shim = root / "cargo"
+            shim.write_text('#!/bin/sh\nexec python3 -B "$TEST_QUEUE" "$@"\n')
+            shim.chmod(0o700)
+            env.update(PATH=str(root) + os.pathsep + env["PATH"], TEST_QUEUE=str(ORACLE))
             env.pop("RUST_PASEO_QUEUE_ACTIVE", None)
             env.pop("RUST_PASEO_QUEUE_BYPASS", None)
             caller = None

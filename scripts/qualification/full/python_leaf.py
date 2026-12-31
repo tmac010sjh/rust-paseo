@@ -115,7 +115,7 @@ class Events(unittest.TestResult):
 
 
 def public_fixture(root, sha, relative):
-    # Both paths are gitignored. A clean status or a staged copy proves
+    # A clean status or a staged copy proves
     # nothing about the contents of the commit being qualified.
     def git(*args):
         return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.DEVNULL, timeout=30)
@@ -139,13 +139,13 @@ def main():
     path, binary, record = map(Path, sys.argv[2:])
     scripts = Path.cwd() / 'scripts'
     # Both queue consumers must use a committed driver. The artifact test
-    # probes the installed queue at import time via a skipUnless decorator.
+    # uses the same reviewed driver as the FIFO acceptance tests.
     r110 = scripts / 'tests/test_acceptance_r110.py'
     artifacts = scripts / 'tests/test_workspace_artifacts.py'
     missing_queue = (path in (r110, artifacts)
-                     and not public_fixture(Path.cwd(), sha, 'scripts/cargo_queue.py'))
+                     and not public_fixture(Path.cwd(), sha, 'scripts/qualification/support/cargo_queue.py'))
     missing_preview = (path == scripts / 'tests/test_auto_deploy_preview.py'
-                       and not public_fixture(Path.cwd(), sha, 'scripts/release/auto_deploy_preview.py'))
+                       and not public_fixture(Path.cwd(), sha, 'scripts/qualification/support/auto_deploy_preview.py'))
     if missing_preview or (missing_queue and path == artifacts):
         error = 'missing_preview_fixture' if missing_preview else 'missing_queue_fixture'
         with record.open('x') as stream:

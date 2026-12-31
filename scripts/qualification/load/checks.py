@@ -67,12 +67,23 @@ def driver_accepts_config(config):
         return False
 
 
+def github_attempt(run, attempt):
+    """Workflow inputs are decimal strings, load reports use an integer attempt."""
+    if not matches(r"[1-9][0-9]{0,19}", run):
+        return None
+    if matches(r"[1-9][0-9]{0,19}", attempt):
+        attempt = int(attempt)
+    if count(attempt) and 0 < attempt < 2**64:
+        return attempt
+    return None
+
+
 def run_identity(row):
     run, attempt = row.get("run_id"), row.get("run_attempt")
     if not count(attempt) or attempt < 1:
         return False
     if row.get("origin") == "github":
-        return matches(r"[1-9][0-9]*", run)
+        return github_attempt(run, attempt) is not None
     return (row.get("origin") == "local" and attempt == 1 and
             matches(r"local-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", run))
 
@@ -104,6 +115,28 @@ def rss_trend(points):
             "samples": len(points), "stable": drift <= 2 and drift / 2 <= .1}
 
 
+def interleaved_completions(aggregate, operations):
+    """Assign each aggregate entry to exactly one operation, preserving order."""
+    # Equal timing pairs can make several next operations possible. A cursor
+    # tuple describes the same remaining work however we reached it.
+    pending = [(0,) * len(operations)]
+    visited = set()
+    while pending:
+        cursors = pending.pop()
+        if cursors in visited:
+            continue
+        index = sum(cursors)
+        if index == len(aggregate):
+            return True  # Caller already reconciled the complete multiset.
+        if len(visited) >= model.MAX_SAMPLES:
+            return False  # Bound ambiguous input. Never accept an unproven order.
+        visited.add(cursors)
+        for i, (samples, cursor) in enumerate(zip(operations, cursors)):
+            if cursor < len(samples) and samples[cursor] == aggregate[index]:
+                pending.append(cursors[:i] + (cursor + 1,) + cursors[i + 1:])
+    return False
+
+
 def completion_samples(requests, kind):
     """offer_load appends each successful pair to both buckets without yielding."""
     def pairs(name):
@@ -121,7 +154,15 @@ def completion_samples(requests, kind):
         if not all(pair in cursor for pair in samples):
             return None
         remaining.subtract(samples)
-    return None if any(remaining.values()) else buckets
+    if any(remaining.values()):
+        return None
+    # With unique pairs the subsequences already use disjoint slots. With a
+    # single repeated value any partition of the right sizes works.
+    if 1 < len(remaining) < len(aggregate):
+        operations = [buckets[f"{kind}.{op}"] for op in OPERATIONS]
+        if not interleaved_completions(aggregate, operations):
+            return None
+    return buckets
 
 
 def request_samples(row):

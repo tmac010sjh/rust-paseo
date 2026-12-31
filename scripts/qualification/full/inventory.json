@@ -9,6 +9,7 @@
       "scripts/product_cases/catalog/verify_report.py": "product post-run integrity for both versions",
       "scripts/product_cases/host_operator/verify.py": "Workspace tests, delivery oracle and 10 default offline probes. Exclude partial diagnostics and optional older Git build.",
       "scripts/product_cases/run.py": "product:0.21.0 + product:0.18.2",
+      "scripts/qualification/gate/verify.py": "Gate wiring and candidate source closure. All gate test modules run independently.",
       "scripts/rp-3f-verify.py": "paseo-git, paseo-daemon and rp-3f-pr-checkout-oracle. Exclude private task configuration checks.",
       "scripts/rp-3h-round14-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
       "scripts/rp-3h-round16-verify.py": "RP-3H Rust targets, versioned oracles and E2E matrices below. Exclude repeated builds, lint and performance.",
@@ -296,6 +297,11 @@
       "scripts/qualification/full/rust.py",
       "scripts/qualification/full/scenarios.py",
       "scripts/qualification/full/sdk_daemon.py",
+      "scripts/qualification/gate/evidence.py",
+      "scripts/qualification/gate/failure.py",
+      "scripts/qualification/gate/full_plan.py",
+      "scripts/qualification/gate/sources.py",
+      "scripts/qualification/gate/wiring.py",
       "scripts/qualification/load/checks.py",
       "scripts/qualification/load/cli_control.py",
       "scripts/qualification/load/diagnostics.py",
@@ -305,6 +311,9 @@
       "scripts/qualification/smoke/driver.mjs",
       "scripts/qualification/smoke/peer.py",
       "scripts/qualification/smoke/supervise.py",
+      "scripts/qualification/support/auto_deploy_preview.py",
+      "scripts/qualification/support/cargo_queue.py",
+      "scripts/qualification/support/cross_build.py",
       "scripts/relay_bridge_harness.mjs",
       "scripts/relay_pages/pages.mjs",
       "scripts/release_abi/check.py",
@@ -472,7 +481,6 @@
       "scripts/lifecycle_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/live_approval.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/live_browser_e2e.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
-      "scripts/live_fixture.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
@@ -481,9 +489,7 @@
       "scripts/qualification/smoke/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/smoke/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/relay_bridge_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
-      "scripts/release/cross_build.py": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/release/deploy.py": "Release management, packaging or deployment. Unit tests are separate.",
-      "scripts/release/install.sh": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/release/pipeline.py": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/reproduce_closed_session_gc.py": "External agent-swarm GC module, outside the published product.",
       "scripts/restart_perf/observe.py": "Host load and quiet-window observer for the restart performance driver",
@@ -492,9 +498,7 @@
       "scripts/restart_perf/verify.py": "Formal paired restart benchmark, historical release build and host quiet-window checks",
       "scripts/rp-3h-perf.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/rss_evidence/workload.py": "Long-running chaos/load campaign. Short verifier below.",
-      "scripts/run_parallel_web.py": "Private host control or privileged deployment",
       "scripts/tests/test_release_deploy_live.py": "Private host control or privileged deployment",
-      "scripts/verify_rp_4d_evidence.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "tests/cutover_official_page.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
       "tests/node_compat/benchmark.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
@@ -611,8 +615,8 @@
         "b1928a06e475afd99d642961c56eef8ea36e65b959f24062c32796335a8a6eff"
       ],
       "scripts/gate_evidence/verify.py": [
-        13,
-        "8fb7b57393c10c4f5cc7521787d6f4ffdc2c97042b127074635ddb2d27fdb12e"
+        14,
+        "38f707bf084e164994a2b285da1b1d5361f34f3aedcc29ae1ba94c78a8b45386"
       ],
       "scripts/install_prefix/verify.py": [
         2,
@@ -646,9 +650,41 @@
         14,
         "b7c06c15ecee7a63a617426048744478d64b71e9a3518f0653b7f1f0a49bbd4f"
       ],
+      "scripts/qualification/gate/test_assets.py": [
+        17,
+        "fd910ae217160e89dfd71ed6f3c653797c26f91d68f983ef3472972cdb532107"
+      ],
+      "scripts/qualification/gate/test_checkout.py": [
+        26,
+        "96e7da8bc2f55ee9f565dd4519f96893393c549fa07415052ec2a2ae6064f7ff"
+      ],
+      "scripts/qualification/gate/test_failure.py": [
+        10,
+        "d1efc84656bfd800972877b0b74cdff04cc908e3316b151632c41e6cee7713fb"
+      ],
+      "scripts/qualification/gate/test_full.py": [
+        23,
+        "a2162e45f005318c2da332b1d73adc23a509d5b2a5fbb4cd051ca5c82d4b1098"
+      ],
+      "scripts/qualification/gate/test_gate.py": [
+        22,
+        "8c5ce85dad337583c5b2ae860c9d24a831e05bfb32734301acd2445e7a423ef0"
+      ],
+      "scripts/qualification/gate/test_load.py": [
+        14,
+        "b3364b7ca7eb03926e0f247ac691be51bbf6eece69797c539ca97be111c3275b"
+      ],
+      "scripts/qualification/gate/test_outputs.py": [
+        7,
+        "c584f8269bd787e29b09f2b39ea822ffca6288f99c7fc2b9e56d93b34a0a25de"
+      ],
+      "scripts/qualification/gate/test_sources.py": [
+        33,
+        "83991ee2f3a5233d5113149d9bd905d99d04d597b5d9f9f4cb5f943c5b87c887"
+      ],
       "scripts/qualification/load/test_checks.py": [
-        24,
-        "4c7f29b60fa3999baec3c00e330c00e0bc8f008730e9e4bcf8019c96cdbcc513"
+        25,
+        "1f5d26c3eff242a76a706b740a2a100f6d5c9a20f213d85243213aad20206ae6"
       ],
       "scripts/qualification/load/test_cli_control.py": [
         4,
@@ -867,8 +903,8 @@
         "2ebf6d86e52987e0703053fc602f5f47081604f68016cd7f0a4c3e718537371b"
       ],
       "scripts/tests/test_integration_gate.py": [
-        24,
-        "09ed5378c26bf7a308326d3147b26f22671e42638eced8dbfe034d2d7a9cdfc9"
+        31,
+        "bd79356ce118200fc7b6f895e9c84044b494ade96f40a8bce4f5efe1c6fd979a"
       ],
       "scripts/tests/test_live_approval.py": [
         5,
@@ -889,6 +925,10 @@
       "scripts/tests/test_parity_config_paths.py": [
         5,
         "166b0e98033eb1c1caf997f3670754f390eab8881c141173d3f4369ad5c77814"
+      ],
+      "scripts/tests/test_parity_daemon.py": [
+        2,
+        "1c42fe67fb48cca045671fde6e662b2a36127b75ef74cafc91c9446a9913b49e"
       ],
       "scripts/tests/test_parity_history_cli.py": [
         5,
@@ -3000,5 +3040,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "dfe49130c1205d066f87e997a31d7927624d82457c49672cc8e8b608028f8a29"
+  "rust_declarations": "ff3b578f6f90c3774daace5bb021636499f9e5696906033a5b4b6da203d8f51a"
 }

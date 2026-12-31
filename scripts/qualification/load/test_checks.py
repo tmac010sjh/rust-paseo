@@ -320,6 +320,32 @@ class LoadQualificationContractTests(unittest.TestCase):
         requests["cli.logs"] = bucket(1, 2, 3)  # both subsequences fit, one sample used twice
         self.assertIsNone(completion_samples(requests, "cli"))
 
+    def test_tied_completions_must_have_distinct_positions_across_operations(self):
+        def bucket(*values):
+            stats = RequestStats(offered=len(values))
+            for ms in values:
+                stats.success(0, 0, ms / 1000)
+            return stats.report(300)
+
+        requests = {}
+        for kind in ("cli", "persistent"):
+            requests[kind] = bucket(1, 2, 1, 3, 4, 5)
+            for op, values in zip(OPERATIONS, ((1, 2), (1, 3), (4,), (5,)), strict=True):
+                requests[f"{kind}.{op}"] = bucket(*values)
+        row = {"requests": requests, "elapsed_seconds": 300}
+        for kind in ("cli", "persistent"):
+            original = requests[kind]
+            # Both assignments of the first 1 can be valid, depending on the
+            # next completion. A single greedy choice would reject one of them.
+            for order, expected in (((1, 2, 1, 3), True), ((1, 3, 1, 2), True),
+                                    ((1, 2, 3, 1), False), ((1, 3, 2, 1), False)):
+                with self.subTest(kind=kind, order=order):
+                    requests[kind] = bucket(*order, 4, 5)
+                    self.assertEqual(requests[kind]["latency"], original["latency"])
+                    self.assertEqual(requests[kind]["service"], original["service"])
+                    self.assertIs(request_samples(row), expected)
+            requests[kind] = original
+
     def test_real_fixture_and_missing_events_do_not_qualify(self):
         with tempfile.TemporaryDirectory(prefix="rp13e-controls-") as temp:
             result = fixture_controls(Path(temp))
