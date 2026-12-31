@@ -1,0 +1,81 @@
+{
+  "kind": "withdrawn_candidate_job_logs_only",
+  "admissible": false,
+  "runs": [
+    {
+      "sha": "3bee3aacf23b76b73477fdf74c122a068ea875b4",
+      "run_id": "52893267194",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04-arm",
+          "build_job": 163750202646,
+          "qualification_job": 163754489972,
+          "archive_sha256": "084e7c0454f750dcc612500516924d78482dd0bfb69cd6d0660c4a81409d69b6",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04",
+          "build_job": 163750202348,
+          "qualification_job": 163754489880,
+          "archive_sha256": "a82be263b6e6c48f05e42ec1e6538ac7d96def3ece05be585d53422d68139238",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    }
+  ]
+}

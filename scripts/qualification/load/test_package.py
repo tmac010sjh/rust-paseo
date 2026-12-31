@@ -1,4 +1,5 @@
 """Local build provenance and the public archive contract, without a load run."""
+import io
 import json
 import os
 from pathlib import Path
@@ -7,16 +8,295 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import run
+import verify
+from checks import TARGETS, run_identity, validate_report
 from verify import (BINARY, ROOT, THRESHOLDS, TIMEOUT_PHASES, build_environment, built_candidate, dep_info_matches,
-                    extract_archive, measured_binaries, metrics, native_target, package_native, real_controls, sha256,
-                    stream_metrics)
+                    extract_archive, measured_binaries, metrics, native_target, package_native, queued_cargo,
+                    real_controls, sha256, stream_metrics)
+
+
+class CandidatePairTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.directory = Path(temp.name)
+        self.root = self.directory / 'private'
+        self.root.mkdir()
+        self.commit = verify.git('rev-parse', 'HEAD')
+        self.target, _ = native_target()
+        self.peer, = set(TARGETS) - {self.target}
+        self.make_pair()
+
+    def make_pair(self):
+        self.packages = {}
+        self.records = {}
+        self.binaries = {}
+        for triple, arch in TARGETS.items():
+            # Like the release pipeline tests, tag a copy for offline ELF inspection only.
+            data = bytearray(Path('/bin/true').read_bytes())
+            data[18:20] = (183 if arch == 'aarch64' else 62).to_bytes(2, 'little')
+            source = self.directory / arch
+            source.write_bytes(data)
+            self.binaries[triple] = sha256(source)
+            archive = self.directory / f'rust-paseo-linux-{arch}.tar.gz'
+            package_native(source, ROOT, self.commit, triple, archive)
+            self.packages[triple] = archive
+            record = self.directory / f'preflight-{arch}.json'
+            record.write_text(json.dumps(dict(sha=self.commit, target=triple, archive_sha256=sha256(archive),
+                                              run_id='42', run_attempt='1' if triple == self.target else 1)))
+            self.records[triple] = record
+
+    def check_pair(self, exclude=None):
+        return verify.candidate_pair(self.directory, self.root, self.commit, self.target, exclude)
+
+    def isolated_source_commit(self):
+        # A real Git source tree distinct from the old failed build inputs.
+        # Keep GIT_DIR out of the candidate directory and never build this tree.
+        repo = self.root / 'source'
+        repo.mkdir()
+        subprocess.run(['git', 'init', '-q', repo], check=True)
+        env = dict(os.environ, GIT_DIR=str(repo / '.git'), GIT_WORK_TREE=str(repo))
+        (repo / 'Cargo.toml').write_text('[workspace]\n')
+        subprocess.run(['git', 'add', 'Cargo.toml'], env=env, cwd=repo, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                        'commit', '-qm', 'Isolated source identity'], env=env, cwd=repo, check=True)
+        for archive in self.packages.values():
+            archive.unlink()
+        self.commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], env=env, text=True).strip()
+        self.make_pair()
+        (repo / 'Cargo.toml').write_text('[workspace]\nresolver = "2"\n')
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                        'commit', '-qam', 'Move the checkout past the candidate'], env=env, cwd=repo, check=True)
+        return env
+
+    def verify_cli(self, *args, env=None):
+        result = subprocess.run([sys.executable, '-B', HERE / 'verify.py', '--candidate-dir', self.directory, *args],
+                                env=env, capture_output=True, timeout=15)
+        return result.returncode, json.loads(result.stdout)
+
+    def test_inspect_cli_checks_both_packages_without_launching_native_version(self):
+        env = self.isolated_source_commit()
+        code, report = self.verify_cli('--inspect-candidate', env=env)
+        self.assertEqual((code, report['error']), (1, 'invalid_candidate_identity'))
+        code, report = self.verify_cli('--inspect-candidate', '--candidate-sha', '0' * 40, env=env)
+        self.assertEqual((code, report['error']), (1, 'candidate_source_missing'))
+        inspect = ('--inspect-candidate', '--candidate-sha', self.commit)
+        code, report = self.verify_cli(*inspect, env=env)
+        self.assertEqual((code, report['result'], report['sha']), (0, 'inspected', self.commit))
+        self.assertEqual(report['candidate'], {
+            'run_id': '42', 'run_attempt': 1,
+            'packages': {t: dict(archive_sha256=sha256(self.packages[t]), binary_sha256=self.binaries[t])
+                         for t in TARGETS},
+        })
+        for key in ('version', 'qualification', 'report_sha256', 'benchmark'):
+            self.assertNotIn(key, report)
+        for triple in TARGETS:
+            with self.subTest(triple=triple):
+                code, report = self.verify_cli(*inspect, '--exclude-binary-sha256', self.binaries[triple],
+                                               env=env)
+                self.assertEqual((code, report['error']), (1, 'previously_measured_binary'))
+                self.assertNotIn('version', report)
+        self.packages[self.peer].unlink()
+        code, report = self.verify_cli(*inspect, env=env)
+        self.assertEqual((code, report['error']), (1, 'invalid_candidate_archive'))
+
+    def test_existing_evidence_dir_is_rejected_before_version(self):
+        env = self.isolated_source_commit()
+        subprocess.run(['git', 'checkout', '--detach', '-q', self.commit],
+                       env=env, cwd=env['GIT_WORK_TREE'], check=True)
+        saved = self.root / 'report.json'
+        saved.write_text('existing evidence')
+        code, report = self.verify_cli('--evidence-dir', self.root, env=env)
+        self.assertEqual((code, report['failed_stage'], report['error']),
+                         (1, 'evidence_directory', 'invalid_evidence_directory'))
+        self.assertNotIn('version', report)
+        self.assertEqual(saved.read_text(), 'existing evidence')
+
+    def test_inspection_cannot_request_formal_evidence(self):
+        retained = self.root / 'retained'
+        for args in (['--inspect-candidate'],
+                     ['--inspect-candidate', '--candidate-dir', self.directory, '--evidence-dir', retained],
+                     ['--candidate-dir', self.directory, '--candidate-sha', self.commit],
+                     ['--inspect-candidate', '--candidate-dir', self.directory, '--candidate-sha', 'HEAD']):
+            result = subprocess.run([sys.executable, '-B', HERE / 'verify.py', *args],
+                                    capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(result.stdout)
+            self.assertIn(b'--inspect-candidate', result.stderr.splitlines()[-1])
+            self.assertFalse(retained.exists())
+
+    def test_both_actual_archives_checked_only_native_copy_selected(self):
+        native, batch = self.check_pair()
+        self.assertEqual((batch['run_id'], batch['run_attempt']), ('42', 1))
+        self.assertEqual(batch['packages'], {
+            t: dict(archive_sha256=sha256(self.packages[t]), binary_sha256=self.binaries[t]) for t in TARGETS})
+        self.assertEqual(list(self.root.iterdir()), [native])
+        self.assertFalse(native.samefile(self.packages[self.target]))
+        self.assertEqual(sha256(native), sha256(self.packages[self.target]))
+        for triple in TARGETS:
+            with self.subTest(triple=triple), self.assertRaises(run.PreviouslyMeasuredBinary):
+                self.check_pair(self.binaries[triple])
+
+    def test_mixed_or_invalid_preflight_identity_fails_before_copy(self):
+        peer = self.records[self.peer]
+        original = run.load_json(peer)
+        for change in (dict(run_id='43'), dict(run_attempt=2), dict(run_attempt=True), dict(run_attempt='01'),
+                       dict(run_id='local-42'), dict(run_id='1' * 21), dict(run_attempt=str(2**64)),
+                       dict(target=self.target), dict(sha='0' * 40), dict(archive_sha256=None),
+                       dict(archive_sha256=sha256(self.packages[self.target]))):
+            with self.subTest(change=change), self.assertRaisesRegex(
+                    ValueError, 'invalid_candidate_identity|candidate_pair_mismatch'):
+                peer.write_text(json.dumps({**original, **change}))
+                self.check_pair()
+        peer.unlink()
+        with self.assertRaisesRegex(ValueError, 'invalid_candidate_identity'):
+            self.check_pair()
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_withdrawn_batch_and_either_relabelled_archive_are_vetoes(self):
+        batch, = run.load_json(HERE / 'evidence/withdrawn-3bee3aac.json')['runs']
+        for triple in TARGETS:
+            path = self.records[triple]
+            row = run.load_json(path)
+            path.write_text(json.dumps(dict(row, archive_sha256=batch['packages'][triple]['archive_sha256'])))
+            with self.subTest(triple=triple), self.assertRaisesRegex(ValueError, 'withdrawn_candidate'):
+                self.check_pair()
+            path.write_text(json.dumps(row))
+        for path in self.records.values():
+            path.write_text(json.dumps(dict(run.load_json(path), run_id=batch['run_id'])))
+        with self.assertRaisesRegex(ValueError, 'withdrawn_candidate'):
+            self.check_pair()
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_bad_peer_package_cannot_reach_native_controls(self):
+        peer = self.packages[self.peer]
+        original = peer.read_bytes()
+        peer.unlink()
+        with self.assertRaisesRegex(ValueError, 'invalid_candidate_archive'):
+            self.check_pair()
+        peer.write_bytes(original)
+        path = self.records[self.peer]
+        row = run.load_json(path)
+        path.write_text(json.dumps(dict(row, archive_sha256='0' * 64)))
+        with self.assertRaisesRegex(ValueError, 'invalid_candidate_archive'):
+            self.check_pair()
+        # Even a matching digest cannot disguise the wrong ELF machine.
+        peer.unlink()
+        package_native(Path('/bin/true'), ROOT, self.commit, self.peer, peer)
+        path.write_text(json.dumps(dict(row, archive_sha256=sha256(peer))))
+        result = subprocess.run([sys.executable, '-B', HERE / 'verify.py', '--candidate-dir', self.directory],
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertEqual((report['failed_stage'], report['error']), ('candidate_pair', 'invalid_candidate_archive'))
+        self.assertNotIn('version', report)
+        self.assertNotIn('qualification', report)
+
+    def test_public_runner_refuses_withdrawn_attempt_and_archive_independently(self):
+        archive = self.packages[self.target]
+        out = self.root / 'report.json'
+        batch, attempt = run.WITHDRAWN_BATCH
+        for current, excluded in ((attempt, run.WITHDRAWN_ARCHIVES), (attempt + 1, {sha256(archive)})):
+            env = dict(GITHUB_RUN_ID=batch, GITHUB_RUN_ATTEMPT=str(current))
+            with (self.subTest(attempt=current), patch.dict(os.environ, env, clear=True),
+                  patch.object(run, 'WITHDRAWN_ARCHIVES', excluded),
+                  patch.object(run, 'run_benchmark_cli', side_effect=AssertionError('withdrawn candidate'))):
+                out.write_text('{"ok":true}')
+                run.run_one(archive, self.commit, self.target, out)
+                row = run.load_json(out)
+                self.assertEqual((row['failed_stage'], row['error']), ('package', 'withdrawn_candidate'))
+                self.assertEqual((row['run_id'], row['run_attempt']), (batch, current))
+                self.assertEqual(row['archive_sha256'], sha256(archive))
+                self.assertIs(row['ok'], False)
+                self.assertNotIn('benchmark_exit_code', row)
+
+    def test_ci_failure_on_either_arch_blocks_the_pair_and_direct_native_run(self):
+        # New archives, commit and run identity cannot make a measured ELF fresh.
+        for triple, digest in self.binaries.items():
+            with self.subTest(triple=triple), patch.object(run, 'CI_FAILED_BINARIES', {digest: ('a' * 40, triple)}):
+                with self.assertRaises(run.PreviouslyMeasuredBinary):
+                    self.check_pair()
+                if triple == self.target:
+                    with patch.object(run, 'run_benchmark_cli', side_effect=AssertionError('repeated CI load')):
+                        out = self.root / 'report.json'
+                        row = run.run_one(self.packages[triple], self.commit, triple, out)
+                    self.assertEqual((row['failed_stage'], row['error']), ('package', 'previously_measured_binary'))
+                    self.assertIs(run.load_json(out)['ok'], False)
+
+    def test_withdrawn_predecessors_veto_by_run_or_archive_without_claiming_elf_bytes(self):
+        history = run.load_json(HERE / 'evidence/withdrawn-2898b52f.json')
+        self.assertEqual({r['run_id'] for r in history['runs']}, {'52945150569', '52958296091', '52963799488'})
+        for row in history['runs']:
+            with self.assertRaisesRegex(ValueError, 'withdrawn_candidate'):
+                verify.reject_withdrawn(row['run_id'], row['run_attempt'], set())
+            for package in row['packages'].values():
+                self.assertIsNone(package['binary_sha256'])
+                with self.assertRaisesRegex(ValueError, 'withdrawn_candidate'):
+                    verify.reject_withdrawn('42', 1, {package['archive_sha256']})
+
+    def test_report_identity_keeps_integer_attempt_and_runner_limits(self):
+        row = dict(origin='github', run_id='42', run_attempt=1)
+        self.assertTrue(run_identity(row))
+        for change in (dict(run_id='1' * 21), dict(run_attempt='1'), dict(run_attempt=True), dict(run_attempt=2**64)):
+            self.assertFalse(run_identity({**row, **change}))
 
 
 class NativePackageTests(unittest.TestCase):
+    def test_verification_retains_original_failed_cli_receipt_and_audit(self):
+        # Exercise persistence with the real runner's package rejection. The
+        # build and offline fixtures are outside the scope of this unit test.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad = root / 'bad.tar.gz'
+            bad.write_bytes(b'invalid archive')
+            retained = root / 'retained'
+            binary_sha = 'a' * 64
+            stdout = io.StringIO()
+            with (patch.object(verify, 'build_package', return_value=(bad, binary_sha)),
+                  patch.object(verify, 'real_controls', return_value={'version': 'fixture'}),
+                  redirect_stdout(stdout)):
+                code = verify.main(['--evidence-dir', str(retained)])
+            summary = json.loads(stdout.getvalue())
+            report = run.load_json(retained / 'report.json')
+            audit = run.load_json(retained / 'audit.json')
+            self.assertEqual((code, summary['result'], report['error']), (1, 'failed', 'package_failed'))
+            self.assertEqual((report['origin'], report['run_attempt']), ('local', 1))
+            self.assertEqual(summary['report_sha256'], sha256(retained / 'report.json'))
+            self.assertEqual(summary['audit_sha256'], sha256(retained / 'audit.json'))
+            self.assertEqual(audit, validate_report(report, expected_sha=summary['sha'], expected_target=summary['target'],
+                                                  expected_archive=sha256(bad), expected_binary=binary_sha))
+            self.assertEqual({p.name for p in retained.iterdir()}, {'report.json', 'audit.json'})
+
+    def test_unchanged_native_sources_veto_metadata_only_commits(self):
+        target, _ = native_target()
+        peer, = set(TARGETS) - {target}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(verify, 'ROOT', Path(tmp)):
+            verify.git('init', '-q')
+
+            def snapshot(name):
+                (Path(tmp) / name).write_text(name)
+                verify.git('add', name)
+                return verify.git('write-tree')
+
+            original = snapshot('Cargo.toml')
+            repackaged = snapshot('NOTICE')
+            changed = snapshot('Cargo.lock')
+            self.assertNotEqual(original, repackaged)
+            history = [dict(target=target, sha=original)]
+            with patch.object(verify, 'measured_failures', return_value=history):
+                with self.assertRaisesRegex(ValueError, 'unchanged_failed_sources'):
+                    verify.reject_unchanged_sources(repackaged, {target})
+                with self.assertRaisesRegex(ValueError, 'unchanged_failed_sources'):
+                    verify.reject_unchanged_sources(repackaged, TARGETS)
+                verify.reject_unchanged_sources(repackaged, {peer})
+                verify.reject_unchanged_sources(changed, {target})
+
     def test_reader_fault_control_rejects_unmeasured_binary_before_start(self):
         control = subprocess.run([sys.executable, '-B', HERE / 'reader_control.py', '--binary', '/bin/false'],
                                  capture_output=True, timeout=10)
@@ -69,15 +349,142 @@ class NativePackageTests(unittest.TestCase):
             self.assertEqual(len(digests), 2)
             self.assertEqual(len(list(root.iterdir())), 2)  # no fixtures or extracted executables
 
+    def test_unmeasured_executable_still_requires_the_native_version(self):
+        target, _ = native_target()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / 'wrong-version.tar.gz'
+            package_native(Path('/bin/true').resolve(), ROOT, 'a' * 40, target, archive)
+            with self.assertRaisesRegex(ValueError, 'native_release_version_failed'):
+                real_controls(root, archive, 'a' * 40, target)
+            self.assertEqual(list(root.iterdir()), [archive])
+
+    def test_direct_run_rejects_pinned_bytes_before_benchmark_and_replaces_old_pass(self):
+        source = Path('/bin/false').resolve()
+        digest = sha256(source)
+        target, _ = native_target()
+        ci = {'GITHUB_ACTIONS': 'true', 'GITHUB_RUN_ID': '42', 'GITHUB_RUN_ATTEMPT': '3'}
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(run, 'REQUIRED_FAILED_BINARIES', run.REQUIRED_FAILED_BINARIES | {digest}),
+              patch.object(run, 'run_benchmark_cli', side_effect=AssertionError('repeated load'))):
+            root = Path(tmp)
+            out = root / 'report.json'
+            for sha, env in (('a' * 40, {}), ('b' * 40, ci)):
+                with self.subTest(sha=sha), patch.dict(os.environ, env, clear=True):
+                    archive = root / (sha + '.tar.gz')
+                    package_native(source, ROOT, sha, target, archive)
+                    out.write_text('{"ok":true}')
+                    row = run.run_one(archive, sha, target, out)
+                    self.assertEqual(row, run.load_json(out))
+                    self.assertEqual((row['failed_stage'], row['error']), ('package', 'previously_measured_binary'))
+                    self.assertNotIn('benchmark_exit_code', row)
+                    self.assertIs(row['complete'], False)
+                    self.assertIs(row['ok'], False)
+                    self.assertEqual(row['total'], row['passed'] + row['failed'])
+                    self.assertGreater(row['failed'], 0)
+                    self.assertEqual(row['skipped'], 0)
+                    if env:
+                        self.assertEqual((row['origin'], row['run_id'], row['run_attempt']), ('github', '42', 3))
+                    else:
+                        self.assertEqual((row['origin'], row['run_attempt']), ('local', 1))
+                        self.assertTrue(row['run_id'].startswith('local-'))
+                    audit = validate_report(row, expected_sha=sha, expected_target=target,
+                                            expected_archive=sha256(archive), expected_binary=digest)
+                    self.assertIs(audit['ok'], False)
+                    for key in ('qualification_check_map', 'reported_counts_match', 'matches:sha', 'matches:target',
+                                'matches:archive_sha256', 'matches:package_binary_sha256'):
+                        self.assertIs(audit['checks'][key], True)
+
     def test_local_failures_are_excluded_by_default(self):
         binaries = measured_binaries()
-        self.assertIn('859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f', binaries)
-        self.assertIn('5f1cf1911469b350218a766611004c13b005508ecf68d4f0b5544772e9b36317', binaries)
-        self.assertIn('89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776', binaries)
-        self.assertIn('e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc', binaries)
-        self.assertIn("2022f5c25f837416f9f88e5a2e324b7a492134cd6077c0c1fd5dfd8b1f778930", binaries)
-        self.assertIn("c0afaf5730969bb9b17a53091a8ffbbce11ff2bf3d25e8644ec5f0238eb9fde3", binaries)
-        self.assertIn("e1fabed99c263c8223d51a1e8600aeac9ec77b43bd11629dac99a72baec333d9", binaries)
+        local = {json.loads(path.read_text())['package_binary_sha256']
+                 for path in (HERE / 'evidence').glob('local-*.json')}
+        self.assertGreaterEqual(len(local), 9)
+        self.assertEqual(binaries, local.union(run.CI_FAILED_BINARIES))
+
+    def test_failed_ci_pair_pins_real_elf_bytes_separately_from_local_diagnostics(self):
+        record = run.load_json(HERE / 'evidence/measured-ci-977e235c.json')
+        self.assertEqual((record['run_id'], record['run_attempt']), ('52970126889', 1))
+        self.assertIs(record['admissible'], False)
+        self.assertEqual(set(record['packages']), set(TARGETS))
+        local = {row['package_binary_sha256'] for row in verify.measured_failures()}
+        for package in record['packages'].values():
+            digest = package['binary_sha256']
+            self.assertNotIn(digest, local)
+            self.assertNotIn(package['archive_sha256'], measured_binaries())
+            self.assertIsNone(package['formal_load_report'])
+            self.assertEqual(package['load']['reported_labels'], ['rss_stable'])
+            with self.assertRaises(run.PreviouslyMeasuredBinary):
+                run.reject_measured_binary(digest)
+
+    def test_ci_pair_cannot_lose_a_target_or_substitute_archive_hashes(self):
+        record = run.load_json(HERE / 'evidence/measured-ci-977e235c.json')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            path = root / 'measured-ci-977e235c.json'
+            with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                verify.measured_ci_pairs(root)
+            for triple in TARGETS:
+                package = record['packages'].pop(triple)
+                path.write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                    verify.measured_ci_pairs(root)
+                record['packages'][triple] = dict(package, binary_sha256=package['archive_sha256'])
+                path.write_text(json.dumps(record))
+                with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                    verify.measured_ci_pairs(root)
+                record['packages'][triple] = package
+
+    def test_round38_elf_is_pinned_separately_from_the_withdrawn_archives(self):
+        local = run.load_json(HERE / 'evidence/local-arm64-3bee3aac.json')
+        batch, = run.load_json(HERE / 'evidence/withdrawn-3bee3aac.json')['runs']
+        self.assertEqual((batch['sha'], batch['run_id'], batch['run_attempt']), (local['sha'], '52893267194', 1))
+        self.assertTrue(batch['withdrawn'])
+        self.assertEqual(batch['remaining_artifacts'], 0)
+        packages = batch['packages']
+        self.assertEqual(set(packages), {'aarch64-unknown-linux-gnu', 'x86_64-unknown-linux-gnu'})
+        archives = {package['archive_sha256'] for package in packages.values()}
+        self.assertEqual(archives, run.WITHDRAWN_ARCHIVES)
+        self.assertEqual((batch['run_id'], batch['run_attempt']), run.WITHDRAWN_BATCH)
+        self.assertEqual(len(archives | {local['archive_sha256']}), 3)
+        self.assertTrue(all(package['binary_sha256'] is None for package in packages.values()))
+        digest = local['package_binary_sha256']
+        self.assertEqual(digest, local['benchmark']['live_binary_sha256'])
+        with self.assertRaises(run.PreviouslyMeasuredBinary):
+            run.reject_measured_binary(digest)
+
+    @staticmethod
+    def copy_measured_evidence(directory):
+        for pattern in ('local-*.json', 'measured-ci-*.json'):
+            for path in (HERE / 'evidence').glob(pattern):
+                (directory / path.name).write_bytes(path.read_bytes())
+
+    def test_missing_or_replaced_failure_must_not_shrink_the_exclusion_set(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            self.copy_measured_evidence(directory)
+            binaries = measured_binaries(directory)
+            for path in directory.glob('local-*.json'):
+                saved = path.read_bytes()
+                path.unlink()
+                with self.subTest(missing=path.name):
+                    with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                        measured_binaries(directory)
+                path.write_bytes(saved)
+            latest = directory / 'local-arm64-3bee3aac.json'
+            record = json.loads(latest.read_text())
+            duplicate = next(iter(binaries - {record['package_binary_sha256']}))
+            for digest in (duplicate, '0' * 64):
+                with self.subTest(digest=digest):
+                    latest.write_text(json.dumps(dict(record, package_binary_sha256=digest)))
+                    with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
+                        measured_binaries(directory)
+
+            # Additional failures still veto their bytes without editing the pinned set.
+            latest.write_text(json.dumps(record))
+            extra = directory / 'local-arm64-aaaaaaaa.json'
+            extra.write_text(json.dumps(dict(record, sha='a' * 40, package_binary_sha256='0' * 64)))
+            self.assertEqual(measured_binaries(directory), binaries | {'0' * 64})
 
     def test_empty_or_malformed_evidence_is_not_an_empty_exclusion_set(self):
         evidence = HERE / 'evidence/local-arm64-5757e964.json'
@@ -87,8 +494,8 @@ class NativePackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
                 measured_binaries(directory)
             path = directory / evidence.name
-            path.write_bytes(evidence.read_bytes())
-            self.assertEqual(measured_binaries(directory), {record['package_binary_sha256']})
+            self.copy_measured_evidence(directory)
+            self.assertEqual(measured_binaries(directory), measured_binaries())
             for changes in ({'complete': 1}, {'sha': 'a' * 40}, {'result': 'passed'},
                             {'package_binary_sha256': '0' * 63}, {'package_binary_sha256': None},
                             {'qualification': {**record['qualification'], 'failed': 0}}):
@@ -99,6 +506,27 @@ class NativePackageTests(unittest.TestCase):
             path.write_text('{')
             with self.assertRaisesRegex(ValueError, 'invalid_local_evidence'):
                 measured_binaries(directory)
+
+    def test_isolated_checkout_prefers_explicit_queue_to_path_shim(self):
+        # Only resolve names here. No compiler or queue should start in this test.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            shim = repo / 'build-queue/cargo'
+            explicit = repo / 'bin/cargo-queued'
+            local = repo / 'scripts/cargo-queued'
+            for entry in (shim, explicit, local):
+                entry.parent.mkdir()
+            path = os.pathsep.join(map(str, (shim.parent, explicit.parent)))
+            with patch.dict(os.environ, PATH=path, RUST_PASEO_QUEUE_BYPASS='0', RUST_PASEO_QUEUE_ACTIVE='0'):
+                (explicit.parent / 'cargo').symlink_to(sys.executable)
+                with self.assertRaisesRegex(ValueError, 'queued_cargo_unavailable'):
+                    queued_cargo(repo)
+                shim.symlink_to(sys.executable)
+                self.assertEqual(queued_cargo(repo), str(shim))
+                explicit.symlink_to(sys.executable)
+                self.assertEqual(queued_cargo(repo), str(explicit))
+                local.symlink_to(sys.executable)
+                self.assertEqual(queued_cargo(repo), str(local))
 
     def test_queue_uses_only_local_disk_cache_without_starting_shared_helpers(self):
         previous = os.environ.get('RUST_PASEO_DISABLE_SCCACHE')

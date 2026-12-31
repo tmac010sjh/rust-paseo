@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 from bench_audit_stream_integrity import unique_object
-from checks import TARGETS, evidence_checks, finite_tree, finalize, totals
+from checks import TARGETS, evidence_checks, finite_tree, finalize, github_attempt, totals
 from observe import DescendantError, run_observed
 from release.pipeline import sha256, validate_artifact
 
@@ -29,6 +29,50 @@ BENCHMARK_FIELDS = ("schema_version", "backend", "measurement_kind", "round", "c
                     "environment", "elapsed_seconds", "offered_rps", "throughput_rps", "requests", "streams",
                     "stream_diagnostics", "resources", "self_test_passed", "acceptance", "lifecycle",
                     "error", "failed_stage", "failed_backend")
+
+
+# CI must reject these ELF bytes without reading local evidence files.
+REQUIRED_FAILED_BINARIES = frozenset({
+    "859c06202884b2b3642a6629d926ba2c6fd3fc3c5b104272c85a3ed161cf026f",
+    "5f1cf1911469b350218a766611004c13b005508ecf68d4f0b5544772e9b36317",
+    "89579e1bf5eff89ab190467e97cf5051362090b8b54a0d632c938dbc13bce776",
+    "e13d7e192d68c92f43c4da9f86e6d6ec553a836a6f97f0facfeb0f4bdf893ebc",
+    "2022f5c25f837416f9f88e5a2e324b7a492134cd6077c0c1fd5dfd8b1f778930",
+    "c0afaf5730969bb9b17a53091a8ffbbce11ff2bf3d25e8644ec5f0238eb9fde3",
+    "e1fabed99c263c8223d51a1e8600aeac9ec77b43bd11629dac99a72baec333d9",
+    "0bbfb1f9fe46979c3cefc81681a1c8472a87ec861c20ac98318c2368da1c3476",
+    "1e595fc75911ae64cc2be3ddd0daab10ad4d0b023671ab4dec8b73382bff2ae8",
+})
+
+# Measured by native CI. Pin the actual ELF bytes independently of the
+# diagnostic files, which are not available to every public runner.
+CI_FAILED_BINARIES = {
+    "5fa2be333c4abf93fe95a513da6f36da5f789173df070b3d8ea89932bd5ad349":
+        ("977e235c18b28d6019b5d8773296870f59416793", "aarch64-unknown-linux-gnu"),
+    "9d749e3aa6d9d125b3f566d5c47252f2f8e57da430e57da667c34cf0c67bfad8":
+        ("977e235c18b28d6019b5d8773296870f59416793", "x86_64-unknown-linux-gnu"),
+}
+
+
+# These are tar.gz digests from native preflight, not the unknown CI ELF hashes.
+WITHDRAWN_BATCH = ("52893267194", 1)
+WITHDRAWN_ARCHIVES = frozenset({
+    "084e7c0454f750dcc612500516924d78482dd0bfb69cd6d0660c4a81409d69b6",
+    "a82be263b6e6c48f05e42ec1e6538ac7d96def3ece05be585d53422d68139238",
+})
+
+
+class WithdrawnCandidate(ValueError):
+    """A known withdrawn batch or archive cannot be submitted again."""
+
+
+class PreviouslyMeasuredBinary(ValueError):
+    """The extracted executable has already completed a failed load round."""
+
+
+def reject_measured_binary(digest, excluded=()):
+    if digest in REQUIRED_FAILED_BINARIES or digest in CI_FAILED_BINARIES or digest in excluded:
+        raise PreviouslyMeasuredBinary("previously_measured_binary")
 
 
 def native_target():
@@ -65,10 +109,10 @@ def run_id_and_attempt():
     run, attempt = os.getenv("GITHUB_RUN_ID"), os.getenv("GITHUB_RUN_ATTEMPT")
     if run is None and attempt is None and os.getenv("GITHUB_ACTIONS") != "true":
         return f"local-{uuid.uuid4()}", 1
-    if (not all(re.fullmatch(r"[1-9][0-9]{0,19}", s or "") for s in (run, attempt))
-            or int(attempt).bit_length() > 64):
+    attempt = github_attempt(run, attempt)
+    if attempt is None:
         raise ValueError("invalid_ci_run_identity")
-    return run, int(attempt)
+    return run, attempt
 
 
 def atomic_json(path, document):
@@ -123,6 +167,10 @@ def run_one(archive, sha, target, out):
             root = Path(tmp)
             binary, archive_sha, binary_sha = extract_archive(archive, sha, target, root)
             report.update(archive_sha256=archive_sha, package_binary_sha256=binary_sha)
+            if (run_id, attempt) == WITHDRAWN_BATCH or archive_sha in WITHDRAWN_ARCHIVES:
+                raise WithdrawnCandidate("withdrawn_candidate")
+            # Check the exact bytes this process would launch, even for direct CI invocations.
+            reject_measured_binary(binary_sha)
             stage = "benchmark"
             output = root / "benchmark.json"
             code, observation = run_benchmark_cli(binary, output)
@@ -134,6 +182,8 @@ def run_one(archive, sha, target, out):
                 report["error"] = "not_a_single_result"
             stage = "recheck"
             report["bytes_unchanged"] = sha256(binary) == binary_sha and sha256(archive) == archive_sha
+    except (PreviouslyMeasuredBinary, WithdrawnCandidate) as error:
+        report.update(error=str(error), failed_stage=stage)
     except DescendantError as error:
         report.update(error="unreaped_descendants", complete=False,
                       observation={"no_orphans": False, "orphan_counts": error.counts})

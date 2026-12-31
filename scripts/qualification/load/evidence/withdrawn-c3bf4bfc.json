@@ -1,0 +1,85 @@
+{
+  "kind": "withdrawn_candidate_job_logs_only",
+  "admissible": false,
+  "runs": [
+    {
+      "sha": "c3bf4bfc185c3549f65e6add6e20598165ce2aa2",
+      "run_id": "52706363139",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04-arm",
+          "build_job": 163117655225,
+          "qualification_job": 163121524559,
+          "archive_sha256": "4c31cc08f07f831c77b5365aa0f3c8e5b23c92ffade4c5e9336e0b7687ce90cb",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 7629,
+            "passed": 4265,
+            "failed": 3364,
+            "skipped": 0,
+            "reported_labels": [
+              "product"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04",
+          "build_job": 163117655475,
+          "qualification_job": 163121524634,
+          "archive_sha256": "a00c6c8f12cd6d58b2f31346cd95c0e981fd2d2e7757e3e58fcf4a3ced29653e",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 23,
+            "failed": 10,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "request_samples",
+              "resource_samples",
+              "rss_stable",
+              "integrity",
+              "threshold:persistent_each_operation_p99_lt_50ms",
+              "measured_thresholds",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 7628,
+            "passed": 4263,
+            "failed": 3365,
+            "skipped": 0,
+            "reported_labels": [
+              "product"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    }
+  ]
+}

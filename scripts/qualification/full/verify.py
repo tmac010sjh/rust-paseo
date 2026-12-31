@@ -4,10 +4,12 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
 import json
 import os
 import subprocess
 import sys
+import tempfile
 
 from adapt import async_replay
 import browser
@@ -23,7 +25,7 @@ from run import check_registration, install, prepare, require_cases
 from runner import node_leaf, python_leaf, register_units
 from runtime import (CAT, CLI_CRASH, FOLDER_COPY, FOLDER_IMPORTERS, FOLDER_TREE, PY, RESTART_TEMP_DIRS, ROOT,
                      SmokeError, bundle, cargo_diagnostic, cargo_location, check, checkout, decode,
-                     folder_import, git, lifecycle_owners, pristine, restart_tempdirs, sdk_interrupt)
+                     folder_import, git, lifecycle_owners, pristine, restart_tempdirs, sdk_interrupt, tool)
 from rust import (DOC_EVENT, FORMAT, LOAD_CASE, LOAD_GUARD, LOAD_SHARD, PROGRESS_SHARD, auth_profile,
                   binaries, cargo_lists, check_lists, check_load_lists, check_sources, doc_command,
                   doc_id, fixture_jobs, list_artifacts, listed, native_evidence, observed, pin,
@@ -395,6 +397,28 @@ def python_output_controls(tree):
     check(data['errors'] == [dict(rejection, reason='process_exit'), rejection], 'python_failure_hidden')
     data = probe('print("handles unsupported requests", flush=True); os.write(1, b"unsup"); os.write(2, b"ported")')
     check(data['ok'] and data['passed'] == 1, 'python_output_false_positive')
+
+
+def background_signal_controls(tree):
+    # Change dispositions only in the disposable parent, never in verify.py.
+    source = """import os, signal
+from runtime import check, supervise
+for sig in (signal.SIGINT, signal.SIGQUIT):
+    signal.signal(sig, signal.SIG_IGN)
+    name = sig.name[3:]
+    for trap, code in [('exit 42', 42), ('', 17)]:
+        script = f'test "$PATH" = "$1" || exit 2; trap "{trap}" {name}; kill -{name} $$; exit 17'
+        result = supervise(['sh', '-c', script, 'sh', os.environ['PATH']],
+                           cwd=os.getcwd(), env=os.environ, timeout=5)
+        check(not result.errors and result.returncode == code, 'incorrect_child_signal')
+        check(signal.getsignal(sig) == signal.SIG_IGN, 'parent_signal_changed')
+"""
+    with tempfile.TemporaryDirectory(dir=tree.base) as tools:
+        # Offline replays may expose sh without the supervisor's GNU env.
+        (Path(tools) / 'sh').symlink_to(tool('sh'))
+        for path in (tree.env['PATH'], tools):
+            result = tree.run([*PY, '-c', source], cwd=tree.root / FULL, seconds=30, extra={'PATH': path})
+            check(result.returncode == 0, 'background_signal_inherited')
 
 
 def supervisor_controls(tree):
@@ -1829,6 +1853,7 @@ def run_checks():
         python_body_controls(tree)
         python_output_controls(tree)
         node_body_controls(tree, plan)
+        background_signal_controls(tree)
         supervisor_controls(tree)
         interrupted_control(tree)
         registration_controls(tree, plan)

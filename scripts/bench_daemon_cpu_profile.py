@@ -229,6 +229,8 @@ def run_attach_probe(root, tool, seconds, timeout, rate, event, args):
 
 
 def cmd_probe(args):
+    if args.mode == 'attach' and not MIN_TARGET_SECONDS <= args.seconds <= 3600:
+        return fail('invalid_attach_seconds', 'attach seconds must be 0.2..3600')
     root = Path(args.work_root).resolve()
     (root / 'perf-home').mkdir(parents=True, exist_ok=True)
     (root / 'perf-tmp').mkdir(parents=True, exist_ok=True)
@@ -244,8 +246,6 @@ def cmd_probe(args):
         _emit(summary, args.output)
         return 1
     if args.mode == 'attach':
-        if not MIN_TARGET_SECONDS <= args.seconds <= 3600:
-            return fail('invalid_attach_seconds', 'attach seconds must be 0.2..3600')
         try:
             summary, kind, status = run_attach_probe(
                 root, tool, args.seconds, args.timeout, args.rate, args.event, args)

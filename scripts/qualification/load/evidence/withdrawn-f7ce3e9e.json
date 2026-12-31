@@ -1,0 +1,239 @@
+{
+  "kind": "withdrawn_candidate_job_logs_only",
+  "admissible": false,
+  "runs": [
+    {
+      "sha": "f7ce3e9ee61b984863736c29b0401fb46704361d",
+      "run_id": "52863896085",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04-arm",
+          "build_job": 163652079323,
+          "qualification_job": 163657133004,
+          "archive_sha256": "0bf98973705c9ed494e98ccbc15d1420c0a51992308639a21c4de0f97f1603a1",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04",
+          "build_job": 163652078757,
+          "qualification_job": 163657133029,
+          "archive_sha256": "47f102c423fbfb6ff5c86e49d928bc1d0e708a8ab0df6a75fc776883acf13fa9",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    },
+    {
+      "sha": "c67ca4db541c052610bb1740661fcab31098ef1c",
+      "run_id": "52827379599",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04-arm",
+          "build_job": 163528089186,
+          "qualification_job": 163533296370,
+          "archive_sha256": "bbb5e4520beae9743fc6438facf11da49ec5b3fccd156b1b41db8aecc0f8fb70",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 26,
+            "failed": 7,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms",
+              "measured_thresholds",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04",
+          "build_job": 163528089908,
+          "qualification_job": 163533296444,
+          "archive_sha256": "d930d54c2930cb6998e2b2760c028c595e64b2c1a113a2d2e77b19891f463625",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 26,
+            "failed": 7,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms",
+              "measured_thresholds",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    },
+    {
+      "sha": "e0ce71334bda788f0e4168b5886b5e1519f97343",
+      "run_id": "52781554681",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04-arm",
+          "build_job": 163371480433,
+          "qualification_job": 163376714502,
+          "archive_sha256": "4a1a960f51b14be98c6649943dee95b7991a72ccb6cbf989030982da2dceef80",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 26,
+            "failed": 7,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms",
+              "measured_thresholds",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "runner": "ubuntu-24.04",
+          "build_job": 163371479914,
+          "qualification_job": 163376714520,
+          "archive_sha256": "bc61100e2f6b48c77ddb78e799031fc1afc8a9068ce053891dd29b89fdbb755e",
+          "binary_sha256": null,
+          "smoke_passed": 21,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 26,
+            "failed": 7,
+            "skipped": 0,
+            "reported_labels": [
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms",
+              "measured_thresholds",
+              "self_test",
+              "acceptance_passed"
+            ]
+          },
+          "full": {
+            "exit_code": 1,
+            "total": 0,
+            "passed": 0,
+            "failed": 0,
+            "skipped": 0,
+            "reported_labels": [
+              "infrastructure"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    }
+  ]
+}

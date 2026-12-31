@@ -345,8 +345,16 @@ if [[ ! -f "$receipt" || -L "$receipt" || ! "$digest" =~ ^[0-9a-f]{64}$ ]] ||
 fi
 printf '%s\n' "$expected" >> "$GITHUB_OUTPUT"'''
 
-AUDIT = '''set -euo pipefail
-python3 -B scripts/qualification/gate/verify.py verify-audit-sources
+AUDIT = r'''set -euo pipefail
+source_dir="$(mktemp -d "$RUNNER_TEMP/audit-source.XXXXXXXX")"
+trap 'rm -rf "$source_dir"' EXIT
+source_receipt="$source_dir/result.json"
+python3 -B scripts/qualification/gate/verify.py verify-audit-sources --source-result "$source_receipt"
+if [[ ! -f "$source_receipt" || -L "$source_receipt" ]] ||
+   ! printf '{"argv":["verify-audit-sources"],"sha":"%s"}\n' "$GITHUB_SHA" | cmp -s "$source_receipt" -; then
+  echo '::error::Incomplete source audit or checkout differs from trigger' >&2
+  exit 1
+fi
 python3 -m venv "$RUNNER_TEMP/audit"
 "$RUNNER_TEMP/audit/bin/python3" -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: -r scripts/qualification/gate/requirements.txt
 "$RUNNER_TEMP/audit/bin/python3" -B scripts/qualification/gate/verify.py verify --locked-yaml'''
@@ -357,7 +365,8 @@ def source_steps(doc: dict):
     jobs = doc["jobs"]
     # Never run the rest of the build audit (venv, pip, wiring self-tests).
     audit, = (line for line in jobs["build"]["steps"][2]["run"].splitlines() if line.startswith(GATE + " "))
-    yield "audit", audit
+    # The replay supplies its own receipt path instead of a Shell variable.
+    yield "audit", audit.removesuffix(' --source-result "$source_receipt"')
     for suite in SUITES:
         yield suite, jobs["qualify"]["steps"][1]["run"].replace(SUITE, suite)
     for job in ("admit", "publish"):

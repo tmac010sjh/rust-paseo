@@ -1,0 +1,147 @@
+{
+  "kind": "withdrawn_candidate_job_logs_only",
+  "admissible": false,
+  "runs": [
+    {
+      "sha": "c2acf0ea18ce8d1a0d12e49aeec4ebd6173031a9",
+      "run_id": "52945150569",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "qualification_job": 163926154664,
+          "archive_sha256": "d216e6d32fff7135b9d89365b4fb5d248085ebed3f93fb7d3246d5ebe22d0152",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 26,
+            "failed": 7,
+            "skipped": 0,
+            "reported_labels": [
+              "acceptance_passed",
+              "benchmark_exit_zero",
+              "measured_thresholds",
+              "resource_samples",
+              "rss_stable",
+              "self_test",
+              "threshold:persistent_each_operation_p99_lt_50ms"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "qualification_job": 163926154629,
+          "archive_sha256": "443bf3d1ba3d259e97de86367c6e8d69c1de6b1c3f4c961c05b013d125c46220",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "acceptance_passed",
+              "benchmark_exit_zero",
+              "resource_samples",
+              "rss_stable",
+              "self_test"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    },
+    {
+      "sha": "45caccc0c4050a115b3a3bc1e7d332d300ca91c6",
+      "run_id": "52958296091",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "qualification_job": 163969386307,
+          "archive_sha256": "1237d58146b1c955da476edf0c11fd8ad93ca34f25fcf50b77643b2b2b7f301c",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 32,
+            "failed": 1,
+            "skipped": 0,
+            "reported_labels": [
+              "rss_stable"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "qualification_job": 163969386194,
+          "archive_sha256": "efa015d20b5c90fb4166366bacc2c9afe8bc3dd366c7215bbe0df6a52aaf476e",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 32,
+            "failed": 1,
+            "skipped": 0,
+            "reported_labels": [
+              "rss_stable"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    },
+    {
+      "sha": "2898b52f0595012bd23f757eb6ddbb6902d3e9fc",
+      "run_id": "52963799488",
+      "run_attempt": 1,
+      "withdrawn": true,
+      "remaining_artifacts": 0,
+      "packages": {
+        "aarch64-unknown-linux-gnu": {
+          "qualification_job": 163988151226,
+          "archive_sha256": "8b299ea126bba58805441c83fe3e213b86af2c358724c04bbd242257242aeb4b",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "acceptance_passed",
+              "benchmark_exit_zero",
+              "measured_thresholds",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms"
+            ]
+          },
+          "formal_load_report": null
+        },
+        "x86_64-unknown-linux-gnu": {
+          "qualification_job": 163988151204,
+          "archive_sha256": "aa36dfbe9fb42eb72c73f6ce1a9d031b8b258e019000cc3fabe5f7c78055dbec",
+          "binary_sha256": null,
+          "load": {
+            "exit_code": 1,
+            "total": 33,
+            "passed": 28,
+            "failed": 5,
+            "skipped": 0,
+            "reported_labels": [
+              "acceptance_passed",
+              "benchmark_exit_zero",
+              "measured_thresholds",
+              "rss_stable",
+              "threshold:persistent_each_operation_p99_lt_50ms"
+            ]
+          },
+          "formal_load_report": null
+        }
+      }
+    }
+  ]
+}

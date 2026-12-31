@@ -110,10 +110,11 @@ def verify_local_sources(doc: dict, sha: str) -> None:
     # Run both union checks independently. A zero exit without a fresh receipt
     # (for example, SystemExit during import) cannot stand in for completion.
     print(f"Checking candidate sources at {sha}", flush=True)
+    checks = list(source_steps(doc))
     failed = []
     diagnostics = []
     with tempfile.TemporaryDirectory() as tmp:
-        for label, command in source_steps(doc):
+        for label, command in checks:
             receipt = Path(tmp) / f"{label}.json"
             argv = command.removeprefix(GATE + " ").split()
             try:
@@ -138,6 +139,7 @@ def verify_local_sources(doc: dict, sha: str) -> None:
     require(not failed, "source checks failed: " + ", ".join(failed))
     require_clean()
     require(checkout_sha() == sha, "checkout changed during source checks")
+    print(f"Candidate source checks passed ({len(checks)}/{len(checks)}) at {sha}.", flush=True)
 
 
 def qualify(args: argparse.Namespace, run: Run, pins: dict) -> None:

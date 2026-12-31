@@ -197,6 +197,7 @@ class CheckoutTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("Wiring self-test passed", result.stdout)
             self.assertIn("Release blocked (verify)", result.stderr)
+            self.assertNotIn("Candidate source checks passed", result.stdout)
             self.assertEqual([line.split()[1] for line in result.stdout.splitlines() if line.startswith("Source ")],
                              ["audit", "full", "smoke", "load", "admit", "publish"])
             return result.stderr
@@ -485,7 +486,12 @@ if 'verify-suite-sources' in sys.argv and 'smoke' in sys.argv:
         self.assertIn("verify-audit-sources", prefix)
         self.assertIn("pip --isolated install", install)
         # Exercise the exact prefix with no PyYAML or pip on the import path.
-        command = prefix.replace("python3 -B", "python3 -S -B")
+        runner = Path(self.env["HOME"]) / "runner temp"
+        runner.mkdir()
+        self.env["RUNNER_TEMP"] = str(runner)
+        command = ('export GITHUB_ACTIONS=true GITHUB_SHA="$(git rev-parse --verify HEAD)"\n'
+                   + prefix.replace("python3 -B", "python3 -S -B"))
+
         def copy_inputs(names):
             for name in names:
                 path = self.root / name
@@ -506,6 +512,41 @@ if 'verify-suite-sources' in sys.argv and 'smoke' in sys.argv:
         copy_inputs(direct)
         self.commit()
         self.audit(command, 0)
+        self.assertEqual(list(runner.iterdir()), [])
+        sources = self.root / "scripts/qualification/gate/sources.py"
+        original = sources.read_text()
+        with sources.open("a") as module:
+            module.write("""
+if 'verify-audit-sources' in sys.argv:
+    import atexit
+    fault = os.environ.get('AUDIT_FAULT')
+    receipt = Path(sys.argv[-1])
+    if fault == 'early':
+        os._exit(0)
+    if fault == 'late':
+        atexit.register(os._exit, 7)
+    if fault == 'wrong_sha':
+        import json
+        receipt.write_text(json.dumps({"argv": ["verify-audit-sources"], "sha": "0" * 40},
+                                      separators=(',', ':')) + '\\n')
+        os._exit(0)
+    if fault == 'linked':
+        def link_result():
+            receipt.symlink_to(receipt.rename(receipt.with_name('actual.json')))
+        atexit.register(link_result)
+""")
+        self.commit()
+        for fault, status in (("early", 1), ("wrong_sha", 1), ("linked", 1), ("late", 7)):
+            with self.subTest(fault=fault):
+                self.env["AUDIT_FAULT"] = fault
+                error = self.audit(command, status)
+                if status == 1:
+                    self.assertIn("Incomplete source audit or checkout differs from trigger", error)
+                self.assertEqual(list(runner.iterdir()), [])
+        self.env.pop("AUDIT_FAULT")
+        self.audit(command, 0)
+        sources.write_text(original)
+        self.commit()
         lock = self.root / AUDIT_REQUIREMENTS
         for data in ("PyYAML\n", "PyYAML==6.0.1\n", "-r private.txt\n",
                      "PyYAML==6.0.2\n--find-links file:///private\n"):

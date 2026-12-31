@@ -488,6 +488,19 @@ class CliTests(unittest.TestCase):
         # The recorded target is ours and is gone afterwards; no host attach happened.
         self.assertEqual(payload['target']['exit_code'], 0)
 
+    def test_invalid_attach_duration_precedes_discovery_and_work_files(self):
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(profile, 'discover', side_effect=AssertionError('perf discovery')), \
+                mock.patch.object(PROFILE_MODULE, 'fail', return_value=2) as failure:
+            root = Path(directory) / 'untouched'
+            for seconds in ('0.19', '3601', 'nan', 'inf'):
+                with self.subTest(seconds=seconds):
+                    failure.reset_mock()
+                    self.assertEqual(PROFILE_MODULE.main([
+                        'probe', '--mode', 'attach', '--seconds', seconds, '--work-root', str(root)]), 2)
+                    failure.assert_called_once_with('invalid_attach_seconds', mock.ANY)
+                    self.assertFalse(root.exists())
+
     def test_attach_mode_rejects_out_of_range_seconds(self):
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.run(

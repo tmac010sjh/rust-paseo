@@ -9,6 +9,7 @@ from pathlib import Path
 import selectors
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -243,6 +244,16 @@ def supervise(command, *, cwd, env, timeout, on_line=None, capture_stderr=False)
     """Keep direct process evidence even when its descendants fail cleanup."""
     check(not capture_stderr or on_line is None, 'streaming_stderr_unsupported')
     check(not children(), 'unexpected_existing_child')
+    # Background shells ignore INT and QUIT. setsid and Popen's restore_signals
+    # leave these dispositions in place, so nested shell traps cannot fire.
+    # GNU env execs in place, preserving the child's PID and exit status.
+    ignored = [sig.name[3:] for sig in (signal.SIGINT, signal.SIGQUIT)
+               if signal.getsignal(sig) == signal.SIG_IGN]
+    if ignored:
+        # Resolve the supervisor's helper without widening the replay's PATH.
+        helper = shutil.which('env', path=os.defpath)
+        check(helper, 'missing_env')
+        command = [helper, '--default-signal=' + ','.join(ignored), '--', *command]
     before = descriptors()
     libc = ctypes.CDLL(None, use_errno=True)
     original = ctypes.c_int()

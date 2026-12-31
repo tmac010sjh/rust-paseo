@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a queued native package and run one real load gate plus negative controls."""
+"""Check a downloaded pair or build locally, then run one native load gate and controls."""
 from __future__ import annotations
 
 import argparse
@@ -33,13 +33,14 @@ from benchlib.model import BenchConfig, OPERATIONS, distribution
 from benchlib.process import isolated_env
 from benchlib.target import FixtureTarget
 from checks import (CLI_CHILD_SCOPE, CLI_COLLECTOR_SCOPE, CLI_FAILURES, CLI_SCOPES, CLI_TOTALS,
-                    MAX_AGE_NS, PROCESS_CHECKS, SYSTEM_TIME_FIELDS, THRESHOLDS, TIMEOUT_PHASES,
-                    cli_scopes_match, lifecycle_clean, mapping, matches, peer_progress, rss_trend,
+                    MAX_AGE_NS, PROCESS_CHECKS, SYSTEM_TIME_FIELDS, TARGETS, THRESHOLDS, TIMEOUT_PHASES,
+                    cli_scopes_match, github_attempt, lifecycle_clean, mapping, matches, peer_progress, rss_trend,
                     validate_report, warmup_accounted)
 from diagnostics import stream_details, ws_timings
 from observe import DescendantError, enable_subreaper, reap_leftovers, stop_child
-from release.pipeline import BINARY
-from run import SUMMARY_KEYS, extract_archive, load_json, native_target, sha256, unique_object
+from release.pipeline import BINARY, PipelineError, validate_artifact
+from run import (CI_FAILED_BINARIES, REQUIRED_FAILED_BINARIES, SUMMARY_KEYS, WITHDRAWN_ARCHIVES, WITHDRAWN_BATCH, atomic_json,
+                 extract_archive, load_json, native_target, reject_measured_binary, sha256, unique_object)
 
 
 @contextmanager
@@ -109,6 +110,11 @@ def queued_cargo(repo):
     queued = repo / "scripts/cargo-queued"
     if queued.is_file() and os.access(queued, os.X_OK):
         return str(queued)
+    # A PATH cargo shim may pass through builds outside its managed checkout.
+    # Prefer the explicit queue launcher for independent public checkouts.
+    launcher = shutil.which("cargo-queued")
+    if launcher:
+        return launcher
     shim = shutil.which("cargo")
     if not shim or "build-queue" not in Path(shim).parts:
         raise ValueError("queued_cargo_unavailable")
@@ -151,13 +157,32 @@ def build_environment(target_dir):
                 RUST_PASEO_OFFLOAD="0", RUST_PASEO_DISABLE_SCCACHE="1")
 
 
+BUILD_INPUTS = ("Cargo.toml", "Cargo.lock", "crates", "sdk/rust", "vendor", ".cargo")
+
+
+def reject_unchanged_sources(commit, targets):
+    """Only a veto. Different trees still require a byte-level check."""
+    inputs = git("ls-tree", commit, "--", *BUILD_INPUTS)
+    failed = {row["sha"] for row in measured_failures() if row["target"] in targets}
+    failed.update(sha for sha, target in measured_ci_pairs().values() if target in targets)
+    for sha in failed:
+        try:
+            previous = git("ls-tree", sha, "--", *BUILD_INPUTS)
+        except subprocess.CalledProcessError:
+            # A public/shallow checkout need not contain local development commits.
+            continue
+        if inputs == previous:
+            raise ValueError("unchanged_failed_sources")
+
+
 def build_package(root, commit, target):
-    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent
-    cargo = queued_cargo(common)
-    sources = ("Cargo.toml", "Cargo.lock", "crates", "sdk/rust", "vendor", "LICENSE", "NOTICE", ".cargo")
+    sources = (*BUILD_INPUTS, "LICENSE", "NOTICE")
     if git("status", "--porcelain", "--untracked-files=all", "--", *sources):
         raise ValueError("dirty_release_sources")
+    common = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir")).parent
     target_dir = Path(os.getenv("CARGO_TARGET_DIR") or common / "target/shared-dev").resolve()
+    cargo = queued_cargo(common)
+    reject_unchanged_sources(commit, {target})
     command = [cargo, "build", "--locked", "--offline", "--release", "-p", "paseo-cli", "--bin", BINARY,
                "--message-format=json"]
     code, stdout = run_child(command, build_environment(target_dir), timeout=3600, capture=True)
@@ -174,7 +199,13 @@ def build_package(root, commit, target):
             or sha256(source) != sha256(binary) or not os.path.samestat(source.stat(), before)
             or git("rev-parse", "HEAD") != commit or git("status", "--porcelain", "--", *sources)):
         raise ValueError("release_snapshot_changed")
-    binary.chmod(0o500)
+    archive = root / "rust-paseo-native.tar.gz"
+    package_native(binary, ROOT, commit, target, archive)
+    return archive, sha256(binary)
+
+
+def native_version(binary):
+    root = binary.parent
     version = subprocess.check_output([binary, "--version"], cwd=root, timeout=15, text=True,
                                       env={"HOME": str(root), "PASEO_HOME": str(root), "PATH": "/usr/bin:/bin"},
                                       stderr=subprocess.DEVNULL).strip()
@@ -182,9 +213,7 @@ def build_package(root, commit, target):
         expected = tomllib.load(manifest)["workspace"]["package"]["version"]
     if version != f"{BINARY} {expected}":
         raise ValueError("native_release_version_failed")
-    archive = root / "rust-paseo-native.tar.gz"
-    package_native(binary, ROOT, commit, target, archive)
-    return archive, sha256(binary), version
+    return version
 
 
 def within_invocation(report, before_ns, after_ns, elapsed_ns):
@@ -200,11 +229,11 @@ def within_invocation(report, before_ns, after_ns, elapsed_ns):
             and minimum <= driver <= elapsed_ns / 10**9)
 
 
-def run_qualification_cli(archive, commit, target, output):
+def run_qualification_cli(archive, commit, target, output, *, home=None):
     command = [sys.executable, "-B", str(HERE / "run.py"), "--archive", str(archive),
                "--sha", commit, "--target", target, "--out", str(output)]
     # This is local evidence even if a parent happens to have CI variables.
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(output.parent), "LANG": "C.UTF-8"}
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(output.parent if home is None else home), "LANG": "C.UTF-8"}
     before_ns, monotonic_start = time.time_ns(), time.monotonic_ns()
     code, stdout = run_child(command, env, timeout=535, capture=True)
     elapsed_ns, after_ns = time.monotonic_ns() - monotonic_start, time.time_ns()
@@ -229,21 +258,119 @@ def measured_failures(directory=HERE / "evidence"):
             digest = row.get("package_binary_sha256")
             if not (row.get("suite") == qualification.get("suite") == "load"
                     and row.get("complete") is True and row.get("result") == "failed"
+                    and row.get("target") in TARGETS
                     and qualification.get("ok") is False and str(qualification.get("run_id")).startswith("local-")
                     and all(count(n) for n in (total, passed, failed)) and total == passed + failed and failed > 0
                     and re.fullmatch("[a-f0-9]{40}", row.get("sha", "")) and path.stem.endswith("-" + row["sha"][:8])
                     and re.fullmatch("[a-f0-9]{64}", digest)):
                 raise ValueError
             failures.append(row)
-        if not failures:
+        if not REQUIRED_FAILED_BINARIES.issubset(row["package_binary_sha256"] for row in failures):
             raise ValueError
     except (OSError, ValueError, TypeError) as error:
         raise ValueError("invalid_local_evidence") from error
     return failures
 
 
+def measured_ci_pairs(directory=HERE / "evidence"):
+    """CI diagnostics veto reuse but never authorize local diagnostic execution."""
+    binaries = {}
+    try:
+        for path in directory.glob("measured-ci-*.json"):
+            row = load_json(path)
+            packages = row["packages"]
+            if (row["admissible"] is not False or not matches("[a-f0-9]{40}", row["sha"])
+                    or github_attempt(row["run_id"], row["run_attempt"]) is None
+                    or not isinstance(packages, dict) or set(packages) != set(TARGETS)):
+                raise ValueError
+            for target, package in packages.items():
+                digest = package["binary_sha256"]
+                if digest in binaries or CI_FAILED_BINARIES.get(digest) != (row["sha"], target):
+                    raise ValueError
+                binaries[digest] = (row["sha"], target)
+        if binaries != CI_FAILED_BINARIES:
+            raise ValueError
+    except (KeyError, OSError, TypeError, ValueError) as error:
+        raise ValueError("invalid_local_evidence") from error
+    return binaries
+
+
 def measured_binaries(directory=HERE / "evidence"):
-    return {row["package_binary_sha256"] for row in measured_failures(directory)}
+    local = {row["package_binary_sha256"] for row in measured_failures(directory)}
+    return local.union(measured_ci_pairs(directory))
+
+
+def reject_withdrawn(run, attempt, digests):
+    """Log-only evidence can veto a batch or archive, never supply its ELF."""
+    seen = {}
+    for path in (HERE / "evidence").glob("withdrawn-*.json"):
+        for batch in load_json(path)["runs"]:
+            packages = batch["packages"]
+            identity = batch["run_id"], batch["run_attempt"]
+            if (batch["withdrawn"] is not True or not isinstance(packages, dict) or set(packages) != set(TARGETS)
+                    or not count(identity[1]) or github_attempt(*identity) is None or identity in seen):
+                raise ValueError("invalid_local_evidence")
+            archives = {item["archive_sha256"] for item in packages.values()}
+            if (len(archives) != len(TARGETS)
+                    or not all(matches("[a-f0-9]{64}", d) for d in archives)):
+                raise ValueError("invalid_local_evidence")
+            seen[identity] = archives
+            if (run, attempt) == identity or archives & digests:
+                raise ValueError("withdrawn_candidate")
+    if seen.get(WITHDRAWN_BATCH) != WITHDRAWN_ARCHIVES:
+        raise ValueError("invalid_local_evidence")
+
+
+def candidate_pair(directory, root, commit, target, exclude_binary_sha256=None):
+    """Bind both preflight identities to real packages before selecting the native copy."""
+    identities = set()
+    digests = {}
+    for triple, arch in TARGETS.items():
+        try:
+            row = load_json(directory / f"preflight-{arch}.json")
+        except (OSError, ValueError) as error:
+            raise ValueError("invalid_candidate_identity") from error
+        run = row.get("run_id")
+        attempt = github_attempt(run, row.get("run_attempt"))
+        digest = row.get("archive_sha256")
+        if (attempt is None or row.get("sha") != commit or row.get("target") != triple
+                or not matches("[a-f0-9]{64}", digest)):
+            raise ValueError("invalid_candidate_identity")
+        identities.add((run, attempt))
+        digests[triple] = digest
+    if len(identities) != 1 or len(set(digests.values())) != len(TARGETS):
+        raise ValueError("candidate_pair_mismatch")
+    (run, attempt), = identities
+    reject_withdrawn(run, attempt, set(digests.values()))
+    excluded = measured_binaries()
+    if exclude_binary_sha256 is not None:
+        excluded.add(exclude_binary_sha256)
+    packages = {}
+    native = root / "rust-paseo-native.tar.gz"
+    for triple, arch in TARGETS.items():
+        path = directory / f"rust-paseo-linux-{arch}.tar.gz"
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("invalid_candidate_archive")
+        if triple == target:
+            shutil.copyfile(path, native)
+            path = native
+        try:
+            details = validate_artifact({"source_commit": commit}, {
+                "target": arch, "triple": triple, "path": path, "sha256": digests[triple],
+            })
+        except PipelineError as error:
+            raise ValueError("invalid_candidate_archive") from error
+        reject_measured_binary(details["binary_sha256"], excluded)
+        packages[triple] = {k: details[k] for k in ("archive_sha256", "binary_sha256")}
+    return native, {"run_id": run, "run_attempt": attempt, "packages": packages}
+
+
+def reserve_evidence_dir(directory):
+    try:
+        directory.mkdir(mode=0o700)
+        return directory.resolve(strict=True)
+    except OSError as error:
+        raise ValueError("invalid_evidence_directory") from error
 
 
 def real_controls(root, archive, commit, target, *, exclude_binary_sha256=None):
@@ -251,9 +378,9 @@ def real_controls(root, archive, commit, target, *, exclude_binary_sha256=None):
     if exclude_binary_sha256 is not None:
         excluded.add(exclude_binary_sha256)
     with tempfile.TemporaryDirectory(dir=root) as directory:
-        _, _, binary_sha = extract_archive(archive, commit, target, Path(directory))
-        if binary_sha in excluded:
-            raise ValueError("previously_measured_binary")
+        binary, _, binary_sha = extract_archive(archive, commit, target, Path(directory))
+        reject_measured_binary(binary_sha, excluded)
+        version = native_version(binary)
     alternate = "x86_64" if target.startswith("aarch64") else "aarch64"
     for sha, triple in ((commit, f"{alternate}-unknown-linux-gnu"), ("0" * 40, target)):
         with tempfile.TemporaryDirectory(dir=root) as directory:
@@ -262,7 +389,8 @@ def real_controls(root, archive, commit, target, *, exclude_binary_sha256=None):
             except ValueError:
                 continue
             raise ValueError("wrong_package_accepted")
-    return {"wrong_target_rejected": True, "wrong_commit_rejected": True, **fixture_controls(root)}
+    return {"version": version, "wrong_target_rejected": True, "wrong_commit_rejected": True,
+            **fixture_controls(root)}
 
 
 FIXTURE_CHECKS = ("no_request_failures", "all_connections_streaming", "streams_intact",
@@ -649,42 +777,76 @@ def metrics(report):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate-dir", type=Path, help="downloaded archives and preflight-{arch}.json for both targets")
+    parser.add_argument("--inspect-candidate", action="store_true", help="check the pair offline without executing it")
+    parser.add_argument("--candidate-sha", help="locally available source commit to inspect instead of HEAD")
+    parser.add_argument("--evidence-dir", type=Path, metavar="NEW_DIR", help="retain the original local report and audit")
     parser.add_argument("--exclude-binary-sha256", help="reject a previously measured executable before starting load")
     args = parser.parse_args(argv)
+    if args.inspect_candidate and (args.candidate_dir is None or args.evidence_dir is not None):
+        parser.error("--inspect-candidate requires --candidate-dir and cannot retain run evidence")
+    if args.candidate_sha is not None and (not args.inspect_candidate or
+                                           not matches("[a-f0-9]{40}", args.candidate_sha)):
+        parser.error("--candidate-sha requires --inspect-candidate and a full lowercase Git commit SHA")
     if args.exclude_binary_sha256 is not None and not re.fullmatch("[a-f0-9]{64}", args.exclude_binary_sha256):
         parser.error("expected a lowercase SHA-256 digest")
     summary = {"suite": "load", "result": "failed", "python": platform.python_version()}
-    stage = "build"
+    stage = "candidate_pair" if args.candidate_dir is not None else "build"
     try:
         target, _ = native_target()
-        commit = git("rev-parse", "HEAD")
+        commit = args.candidate_sha or git("rev-parse", "HEAD")
+        summary.update(target=target, sha=commit)
+        if args.candidate_sha is not None:
+            try:
+                resolved = git("rev-parse", "--verify", f"{commit}^{{commit}}")
+            except subprocess.CalledProcessError as error:
+                raise ValueError("candidate_source_missing") from error
+            if resolved != commit:
+                raise ValueError("candidate_source_missing")
         with tempfile.TemporaryDirectory(prefix="rp13e-verify-", dir="/tmp") as directory, verification_guard():
             root = Path(directory)
-            archive, binary_sha, version = build_package(root, commit, target)
-            archive_sha = sha256(archive)
-            summary.update(target=target, sha=commit, archive_sha256=archive_sha,
-                           package_binary_sha256=binary_sha, version=version)
-            stage = "offline_controls"
-            summary["offline_controls"] = real_controls(root, archive, commit, target,
-                                                       exclude_binary_sha256=args.exclude_binary_sha256)
-            stage = "formal_round"
-            output = root / "report.json"
-            report, code = run_qualification_cli(archive, commit, target, output)
-            summary["report_sha256"] = sha256(output)
-            stage = "audit"
-            audit = validate_report(report, expected_sha=commit, expected_target=target,
-                                    expected_archive=archive_sha, expected_binary=binary_sha)
-            summary.update(qualification={k: report[k] for k in SUMMARY_KEYS}, exit_code=code,
-                           complete=report.get("complete"), independent_audit_ok=audit["ok"],
-                           failed_checks=[k for k, v in audit["checks"].items() if v is not True],
-                           benchmark=metrics(report))
-            if report.get("error"):
-                summary.update(error=report["error"], failed_stage=report.get("failed_stage"))
-            if report.get("complete") is True:
-                stage = "negative_controls"
-                summary["negative_controls_rejected"] = negative_controls(report)
+            if args.candidate_dir is None:
+                archive, binary_sha = build_package(root, commit, target)
+                archive_sha = sha256(archive)
+            else:
+                archive, pair = candidate_pair(args.candidate_dir, root, commit, target, args.exclude_binary_sha256)
+                summary["candidate"] = pair
+                binary_sha = pair["packages"][target]["binary_sha256"]
+                archive_sha = pair["packages"][target]["archive_sha256"]
+                reject_unchanged_sources(commit, TARGETS)
+            summary.update(archive_sha256=archive_sha, package_binary_sha256=binary_sha)
+            if not args.inspect_candidate:
+                stage = "evidence_directory"
+                output_dir = reserve_evidence_dir(args.evidence_dir) if args.evidence_dir is not None else root
+                stage = "offline_controls"
+                controls = real_controls(root, archive, commit, target, exclude_binary_sha256=args.exclude_binary_sha256)
+                summary["version"] = controls.pop("version")
+                summary["offline_controls"] = controls
+                stage = "formal_round"
+                if sha256(archive) != archive_sha:
+                    raise ValueError("release_snapshot_changed")
+                output = output_dir / "report.json"
+                report, code = run_qualification_cli(archive, commit, target, output, home=root)
+                summary["report_sha256"] = sha256(output)
+                stage = "audit"
+                audit = validate_report(report, expected_sha=commit, expected_target=target,
+                                        expected_archive=archive_sha, expected_binary=binary_sha)
+                if args.evidence_dir is not None:
+                    atomic_json(output_dir / "audit.json", audit)
+                    summary["audit_sha256"] = sha256(output_dir / "audit.json")
+                summary.update(qualification={k: report[k] for k in SUMMARY_KEYS}, exit_code=code,
+                               complete=report.get("complete"), independent_audit_ok=audit["ok"],
+                               failed_checks=[k for k, v in audit["checks"].items() if v is not True],
+                               benchmark=metrics(report))
+                if report.get("error"):
+                    summary.update(error=report["error"], failed_stage=report.get("failed_stage"))
+                if report.get("complete") is True:
+                    stage = "negative_controls"
+                    summary["negative_controls_rejected"] = negative_controls(report)
         # Don't claim success until the outer guard and temporary root are clean.
-        if report.get("complete") is True and code == 0 and audit["ok"] and report["ok"] is True:
+        if args.inspect_candidate:
+            summary["result"] = "inspected"
+        elif report.get("complete") is True and code == 0 and audit["ok"] and report["ok"] is True:
             summary["result"] = "passed"
     except KeyboardInterrupt:
         summary.update(failed_stage=stage, error="interrupted")
@@ -696,6 +858,8 @@ def main(argv=None):
             summary["verification_orphan_counts"] = e.counts
         if isinstance(e, (ValueError, RuntimeError)) and str(e) in {
                 "verification_orphans", "unreaped_descendants", "subreaper_unavailable",
+                "invalid_candidate_identity", "candidate_pair_mismatch", "withdrawn_candidate", "candidate_source_missing",
+                "invalid_candidate_archive", "unchanged_failed_sources", "invalid_evidence_directory",
                 "previously_measured_binary", "invalid_local_evidence", "queued_artifact_missing", "invalid_package_input",
                 "dirty_release_sources", "queued_cargo_unavailable", "queued_build_failed", "release_snapshot_changed",
                 "native_release_version_failed", "qualification_summary_invalid", "qualification_window_invalid",
@@ -704,7 +868,7 @@ def main(argv=None):
                 "response_negative_failed"}:
             summary["error"] = str(e)
     print(json.dumps(summary, indent=2, allow_nan=False))
-    return 0 if summary["result"] == "passed" else 1
+    return 0 if summary["result"] in {"inspected", "passed"} else 1
 
 
 if __name__ == "__main__":

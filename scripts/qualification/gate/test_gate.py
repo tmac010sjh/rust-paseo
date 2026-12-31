@@ -185,6 +185,8 @@ class WiringTests(unittest.TestCase):
             "no wiring tests": lambda d: d["jobs"]["build"]["steps"].pop(2),
             "install before checking inputs": lambda d: d["jobs"]["build"]["steps"][2].update(
                 run=build[2]["run"].replace("verify-audit-sources", "verify-layout")),
+            "trust audit exit without its receipt": lambda d: d["jobs"]["build"]["steps"][2].update(
+                run=build[2]["run"].replace('cmp -s "$source_receipt" -', 'true')),
             "use host pip configuration": lambda d: d["jobs"]["build"]["steps"][2].update(
                 run=build[2]["run"].replace("--isolated ", "")),
             "inherit Python modules": lambda d: d["env"].pop("PYTHONPATH", None),
