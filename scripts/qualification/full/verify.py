@@ -217,6 +217,8 @@ finally:
 
 
 PYTHON_FIXTURES = {
+    'python:scripts/tests/test_release_cross_build.py': ('scripts/qualification/support/cross_build.py',
+                                                        'missing_cross_fixture'),
     'python:scripts/tests/test_auto_deploy_preview.py': ('scripts/qualification/support/auto_deploy_preview.py',
                                                         'missing_preview_fixture'),
     'python:scripts/tests/test_acceptance_r110.py': ('scripts/qualification/support/cargo_queue.py', 'missing_queue_fixture'),

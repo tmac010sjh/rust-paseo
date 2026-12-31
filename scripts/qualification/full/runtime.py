@@ -458,7 +458,6 @@ class Tree:
                    (repo + 'target/upstream-ref/latest/node_modules', self.current),
                    (repo + 'target/shared-dev', self.target), (repo + 'target/wt-rp-3h-latest-v021-compat', self.target),
                    (repo + 'scripts/cargo-queued', self.cargo_tool),
-                   (repo + 'scripts/cargo_queue.py', self.root / 'scripts/cargo_queue.py'),
                    (repo + 'target/upstream-ref/latest', self.root / 'target/upstream-ref/latest'),
                    ('/dev/shm/rust-paseo-wt-rp-3a-daemon-ws-core', self.cache)]
         for path in files:

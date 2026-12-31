@@ -58,7 +58,7 @@ def python_leaf(tree, path):
         try:
             data = decode(record.read_bytes())
             error = data.get('error', '')
-            if error not in ('', 'missing_queue_fixture', 'missing_preview_fixture', 'restart_projection_mismatch'):
+            if error not in ('', 'missing_queue_fixture', 'missing_preview_fixture', 'missing_cross_fixture', 'restart_projection_mismatch'):
                 return Evidence(result.returncode, 0, [], 'invalid_fixture_error').with_process(result)
             unsupported = unsupported_output(result.stdout) or unsupported_output(result.stderr)
             rejected = {name: 'python_body_not_run' for name in data['unexecuted']}

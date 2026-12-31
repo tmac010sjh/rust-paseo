@@ -146,8 +146,12 @@ def main():
                      and not public_fixture(Path.cwd(), sha, 'scripts/qualification/support/cargo_queue.py'))
     missing_preview = (path == scripts / 'tests/test_auto_deploy_preview.py'
                        and not public_fixture(Path.cwd(), sha, 'scripts/qualification/support/auto_deploy_preview.py'))
-    if missing_preview or (missing_queue and path == artifacts):
+    missing_cross = (path == scripts / 'tests/test_release_cross_build.py'
+                     and not public_fixture(Path.cwd(), sha, 'scripts/qualification/support/cross_build.py'))
+    if missing_cross or missing_preview or (missing_queue and path == artifacts):
         error = 'missing_preview_fixture' if missing_preview else 'missing_queue_fixture'
+        if missing_cross:
+            error = 'missing_cross_fixture'
         with record.open('x') as stream:
             json.dump(dict(count=0, rows=[], unexecuted=[], error=error), stream)
         return 2
