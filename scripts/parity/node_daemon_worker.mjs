@@ -232,11 +232,14 @@ try {
       await lock.releasePidLock(instance.paseoHome);
     };
   }
-  await writeFile(ready, JSON.stringify({ event: 'listening', address }), { mode: 0o600, flag: 'wx' });
+  await writeFile(ready, JSON.stringify({ event: 'listening', address, pid: process.pid }), { mode: 0o600, flag: 'wx' });
   await new Promise((resolve) => {
     process.once('SIGTERM', resolve);
     process.once('SIGINT', resolve);
+    process.stdin.once('end', resolve);
+    process.stdin.resume();
   });
+  process.stdin.destroy();
   if (mode === '--seed-timeline') assert(!instance.daemon.agentManager.getAgent('00000000-0000-4000-8000-000000005027'));
   if (mode === '--seed-lists' || mode === '--publish-lists' || auditArchive) {
     for (const id of listIds) assert(!instance.daemon.agentManager.getAgent(id));

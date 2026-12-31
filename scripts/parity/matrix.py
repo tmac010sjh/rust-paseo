@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -27,7 +28,7 @@ import tempfile
 import textwrap
 import time
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 from urllib.parse import urlparse
@@ -1965,7 +1966,7 @@ def _validate_rpc_vector(requests: Sequence[Mapping[str, Any]], timeout: float) 
             raise MatrixError("isolated probe request is not JSON serializable") from exc
 
 
-def _wait_for_daemon(process: subprocess.Popen[bytes], root: Path, home: Path, kind: str) -> str:
+def _wait_for_daemon(process: subprocess.Popen[bytes], root: Path, home: Path, kind: str) -> tuple[str, int]:
     # Rust atomically replaces its PID metadata after binding. The initial
     # document has listen=null and is NOT a readiness signal.
     ready_path = home / "paseo.pid" if kind == "Rust" else root / "ready.json"
@@ -1977,17 +1978,21 @@ def _wait_for_daemon(process: subprocess.Popen[bytes], root: Path, home: Path, k
             ready = _load_json(ready_path)
             if not isinstance(ready, Mapping):
                 raise MatrixError(f"invalid isolated {kind} readiness document")
+            pid = ready.get("pid")
             if kind == "Rust":
-                if ready.get("pid") != process.pid:
+                if pid != process.pid:
                     raise MatrixError("isolated Rust PID did not match the child")
                 endpoint = ready.get("listen") if ready.get("serverId") else None
             else:
+                # The host queue may launch Node through a waiting parent.
+                if type(pid) is not int or not 0 < pid < 2**31 or os.getpgid(pid) != process.pid:
+                    raise MatrixError("isolated Node PID did not match the probe process group")
                 endpoint = ready.get("address")
             if endpoint is not None:
                 if not isinstance(endpoint, str) or not re.fullmatch(r"127\.0\.0\.1:\d{1,5}", endpoint):
                     raise MatrixError(f"invalid isolated {kind} listen address")
                 validate_endpoint(endpoint)
-                return endpoint
+                return endpoint, pid
         time.sleep(0.05)
     raise MatrixError(f"isolated {kind} daemon exited or readiness timed out")
 
@@ -2029,25 +2034,34 @@ def _isolated_daemon(
     process: subprocess.Popen[bytes] | None = None
     try:
         process = subprocess.Popen(
-            command, cwd=root / "project", env=env, stdin=subprocess.DEVNULL,
+            command, cwd=root / "project", env=env, start_new_session=kind == "Node",
+            stdin=subprocess.PIPE if kind == "Node" else subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        endpoint = _wait_for_daemon(process, root, home, kind)
+        endpoint, pid = _wait_for_daemon(process, root, home, kind)
         credential_path = home / "local-credential"
         if credential_path.is_symlink() or not credential_path.is_file() or credential_path.stat().st_mode & 0o077:
             raise MatrixError(f"isolated {kind} credential is absent or has unsafe permissions")
-        yield endpoint, env, process.pid
+        yield endpoint, env, pid
     except (OSError, UnicodeError) as exc:
         raise MatrixError(f"isolated {kind} probe failed: {type(exc).__name__}") from exc
     finally:
         if process is not None:
-            if process.poll() is None:
+            if process.stdin is not None:
+                # EOF reaches the worker through the queue. Let the launcher
+                # reap it and propagate its exit status before releasing the slot.
+                process.stdin.close()
+            elif process.poll() is None:
                 process.terminate()
-                try:
-                    process.wait(timeout=8)
-                except subprocess.TimeoutExpired:
+            try:
+                process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                if kind == "Node":
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
+                else:
                     process.kill()
-                    process.wait()
+                process.wait()
             if process.returncode and sys.exc_info()[0] is None:
                 raise MatrixError(f"isolated {kind} daemon did not shut down cleanly")
 
