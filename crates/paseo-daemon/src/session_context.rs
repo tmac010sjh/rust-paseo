@@ -29,6 +29,7 @@ pub(crate) struct SessionContext {
     pub stopping: watch::Sender<bool>,
     pub terminals: Arc<TerminalStreams>,
     pub terminal_collections: Arc<TerminalCollections>,
+    pub files: crate::file_observation::Observations,
     pub diffs: Arc<crate::diff_subscriptions::DiffSubscriptions>,
     pub(crate) checkout_events: crate::checkout_events::CheckoutEvents,
     pub(crate) clients: crate::client_observations::ClientObservations,
@@ -75,6 +76,7 @@ impl SessionContext {
                 stopping.clone(),
                 owned,
             ),
+            files: Default::default(),
             diffs: crate::diff_subscriptions::DiffSubscriptions::with_ownership(
                 outbound.clone(),
                 stopping.clone(),
@@ -461,6 +463,7 @@ impl SessionContext {
         if self.terminals.release(id)
             || self.terminal_collections.release(id)
             || self.diffs.release(id)
+            || self.files.release(id)
         {
             self.release_ack(request)?;
             return Ok(true);
@@ -489,6 +492,7 @@ impl SessionContext {
         self.terminals.shutdown();
         self.terminal_collections.shutdown();
         self.diffs.shutdown();
+        self.files.shutdown();
         self.checkout_events.shutdown();
         self.clients.shutdown();
         self.queues.shutdown();

@@ -442,9 +442,6 @@ impl PersistentDirectory {
         if ws["labels"].as_array().is_none_or(Vec::is_empty) {
             fields.remove("labels");
         }
-        if let Some(name) = descriptor["projectCustomName"].as_str() {
-            descriptor["projectDisplayName"] = json!(name);
-        }
         let owned = ws["isPaseoOwnedWorktree"] == true && ws["mainRepoRoot"].is_string();
         if owned {
             descriptor["worktreeSlug"] = json!(display_name(text(ws, "worktreeRoot")?));
@@ -682,6 +679,98 @@ impl PersistentDirectory {
         self.workspace_descriptor(&ws)
     }
 
+    // Resolve by ID under the project queue. Calling open_project here would
+    // select a different active workspace when several share the same path.
+    pub async fn recovery(&self, id: &str, restore: bool) -> Result<Value> {
+        let unavailable = |reason: &str, message: &str| {
+            Ok(json!({"kind":"unavailable","workspaceId":id,"reason":reason,"message":message}))
+        };
+        let missing = || {
+            unavailable(
+                "workspace_not_found",
+                "This workspace is no longer known to the host.",
+            )
+        };
+        let Some(ws) = self.storage.workspaces.get(id) else {
+            return missing();
+        };
+        let project_id = text(&ws, "projectId")?;
+        let (_guard, _project) = match self.lock_project(project_id).await {
+            Ok(project) => project,
+            Err(error) if error.code == "NOT_FOUND" => {
+                return unavailable(
+                    "project_not_found",
+                    "The project for this archived workspace no longer exists.",
+                );
+            }
+            Err(error) => return Err(error),
+        };
+        let Some(current) = self
+            .storage
+            .workspaces
+            .get(id)
+            .filter(|row| row["projectId"] == project_id)
+        else {
+            return missing();
+        };
+        if current["archivedAt"].is_null() {
+            return unavailable(
+                "workspace_not_archived",
+                "This workspace is not archived, but it is unavailable from the host.",
+            );
+        }
+        let cwd = text(&current, "cwd")?;
+        if !Path::new(cwd).is_absolute()
+            || Self::canonical_directory(cwd).await.as_deref().ok() != Some(Path::new(cwd))
+        {
+            return unavailable(
+                "workspace_directory_missing",
+                "The archived workspace directory no longer exists and cannot be recreated.",
+            );
+        }
+        if matches!(
+            current["kind"].as_str(),
+            Some("worktree" | "local_checkout")
+        ) {
+            let valid = if self.git.invalidate(cwd).await.is_ok() {
+                self.git.probe(cwd).await.is_ok_and(|repo| {
+                    if current["kind"] == "worktree" {
+                        repo.is_linked_worktree
+                            && current["mainRepoRoot"].as_str().map(Path::new)
+                                == repo.common_dir.parent()
+                            && current["worktreeRoot"]
+                                .as_str()
+                                .is_some_and(|root| Path::new(root).starts_with(&repo.root))
+                    } else {
+                        !repo.is_linked_worktree
+                    }
+                })
+            } else {
+                false
+            };
+            if !valid {
+                return unavailable(
+                    "workspace_directory_missing",
+                    "The archived checkout is no longer available.",
+                );
+            }
+        }
+        let state = json!({"kind":"recoverable","action":"unarchive","workspaceId":id,
+            "workspaceName":crate::directory_v021::display_name(&current,"title"),"branch":current["branch"]});
+        if restore {
+            self.storage
+                .workspaces
+                .update(id, move |record| {
+                    record["archivedAt"] = Value::Null;
+                    record["updatedAt"] = json!(now());
+                    Ok(())
+                })
+                .await?
+                .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+        }
+        Ok(state)
+    }
+
     // Called under the project queue after live Agent cancellation/archival.
     pub async fn archive_workspace_record(&self, id: &str, timestamp: &str) -> Result<()> {
         let timestamp = timestamp.to_owned();
@@ -700,7 +789,7 @@ impl PersistentDirectory {
     pub fn project_descriptor(project: &Value) -> Value {
         json!({
             "projectId": project["projectId"], "projectKey": project["projectKey"].as_str().unwrap_or_else(|| project["rootPath"].as_str().unwrap_or("")),
-            "projectDisplayName": project["displayName"], "projectCustomName": project["customName"],
+            "projectDisplayName": crate::directory_v021::display_name(project,"customName"), "projectCustomName": project["customName"],
             "projectCustomIconRevision": project["customIconRevision"],
             "projectRootPath": project["rootPath"], "projectKind": project["kind"],
         })

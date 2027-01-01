@@ -15,6 +15,8 @@ use crate::{
     resource_locks::ResourceLocks,
 };
 
+mod checkout;
+
 const MAX_OWNERS: u32 = 64;
 
 pub(crate) struct GitMutations {
@@ -62,6 +64,8 @@ impl GitMutations {
 #[derive(Debug, Clone, Copy)]
 enum MutationError {
     Message(&'static str),
+    MissingBranch,
+    Conflict,
     NotGit,
     Busy,
     Timeout,
@@ -71,6 +75,8 @@ impl MutationError {
     fn payload(self) -> Value {
         let (code, message) = match self {
             Self::Message(message) => ("UNKNOWN", message),
+            Self::MissingBranch => ("UNKNOWN", "Branch not found"),
+            Self::Conflict => ("MERGE_CONFLICT", "Merge conflict"),
             Self::NotGit => ("NOT_GIT_REPO", "Not a Git working tree"),
             Self::Busy => ("UNKNOWN", "Git service is busy or closing"),
             Self::Timeout => ("UNKNOWN", "Git operation timed out"),
@@ -103,6 +109,10 @@ enum Mutation {
     Refresh,
     Rename(String),
     StashSave(Option<String>),
+    StashPop(i64),
+    Commit { message: String, add_all: bool },
+    Switch(String),
+    MergeFromBase { base: String, require_clean: bool },
 }
 
 pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<Value> {
@@ -118,17 +128,57 @@ pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<V
             "stash_save_response",
             Mutation::StashSave(request["branch"].as_str().map(str::to_owned)),
         ),
+        "stash_pop_request" => (
+            "stash_pop_response",
+            Mutation::StashPop(
+                request["stashIndex"]
+                    .as_i64()
+                    .ok_or_else(|| DispatchError::invalid("Missing stash index"))?,
+            ),
+        ),
+        "checkout_commit_request" => (
+            "checkout_commit_response",
+            Mutation::Commit {
+                message: crate::discovery_query::trim(
+                    request["message"].as_str().unwrap_or_default(),
+                )
+                .into(),
+                add_all: default_true(request, "addAll")?,
+            },
+        ),
+        "checkout_switch_branch_request" => (
+            "checkout_switch_branch_response",
+            Mutation::Switch(text(request, "branch")?.into()),
+        ),
+        "checkout_merge_from_base_request" => (
+            "checkout_merge_from_base_response",
+            Mutation::MergeFromBase {
+                base: request["baseRef"].as_str().unwrap_or_default().into(),
+                require_clean: default_true(request, "requireCleanTarget")?,
+            },
+        ),
         _ => return Err(DispatchError::unsupported("Unknown Git mutation")),
     };
     let rename = matches!(operation, Mutation::Rename(_));
-    let stash = matches!(operation, Mutation::StashSave(_));
+    let stash = matches!(operation, Mutation::StashSave(_) | Mutation::StashPop(_));
+    let switch = matches!(operation, Mutation::Switch(_));
     let result = run(execution, cwd, operation).await;
     let mut payload = json!({"requestId":id,"cwd":cwd,"success":result.is_ok(),"error":null});
     if rename {
         payload["currentBranch"] = result.as_ref().ok().and_then(|b| b.as_deref()).into();
     }
+    if switch {
+        payload["branch"] = request["branch"].clone();
+        if result.is_ok() {
+            payload["source"] = "local".into();
+        }
+    }
     if let Err(error) = result {
         payload["error"] = error.payload();
+        if matches!(error, MutationError::MissingBranch) {
+            payload["error"]["message"] =
+                format!("Branch not found: {}", text(request, "branch")?).into();
+        }
         // v0.21 runs stash directly: even a non-repository is a command
         // failure, not the checkout-specific NotGitRepoError.
         if stash {
@@ -136,6 +186,14 @@ pub(crate) async fn route(execution: &GitExecution, request: &Value) -> Result<V
         }
     }
     Ok(reply(response, payload))
+}
+
+fn default_true(request: &Value, key: &str) -> Result<bool> {
+    match request.get(key) {
+        None => Ok(true),
+        Some(Value::Bool(value)) => Ok(*value),
+        _ => Err(DispatchError::invalid("Expected boolean option")),
+    }
 }
 
 async fn run(
@@ -173,6 +231,12 @@ async fn mutate(
         .lock_repository(&repo.common_dir)
         .await;
     let _execution = execution.permit().await;
+    // Waiting for a sibling worktree must not redirect a write into a
+    // replacement repository via a changed symlink.
+    git.invalidate(cwd).await?;
+    if *git.probe(cwd).await? != *repo {
+        return Err(MutationError::Failed);
+    }
     if let Mutation::StashSave(branch) = operation {
         // stash_save already fences GitService reads across linked trees.
         // Only this tree's diff changes; evict it even on partial failure.
@@ -193,17 +257,34 @@ async fn mutate(
     if !roots.contains(&repo.root) {
         roots.push(repo.root.clone());
     }
-    if let Mutation::Rename(branch) = operation {
-        let result = rename(execution, &repo, &branch).await;
-        // Includes failure: Git may have completed one step before a later
-        // failure/timeout. A disconnected caller cannot skip this fence.
-        invalidate(execution, &roots).await?;
-        result.map(Some)
-    } else {
-        invalidate(execution, &roots).await?;
-        git.status(&repo.root).await?;
-        Ok(None)
-    }
+    let result = match operation {
+        Mutation::Refresh => {
+            invalidate(execution, &roots).await?;
+            git.status(&repo.root).await?;
+            return Ok(None);
+        }
+        Mutation::Rename(branch) => rename(execution, &repo, &branch).await.map(Some),
+        Mutation::StashSave(_) => unreachable!(),
+        Mutation::StashPop(index) => checkout::pop(execution, &repo, index).await.map(|_| None),
+        Mutation::Commit { message, add_all } => {
+            checkout::commit(execution, &repo, &message, add_all)
+                .await
+                .map(|_| None)
+        }
+        Mutation::Switch(branch) => checkout::switch(execution, &repo, &branch, &trees)
+            .await
+            .map(|_| None),
+        Mutation::MergeFromBase {
+            base,
+            require_clean,
+        } => checkout::merge(execution, &repo, &base, require_clean)
+            .await
+            .map(|_| None),
+    };
+    // Partial writes and failures (including a conflicted stash pop) must
+    // invalidate the old snapshots before releasing the owner.
+    invalidate(execution, &roots).await?;
+    result
 }
 
 async fn invalidate(

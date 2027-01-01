@@ -348,3 +348,47 @@ async fn released_agent_discovery_membership_sort_and_node_cursor_pages_survive_
     assert!(hidden["entries"].as_array().unwrap().is_empty());
     dispatcher.shutdown().await;
 }
+
+#[tokio::test]
+async fn recovery_is_scoped_to_archived_id_and_rechecks_the_original_path() {
+    let home = tempfile::tempdir().unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let cwd = tmp.path().join("first");
+    std::fs::create_dir(&cwd).unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let create = |title: &str| json!({"type":"workspace.create.request","requestId":title,"title":title,"source":{"kind":"directory","path":cwd}});
+    let first = call(&d, create("One")).await["workspace"].clone();
+    let second = call(&d, create("Two")).await["workspace"].clone();
+    assert_ne!(first["id"], second["id"]);
+    let inspect = |id: &Value| json!({"type":"workspace.recovery.inspect.request","requestId":"inspect","workspaceId":id});
+    let restore = json!({"type":"workspace.recovery.restore.request","requestId":"restore","workspaceId":first["id"]});
+    let archive =
+        json!({"type":"archive_workspace_request","requestId":"archive","workspaceId":first["id"]});
+    assert_eq!(
+        call(&d, inspect(&json!("missing"))).await["state"]["reason"],
+        "workspace_not_found"
+    );
+    assert_eq!(call(&d, restore.clone()).await["accepted"], false);
+    call(&d, archive.clone()).await;
+    assert_eq!(
+        call(&d, inspect(&first["id"])).await["state"]["action"],
+        "unarchive"
+    );
+    assert_eq!(
+        call(&d, inspect(&second["id"])).await["state"]["reason"],
+        "workspace_not_archived"
+    );
+    assert_eq!(call(&d, restore.clone()).await["accepted"], true);
+    assert_eq!(call(&d, restore.clone()).await["accepted"], false);
+    call(&d, archive).await;
+    std::fs::rename(&cwd, tmp.path().join("moved")).unwrap();
+    assert_eq!(call(&d, restore.clone()).await["accepted"], false);
+    std::os::unix::fs::symlink(tmp.path().join("moved"), &cwd).unwrap();
+    assert_eq!(call(&d, restore).await["accepted"], false);
+    assert_eq!(d.storage().workspaces.list_active().len(), 1);
+    assert_eq!(
+        d.storage().workspaces.list_active()[0]["workspaceId"],
+        second["id"]
+    );
+    d.shutdown().await;
+}

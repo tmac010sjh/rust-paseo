@@ -403,7 +403,6 @@ async fn errors_distinguish_valid_list_failures_from_rejected_requests() {
         ("path", Value::Null, "INVALID_REQUEST"),
         ("maxBytes", json!(0), "INVALID_REQUEST"),
         ("mode", json!("unknown"), "INVALID_REQUEST"),
-        ("mode", json!("file"), "UNSUPPORTED_REQUEST"),
     ] {
         let mut invalid = request(root.path(), "plain", field);
         invalid["acceptBinary"] = json!(true);
@@ -428,4 +427,58 @@ async fn unprotected_session_cannot_enumerate() {
     assert_eq!(error["requestType"], "file_explorer_request");
     assert_eq!(error["code"], "access_denied");
     client.stop().await;
+}
+
+#[tokio::test]
+async fn file_reads_enforce_owner_size_link_and_private_home_boundaries() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let home = root.join("private");
+    fs::create_dir(&home).unwrap();
+    fs::write(root.join("plain"), b"abc").unwrap();
+    fs::write(root.join("bin"), b"a\0b").unwrap();
+    fs::write(home.join("hidden"), b"hidden").unwrap();
+    symlink(home.join("hidden"), root.join("alias")).unwrap();
+    symlink(&home, root.join("link")).unwrap();
+    fs::hard_link(home.join("hidden"), root.join("hard")).unwrap();
+    let input = |path: &str, limit: u64| {
+        json!({"type":"file_explorer_request","cwd":root,"path":path,
+        "mode":"file","requestId":"read","acceptBinary":true,"maxBytes":limit})
+    };
+    let mut client = Client::start(&home, true).await;
+    for path in [
+        "private/hidden",
+        "link/hidden",
+        "alias",
+        "hard",
+        "../plain",
+        "/etc/hosts",
+        "bin",
+        "missing",
+    ] {
+        let payload = client.call(input(path, 12), "file_explorer_response").await;
+        assert!(payload["error"].is_string() && payload["file"].is_null());
+    }
+    let small = client
+        .call(input("plain", 2), "file_explorer_response")
+        .await;
+    assert!(small["file"].is_null());
+    assert_eq!(small["error"], "File is too large to display");
+    let payload = client
+        .call(input("plain", 3), "file_explorer_response")
+        .await;
+    assert_eq!(payload["file"]["content"], "abc");
+    assert_eq!(payload["file"]["size"], 3);
+    assert!(payload["error"].is_null());
+    client.stop().await;
+    let mut guest = Client::start(&home, false).await;
+    for request in [
+        input("plain", 3),
+        json!({"type":"fs.file.subscribe.request","cwd":root,"path":"plain","requestId":"watch"}),
+    ] {
+        let error = guest.call(request, "rpc_error").await;
+        assert_eq!(error["code"], "access_denied");
+    }
+    guest.stop().await;
 }

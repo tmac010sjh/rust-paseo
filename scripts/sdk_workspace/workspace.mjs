@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 
 const manifest = '/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/client/package.json';
 const root = process.cwd();
-const slots = ['A', 'B'].map(slot => ({ slot, path: join(root, slot, 'same') }));
+const slots = ['A', 'B'].map(slot => ({ slot, placements: [], path: join(root, slot, 'same') }));
 const report = { sdk: '0.21.0', connections: [], openProject: { opened: 0, unsupported: 0 }, firstDeviation: null };
 let serverId, client, session, operation = 'sdk', target;
 
@@ -80,19 +80,35 @@ async function register(repo) {
 
 async function directory(repo) {
   const source = { kind: 'directory', path: repo.path };
-  // First bind explicitly. Later calls must find the same placement by path alone,
-  // without reusing a request, creation key or caller-supplied workspace ID.
+  // The v0.21 CreationClient generates a fresh key on every unkeyed call.
+  // Each create is independent. Only openProject selects the oldest active row.
   if (!repo.workspace) source.projectId = repo.project.projectId;
   const result = await rpc('createWorkspace', id => client.createWorkspace({ source }, id));
   fields(result, { error: null });
   requireValue(result.agent == null, 'agent', 'absent', 'present');
   const row = result.workspace;
-  if (!repo.workspace) {
-    const id = identity(row?.id, 'id', slots.map(s => s.workspace?.id));
-    requireValue(['local_checkout', 'checkout'].includes(row.workspaceKind), 'workspaceKind', 'checkout', summary(row.workspaceKind));
-    repo.workspace = { ...repo.project, id, workspaceDirectory: repo.path, workspaceKind: row.workspaceKind };
-  }
-  fields(row, repo.workspace);
+  const id = identity(row?.id, 'id', slots.flatMap(s => s.placements.map(p => p.id)));
+  requireValue(['local_checkout', 'checkout'].includes(row.workspaceKind), 'workspaceKind', 'checkout', summary(row.workspaceKind));
+  const placement = { ...repo.project, id, workspaceDirectory: repo.path, workspaceKind: row.workspaceKind };
+  fields(row, placement);
+  fields(result.creation, { phase: 'completed', workspaceId: id });
+  const key = identity(result.creation.idempotencyKey, 'key', slots.flatMap(s => s.keys ?? []));
+  (repo.keys ??= []).push(key);
+  repo.placements.push(placement);
+  repo.workspace ??= placement;
+}
+
+// Cross a real connection boundary so the client's in-memory deduplication
+// cannot stand in for a durable daemon receipt. Check the count afterwards.
+async function replay(repo) {
+  target = repo.slot;
+  const source = { kind: 'directory', path: repo.path, projectId: repo.project.projectId };
+  const idempotencyKey = repo.keys[0];
+  const result = await rpc('replayWorkspace', id => client.createWorkspace({ source, idempotencyKey }, id));
+  fields(result, { error: null });
+  fields(result.creation, { phase: 'completed', workspaceId: repo.workspace.id, idempotencyKey });
+  fields(result.workspace, repo.workspace);
+  await snapshot(repo);
 }
 
 // openProject is a separate v0.21 API, not an alias for createWorkspace.
@@ -116,12 +132,12 @@ async function openProject(repo) {
     'support', 'consistent', 'changed between calls');
 }
 
-function rows(label, values, repos, workspace = false) {
+function rows(label, values, repos) {
   requireValue(values.length === repos.length, `${label}.length`, repos.length, values.length);
   for (const repo of repos) {
     const row = values.find(r => r.projectRootPath === repo.path);
     requireValue(row, `${label}.projectRootPath`, summary(repo.path), values.map(r => summary(r.projectRootPath)));
-    fields(row, workspace ? repo.workspace : { ...repo.project, projectKey: repo.key }, `${label}.${repo.slot}.`);
+    fields(row, { ...repo.project, projectKey: repo.key }, `${label}.${repo.slot}.`);
   }
 }
 async function snapshot(selected) {
@@ -134,16 +150,22 @@ async function snapshot(selected) {
   const page = await rpc('fetchWorkspaces', requestId => client.fetchWorkspaces({ filter, requestId }));
   fields(page.pageInfo, { hasMore: false, nextCursor: null, prevCursor: null });
   if (page.pageInfo.totalCount !== undefined) fields(page.pageInfo, { totalCount: page.entries.length });
-  rows('entries', page.entries, repos.filter(s => s.workspace), true);
+  const placements = repos.flatMap(s => s.placements);
+  requireValue(page.entries.length === placements.length, 'entries.length', placements.length, page.entries.length);
+  for (const placement of placements) {
+    fields(page.entries.find(row => row.id === placement.id), placement, 'entries.');
+  }
   rows('emptyProjects', page.emptyProjects, repos.filter(s => !s.workspace));
   return { projects: repos.length, workspaces: page.entries.length };
 }
 async function inspect(repo) {
   target = repo.slot;
   await snapshot(repo);
-  const row = await rpc('fetchWorkspace', requestId => client.fetchWorkspace(repo.workspace.id, { requestId }));
-  fields(row, repo.workspace);
-  const status = await rpc('getCheckoutStatus', requestId => client.getCheckoutStatus(row.workspaceDirectory, { requestId }));
+  for (const placement of repo.placements) {
+    const row = await rpc('fetchWorkspace', requestId => client.fetchWorkspace(placement.id, { requestId }));
+    fields(row, placement);
+  }
+  const status = await rpc('getCheckoutStatus', requestId => client.getCheckoutStatus(repo.workspace.workspaceDirectory, { requestId }));
   fields(status, { cwd: repo.path, isGit: true, repoRoot: repo.path, currentBranch: `fixture-${repo.slot}` });
 }
 
@@ -190,6 +212,7 @@ async function run() {
       }
     } else {
       for (const repo of slots) await inspect(repo);
+      for (const repo of slots) await replay(repo);
     }
     for (const repo of order) {
       target = repo.slot;
@@ -221,6 +244,8 @@ async function run() {
     return { slot: repo.slot, projectKey: summary(repo.key), workspaceId: summary(id),
       ...Object.fromEntries(Object.entries(placement).map(([k, v]) => [k, summary(v)])) };
   }) };
+  report.created = slots.flatMap(s => s.placements).length;
+  requireValue(report.created === 9, 'uniqueCreations', 9, report.created);
   report.identityVerified = true;
 }
 

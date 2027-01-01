@@ -378,6 +378,33 @@ impl GitExecution {
         args: &[String],
         accept_one: bool,
     ) -> std::result::Result<Vec<u8>, DiffError> {
+        self.command_output(cwd, args, accept_one, false)
+            .await
+            .map(|(out, _)| out)
+    }
+
+    /// Return true only for Git's local-edit refusal. Do not expose stderr
+    /// (which can include private file names) to a session.
+    pub(crate) async fn merge_command(&self, cwd: &Path, oid: &str) -> Result<bool, DiffError> {
+        let args = [
+            "merge".into(),
+            "--no-edit".into(),
+            "--no-autostash".into(),
+            "--".into(),
+            oid.into(),
+        ];
+        self.command_output(cwd, &args, false, true)
+            .await
+            .map(|(_, refused)| refused)
+    }
+
+    async fn command_output(
+        &self,
+        cwd: &Path,
+        args: &[String],
+        accept_one: bool,
+        merge: bool,
+    ) -> Result<(Vec<u8>, bool), DiffError> {
         let mut command = Command::new(&self.0.program);
         command
             .args([
@@ -419,10 +446,14 @@ impl GitExecution {
         let stdout = child.stdout.take().ok_or(DiffError::Failed)?;
         let stderr = child.stderr.take().ok_or(DiffError::Failed)?;
         let outcome = tokio::time::timeout(DEADLINE, async {
-            let (stdout, _) = tokio::try_join!(read_limited(stdout), read_limited(stderr))?;
+            let (stdout, stderr) = tokio::try_join!(read_limited(stdout), read_limited(stderr))?;
             let status = child.wait().await.map_err(|_| DiffError::Failed)?;
             if status.success() || (accept_one && status.code() == Some(1)) {
-                Ok(stdout)
+                Ok((stdout, false))
+            } else if merge
+                && String::from_utf8_lossy(&stderr).contains("would be overwritten by merge")
+            {
+                Ok((Vec::new(), true))
             } else {
                 Err(DiffError::Failed)
             }

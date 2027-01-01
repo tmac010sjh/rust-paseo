@@ -312,3 +312,51 @@ fn map_error(error: GitError) -> DispatchError {
         _ => DispatchError::internal("Git operation failed"),
     }
 }
+
+/// Keep the operator-selected home out of the wire request. As in the Node
+/// daemon, repoRoot takes precedence even when both fields are present.
+pub(crate) async fn managed_worktrees(
+    execution: &GitExecution,
+    home: &std::path::Path,
+    request: &Value,
+) -> Result<Value> {
+    let mut payload = json!({"requestId":text(request,"requestId")?,"worktrees":[],"error":null});
+    let cwd = request
+        .get("repoRoot")
+        .unwrap_or(&request["cwd"])
+        .as_str()
+        .unwrap_or_default();
+    if cwd.is_empty() {
+        payload["error"] = json!({"code":"UNKNOWN","message":"cwd or repoRoot is required"});
+    } else {
+        let execution = execution.clone();
+        let home = home.to_path_buf();
+        let cwd = cwd.to_owned();
+        let rows = tokio::spawn(async move {
+            let _permit = execution.permit().await;
+            execution.service().list_managed_worktrees(cwd, home).await
+        })
+        .await
+        .map_err(|_| DispatchError::internal("Git worker stopped"))?;
+        match rows {
+            Ok(rows) => {
+                let rows = json!(rows);
+                if crate::timeline::encoded_size(
+                    &rows,
+                    crate::transport::SESSION_QUEUE_CONTROL_BYTE_RESERVE,
+                )
+                .is_ok()
+                {
+                    payload["worktrees"] = rows;
+                } else {
+                    payload["error"] =
+                        json!({"code":"UNKNOWN","message":"Worktree list too large"});
+                }
+            }
+            Err(error) => {
+                payload["error"] = json!({"code":"UNKNOWN","message":map_error(error).message})
+            }
+        }
+    }
+    Ok(reply("paseo_worktree_list_response", payload))
+}

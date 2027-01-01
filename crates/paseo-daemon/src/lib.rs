@@ -27,6 +27,7 @@ mod durable_timeline;
 mod failure_diagnostics;
 #[cfg(test)]
 mod failure_diagnostics_tests;
+mod file_observation;
 pub mod folder_list;
 pub mod git_execution;
 mod git_mutations;

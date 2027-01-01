@@ -487,3 +487,105 @@ async fn admission_limit_rejects_without_starting_more_owners() {
     drop(permits);
     execution.shutdown().await;
 }
+
+async fn local_request(execution: &GitExecution, root: &Path, mut request: Value) -> Value {
+    request["cwd"] = json!(root);
+    request["requestId"] = json!("local");
+    let response = timeout(WAIT, route(execution, &request))
+        .await
+        .unwrap()
+        .unwrap();
+    serde_json::from_value::<paseo_protocol::DaemonSessionMessage>(response.clone()).unwrap();
+    assert_eq!(response["payload"]["cwd"], request["cwd"]);
+    assert_eq!(response["payload"]["requestId"], "local");
+    response["payload"].clone()
+}
+
+#[tokio::test]
+async fn local_writes_reject_unsafe_inputs_before_changing_index_or_head() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path();
+    repository(cwd).await;
+    let exec = execution(None).await;
+    let original = git(cwd, &["rev-parse", "HEAD"]).await;
+    for name in [
+        "--detach", "@{-1}", "HEAD", "HEAD~1", "main:foo", "--force", "",
+    ] {
+        for input in [
+            json!({"type":"checkout_switch_branch_request","branch":name}),
+            json!({"type":"checkout_merge_from_base_request","baseRef":name}),
+        ] {
+            let response = local_request(&exec, cwd, input).await;
+            assert_eq!(response["success"], false, "{response}");
+            assert!(response.get("source").is_none());
+        }
+    }
+    tokio::fs::write(cwd.join("file"), "changed\n")
+        .await
+        .unwrap();
+    for input in [
+        json!({"type":"checkout_commit_request","message":" \u{feff} "}),
+        json!({"type":"checkout_commit_request","message":"x\0y"}),
+        json!({"type":"checkout_commit_request"}),
+        json!({"type":"stash_pop_request","stashIndex":-1}),
+    ] {
+        assert_eq!(local_request(&exec, cwd, input).await["success"], false);
+    }
+    assert_eq!(git(cwd, &["diff", "--cached"]).await, b"");
+    assert_eq!(git(cwd, &["rev-parse", "HEAD"]).await, original);
+    assert_eq!(
+        git(cwd, &["symbolic-ref", "HEAD"]).await,
+        b"refs/heads/main\n"
+    );
+    assert_eq!(
+        tokio::fs::read(cwd.join("file")).await.unwrap(),
+        b"changed\n"
+    );
+    exec.shutdown().await;
+}
+
+#[tokio::test]
+async fn merge_refuses_to_abort_an_existing_unresolved_merge() {
+    let root = tempfile::tempdir().unwrap();
+    let cwd = root.path();
+    repository(cwd).await;
+    // Git checks the committer before attempting a non-fast-forward merge.
+    git(cwd, &["config", "user.name", "Fixture"]).await;
+    git(cwd, &["config", "user.email", "fixture@example.invalid"]).await;
+    git(cwd, &["switch", "-qc", "topic"]).await;
+    tokio::fs::write(cwd.join("file"), "topic\n").await.unwrap();
+    git(cwd, &["commit", "-qam", "topic"]).await;
+    git(cwd, &["switch", "-q", "main"]).await;
+    tokio::fs::write(cwd.join("file"), "main\n").await.unwrap();
+    git(cwd, &["commit", "-qam", "main"]).await;
+    let exec = execution(None).await;
+    let request = json!({"type":"checkout_merge_from_base_request","baseRef":"topic","requireCleanTarget":false});
+    let first = local_request(&exec, cwd, request.clone()).await;
+    assert_eq!(first["error"]["code"], "MERGE_CONFLICT", "{first}");
+    assert!(!cwd.join(".git/MERGE_HEAD").exists());
+    assert!(git(cwd, &["status", "--porcelain"]).await.is_empty());
+    let status = Command::new("/usr/bin/git")
+        .current_dir(cwd)
+        .args([
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "merge",
+            "topic",
+        ])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .await
+        .unwrap();
+    assert!(!status.status.success());
+    let index = git(cwd, &["ls-files", "-u"]).await;
+    assert!(!index.is_empty());
+    let head = git(cwd, &["rev-parse", "MERGE_HEAD"]).await;
+    let second = local_request(&exec, cwd, request).await;
+    assert_eq!(second["success"], false);
+    assert_eq!(git(cwd, &["ls-files", "-u"]).await, index);
+    assert_eq!(git(cwd, &["rev-parse", "MERGE_HEAD"]).await, head);
+    exec.shutdown().await;
+}

@@ -123,7 +123,7 @@ impl From<StorageError> for DispatchError {
 #[path = "attention_routes.rs"]
 mod attention_routes;
 #[path = "folder_routes.rs"]
-mod folder_routes;
+pub(crate) mod folder_routes;
 #[path = "pairing_rpc.rs"]
 pub(crate) mod pairing_rpc;
 #[path = "project_folders.rs"]
@@ -483,6 +483,8 @@ impl SessionDispatcher {
                 "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }});
+        info["payload"]["features"]["workspacePinning"] = json!(true);
+        info["payload"]["features"]["workspaceRecovery"] = json!(true);
         info["payload"]["features"]["connectedHosts"] = json!(true);
         info["payload"]["features"]["hostMultiplexing"] = json!(true);
         info["payload"]["features"]["agentMessageProvenance"] = json!(true);
@@ -647,6 +649,15 @@ impl SessionDispatcher {
             .unwrap_or("invalid")
             .to_owned();
         // Explorer uses the opt-in file protocol, not the core session enums.
+        if matches!(
+            request_type.as_str(),
+            "fs.file.subscribe.request" | "fs.file.unsubscribe.request"
+        ) {
+            return crate::file_observation::route(self.storage().home.path(), context, request)
+                .await
+                .err()
+                .map(|error| rpc_error(&request_id, &request_type, error));
+        }
         if request_type == "file_explorer_request" {
             let result = folder_routes::route(
                 self.storage().home.path(),
@@ -1254,11 +1265,97 @@ impl SessionDispatcher {
                     "error":if workspace_id.is_empty() { json!("workspaceId is required") } else { Value::Null }}),
                 ))
             }
+            "workspace.recovery.inspect.request" | "workspace.recovery.restore.request" => {
+                let ws_id = text(request, "workspaceId")?;
+                let restore = request["type"] == "workspace.recovery.restore.request";
+                let state = self.directory.recovery(ws_id, restore).await?;
+                if !restore {
+                    return Ok(reply(
+                        "workspace.recovery.inspect.response",
+                        json!({"requestId":id,"state":state}),
+                    ));
+                }
+                let accepted = state["kind"] == "recoverable";
+                if accepted {
+                    self.terminals.notify_changed();
+                }
+                Ok(reply(
+                    "workspace.recovery.restore.response",
+                    json!({
+                        "requestId":id,"workspaceId":ws_id,"accepted":accepted,"error":state["message"]
+                    }),
+                ))
+            }
             "workspace.archive.list.request" => {
                 let mut payload =
                     crate::directory_v021::list_archived(&self.storage().snapshot(), request);
                 payload["requestId"] = json!(id);
                 Ok(reply("workspace.archive.list.response", payload))
+            }
+            "project.rename.request" => {
+                let project_id = text(request, "projectId")?;
+                let custom_name = match request.get("customName") {
+                    Some(Value::Null) => None,
+                    Some(Value::String(s)) => {
+                        Some(crate::discovery_query::trim(s)).filter(|s| !s.is_empty())
+                    }
+                    _ => return Err(DispatchError::invalid("Expected project name or null")),
+                };
+                let outcome: Result<()> = async {
+                    let (_guard, _) = self.directory.lock_project(project_id).await?;
+                    let next = json!(custom_name);
+                    self.storage()
+                        .projects
+                        .update(project_id, move |project| {
+                            project["customName"] = next;
+                            project["updatedAt"] = json!(now());
+                            Ok(())
+                        })
+                        .await?
+                        .ok_or_else(|| DispatchError::not_found("Project not found"))?;
+                    Ok(())
+                }
+                .await;
+                Ok(reply(
+                    "project.rename.response",
+                    json!({
+                        "requestId":id,"projectId":project_id,"accepted":outcome.is_ok(),
+                        "customName":if outcome.is_ok(){custom_name}else{None},
+                        "error":outcome.err().map(|e|e.message)
+                    }),
+                ))
+            }
+            "workspace.pin.set.request" => {
+                let ws_id = text(request, "workspaceId")?;
+                let pin = request["pinned"]
+                    .as_bool()
+                    .ok_or_else(|| DispatchError::invalid("Expected pinned boolean"))?;
+                let outcome: Result<Option<String>> = async {
+                    let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
+                    let timestamp =
+                        chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+                    let pinned_at = pin.then(|| timestamp.clone());
+                    let next = json!(pinned_at);
+                    self.storage()
+                        .workspaces
+                        .update(ws_id, move |ws| {
+                            ws["pinnedAt"] = next;
+                            ws["updatedAt"] = json!(timestamp);
+                            Ok(())
+                        })
+                        .await?
+                        .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                    Ok(pinned_at)
+                }
+                .await;
+                Ok(reply(
+                    "workspace.pin.set.response",
+                    json!({
+                        "requestId":id,"workspaceId":ws_id,"accepted":outcome.is_ok(),
+                        "pinnedAt":outcome.as_ref().ok().and_then(|v|v.as_deref()),
+                        "error":outcome.as_ref().err().map(|e|&e.message)
+                    }),
+                ))
             }
             "workspace.title.set.request" => {
                 let ws_id = text(request, "workspaceId")?;
@@ -1393,7 +1490,11 @@ impl SessionDispatcher {
             }
             "checkout.rename_branch.request"
             | "checkout.refresh.request"
-            | "stash_save_request" => {
+            | "stash_save_request"
+            | "stash_pop_request"
+            | "checkout_commit_request"
+            | "checkout_switch_branch_request"
+            | "checkout_merge_from_base_request" => {
                 crate::git_mutations::route(&self.git_execution, request).await
             }
             "checkout_status_request" => {
@@ -1405,6 +1506,14 @@ impl SessionDispatcher {
                 } else {
                     crate::git_routes::route(&self.git_execution, request).await
                 }
+            }
+            "paseo_worktree_list_request" => {
+                crate::git_routes::managed_worktrees(
+                    &self.git_execution,
+                    self.storage().home.path(),
+                    request,
+                )
+                .await
             }
             "checkout.worktrees.list.request"
             | "stash_list_request"

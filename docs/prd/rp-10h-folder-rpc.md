@@ -44,3 +44,9 @@ scripts/cargo-queued test --offline --locked -p paseo-daemon --test folder_rpc -
 | `crates/paseo-daemon/src/dispatch.rs` | file explorer 请求分派 |
 | `crates/paseo-daemon/src/folder_routes.rs` | 鉴权、协议映射与状态目录保护 |
 | `crates/paseo-daemon/tests/folder_rpc.rs` | 隔离真实 WS 与 SDK/Node oracle 测试 |
+
+## 受保护的本地文件读取与版本观察
+
+- 本扩展替代前述仅 list 的限制，范围增加守护进程文件处理、连接订阅的注册和释放及对应测试，沿用可选文件协议。
+- 旧合同只开放目录枚举。补充 v0.21 文件模式的普通文本读取和文件版本观察。沿用已认证会话的读取权限与目录约束，拒绝非普通文件、越界、指向守护进程私有状态的路径和不安全的链接。限制每次读取大小、订阅数量和并发，输出不含私有错误路径。不得静默截断文件。
+- 对照官方 SDK 检查相对路径、字节、大小、毫秒修改时间、版本、删除和重建。观察从快照开始，变化后有序推送。每次访问重新核对边界，按连接独立持有，释放回执之后没有迟到帧，断开后回收。畸形输入和未授权访问仍应失败。大文件、二进制传输和写操作另行验收。

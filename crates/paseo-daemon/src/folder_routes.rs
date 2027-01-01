@@ -1,4 +1,4 @@
-//! Only listDirectory is enabled from the opt-in v0.21 file protocol.
+//! Authenticated directory and text reads from the opt-in v0.21 file protocol.
 use super::{DispatchError, Result};
 use crate::{
     auth_admission::OWNER_PERMISSIONS,
@@ -21,28 +21,13 @@ pub(super) async fn route(
     context: Option<&SessionContext>,
     request: Value,
 ) -> Result<Value> {
-    if !context.is_some_and(|session| {
-        matches!(
-            session.auth_method.get().copied(),
-            Some("local_credential" | "password")
-        ) && OWNER_PERMISSIONS.contains(&DaemonPermission::WorkspaceRead)
-            && !*session.stopping.borrow()
-    }) {
-        return Err(DispatchError::coded(
-            "access_denied",
-            "Session is not authorized for file_explorer_request",
-        ));
-    }
+    authorize(context)?;
     let Ok(FileRequest::Explorer(request)) = serde_json::from_value(request) else {
         return Err(DispatchError::invalid("Invalid file explorer request"));
     };
     if request.request_id.is_empty() || request.request_id.len() > 512 {
         return Err(DispatchError::invalid("Invalid file explorer request ID"));
     }
-    if request.mode != FileExplorerMode::List {
-        return Err(DispatchError::unsupported("File reads are not supported"));
-    }
-
     let cwd = trim(&request.cwd);
     let mut payload = FileExplorerResponsePayload {
         cwd: if cwd.is_empty() {
@@ -57,6 +42,19 @@ pub(super) async fn route(
         error: Nullable::Null,
         request_id: request.request_id,
     };
+    if payload.mode == FileExplorerMode::File {
+        let max = request
+            .max_bytes
+            .into_option()
+            .map(|v| v.get())
+            .unwrap_or(u64::MAX);
+        match crate::file_observation::read(home, &payload.cwd, &payload.path, max).await {
+            Ok(file) => payload.file = Nullable::Value(file),
+            Err(error) => payload.error = Nullable::Value(error.to_owned()),
+        }
+        return serde_json::to_value(FileResponse::Explorer(payload))
+            .map_err(|_| DispatchError::internal("Invalid file response"));
+    }
     // The SDK throws payload.error for listing failures, not a generic RPC error.
     match list(home, &payload.cwd, &payload.path).await {
         Ok(listing) => {
@@ -98,4 +96,20 @@ impl From<DirectoryListing> for FileExplorerDirectory {
                 .collect(),
         }
     }
+}
+
+pub(crate) fn authorize(context: Option<&SessionContext>) -> Result<()> {
+    if !context.is_some_and(|session| {
+        matches!(
+            session.auth_method.get().copied(),
+            Some("local_credential" | "password")
+        ) && OWNER_PERMISSIONS.contains(&DaemonPermission::WorkspaceRead)
+            && !*session.stopping.borrow()
+    }) {
+        return Err(DispatchError::coded(
+            "access_denied",
+            "Session is not authorized for file_explorer_request",
+        ));
+    }
+    Ok(())
 }
