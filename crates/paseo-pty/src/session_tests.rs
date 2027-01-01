@@ -71,6 +71,7 @@ async fn real_descriptor_errors_close_the_writer_and_do_not_report_normal_eof() 
         stream.set_nonblocking(true).unwrap();
         // SAFETY: as above, the stream is moved into the registration.
         let master = unsafe { AsyncFd::register(OwnedFd::from(stream)) }.unwrap();
+        peer.shutdown(std::net::Shutdown::Both).unwrap();
         drop(peer);
         assert_eq!(
             write_all(&master, &mut state.stopping.subscribe(), b"cancelled")
@@ -136,7 +137,11 @@ async fn failed_write_acknowledges_only_the_first_input_and_closes_control() {
     use std::io::Read;
     let state = state();
     let (control, mut parent) = UnixStream::pair().unwrap();
-    parent.set_nonblocking(true).unwrap();
+    // A concurrent PTY fork can briefly inherit the control socket. Check
+    // ownership immediately below, then require real EOF within a deadline.
+    parent
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
     *state.control.lock().unwrap() = Some(control.into());
     let (stream, peer) = UnixStream::pair().unwrap();
     stream.set_nonblocking(true).unwrap();
@@ -155,6 +160,8 @@ async fn failed_write_acknowledges_only_the_first_input_and_closes_control() {
     };
     let first = send(b"pending");
     let second = send(b"not delivered");
+    // shutdown affects inherited copies too, making EPIPE deterministic.
+    peer.shutdown(std::net::Shutdown::Both).unwrap();
     drop(peer);
     tokio::time::timeout(Duration::from_secs(5), write_input(master, &state, input))
         .await
@@ -166,6 +173,7 @@ async fn failed_write_acknowledges_only_the_first_input_and_closes_control() {
     assert!(second.await.is_err());
     assert!(queue.is_closed());
     assert!(*state.stopping.borrow());
+    assert!(state.control.lock().unwrap().is_none());
     assert_eq!(parent.read(&mut [0; 1]).unwrap(), 0);
     assert!(
         state.exit.borrow().is_none(),
