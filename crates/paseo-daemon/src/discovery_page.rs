@@ -11,6 +11,8 @@ use base64::{
 use serde_json::{Value, json};
 use std::cmp::Ordering;
 
+pub(crate) const AGENT_HISTORY_REQUEST: &str = "fetch_agent_history_request";
+
 pub(crate) struct Candidate {
     pub entry: Value,
     pub class: Option<MatchClass>,
@@ -158,6 +160,7 @@ enum Mode {
 }
 impl Mode {
     fn resolve(request: &Value, family: Family) -> Self {
+        let history = request["type"] == AGENT_HISTORY_REQUEST;
         let query = trim(request["filter"]["query"].as_str().unwrap_or(""));
         let mut sort = Vec::new();
         if let Some(specs) = request["sort"].as_array() {
@@ -172,7 +175,8 @@ impl Mode {
         }
         match family {
             Family::Workspace => Self::Workspace(!query.is_empty()),
-            Family::Agent if !query.is_empty() => Self::AgentQuery(query.to_owned()),
+            // History uses filter.query for membership only and always pages by sort values.
+            Family::Agent if !history && !query.is_empty() => Self::AgentQuery(query.to_owned()),
             Family::Agent if request["order"] == "attention" => Self::Attention,
             Family::Agent => Self::Sort(vec![json!({"key":"updated_at","direction":"desc"})]),
         }
@@ -226,7 +230,14 @@ impl Mode {
                 {
                     return Err(family.invalid());
                 }
-                if specs != sort {
+                // The SDK compares the ordered key/direction pairs and ignores
+                // any other fields carried by a cursor's sort entries.
+                if specs.len() != sort.len()
+                    || specs.iter().zip(sort).any(|(actual, expected)| {
+                        actual["key"] != expected["key"]
+                            || actual["direction"] != expected["direction"]
+                    })
+                {
                     return Err(family.mismatch(false));
                 }
             }
@@ -366,10 +377,12 @@ pub(crate) fn page(
     } else {
         None
     };
-    Ok((
-        rows.into_iter().map(|(_, entry)| entry).collect(),
-        json!({"nextCursor":next,"prevCursor":request["page"]["cursor"],"hasMore":has_more,"totalCount":total_count}),
-    ))
+    let mut info =
+        json!({"nextCursor":next,"prevCursor":request["page"]["cursor"],"hasMore":has_more});
+    if request["type"] != AGENT_HISTORY_REQUEST {
+        info["totalCount"] = json!(total_count);
+    }
+    Ok((rows.into_iter().map(|(_, entry)| entry).collect(), info))
 }
 
 #[cfg(test)]

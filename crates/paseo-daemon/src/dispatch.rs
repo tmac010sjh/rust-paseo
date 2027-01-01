@@ -9,6 +9,7 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use crate::{
+    discovery_page::AGENT_HISTORY_REQUEST,
     hosts::HostStore,
     manager::{AgentManager, AgentPhase, NewAgent},
     persistent_directory::PersistentDirectory,
@@ -493,6 +494,7 @@ impl SessionDispatcher {
         info["payload"]["features"]["agentMessageProvenance"] = json!(true);
         info["payload"]["features"]["agentMessageBatching"] = json!(true);
         info["payload"]["features"]["agentActiveTurnBehaviors"] = json!(true);
+        info["payload"]["features"]["agentHistorySearch"] = json!(true);
         info
     }
 
@@ -1289,7 +1291,7 @@ impl SessionDispatcher {
                 }
                 Ok(reply("workspace.create.response", payload))
             }
-            "fetch_workspaces_request" | "fetch_agents_request" => {
+            "fetch_workspaces_request" | "fetch_agents_request" | AGENT_HISTORY_REQUEST => {
                 let (rows, empty) = self.directory_rows(request).await?;
                 Self::directory_page(request, rows, empty)
             }
@@ -3183,8 +3185,13 @@ impl SessionDispatcher {
                 Family::Agent
             },
         )?;
-        let mut payload = json!({"requestId":request["requestId"],"subscriptionId":null,"entries":entries,"pageInfo":page});
+        let mut payload =
+            json!({"requestId":request["requestId"],"entries":entries,"pageInfo":page});
+        if request["type"] == AGENT_HISTORY_REQUEST {
+            return Ok(reply("fetch_agent_history_response", payload));
+        }
         if workspaces {
+            payload["subscriptionId"] = Value::Null;
             payload["emptyProjects"] = if request["page"]["cursor"].is_null() {
                 Value::Array(empty)
             } else {
@@ -3261,11 +3268,17 @@ impl SessionDispatcher {
 
     async fn agent_rows(&self, request: &Value) -> Result<Vec<crate::discovery_page::Candidate>> {
         let filter = &request["filter"];
+        let history = request["type"] == AGENT_HISTORY_REQUEST;
+        let include_archived = filter["archivedOnly"] == true
+            || filter["includeArchived"].as_bool().unwrap_or(history);
+        let query = crate::discovery_query::trim(filter["query"].as_str().unwrap_or(""));
+        let search = crate::discovery_query::trim(request["search"].as_str().unwrap_or(""));
+        let one_workspace = filter["workspaceId"]
+            .as_str()
+            .is_some_and(|id| !id.is_empty());
         let mut entries = Vec::new();
         for record in self.storage().agents.list_all() {
-            if (record.archived_at.is_some()
-                && filter["includeArchived"] != true
-                && filter["archivedOnly"] != true)
+            if (record.archived_at.is_some() && !include_archived)
                 || (filter["archivedOnly"] == true && record.archived_at.is_none())
                 || (filter["excludeSubagents"] == true
                     && record
@@ -3346,10 +3359,18 @@ impl SessionDispatcher {
             }) {
                 continue;
             }
-            let query = crate::discovery_query::trim(filter["query"].as_str().unwrap_or(""));
             let class =
                 crate::discovery_query::agent_match_class(query, &agent, &project, &workspace);
-            if class.is_none() {
+            if class.is_none()
+                || (history
+                    && !search.is_empty()
+                    && !crate::directory_v021::matches_agent_history(
+                        search,
+                        &agent,
+                        &project,
+                        one_workspace,
+                    ))
+            {
                 continue;
             }
             let recency = crate::discovery_page::agent_recency(&agent);

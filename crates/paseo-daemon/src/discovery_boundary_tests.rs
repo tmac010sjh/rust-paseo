@@ -85,6 +85,65 @@ fn malformed_cursors_fail_before_paging_and_cannot_be_reused_for_another_query()
 }
 
 #[test]
+fn agent_history_with_a_query_pages_by_updated_at_even_when_match_ranks_differ() {
+    let mut request = json!({"type":"fetch_agent_history_request",
+        "filter":{"query":"note"},"page":{"limit":1}});
+    let candidates = || {
+        [
+            ("note", "1970-01-01T00:00:01Z", MatchClass::Word),
+            ("keynote", "1970-01-01T00:00:02Z", MatchClass::InsideWord),
+        ]
+        .map(|(id, updated_at, class)| Candidate {
+            entry: json!({"agent":{"id":id,"updatedAt":updated_at}}),
+            class: Some(class),
+            recency: 0,
+        })
+    };
+    let (first, info) = page(candidates().into(), &request, Family::Agent).unwrap();
+    assert_eq!(first[0]["agent"]["id"], "keynote");
+    let cursor = info["nextCursor"].as_str().unwrap();
+    let decoded: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(cursor).unwrap()).unwrap();
+    assert_eq!(
+        decoded,
+        json!({"id":"keynote","sort":[{"key":"updated_at","direction":"desc"}],
+            "values":{"updated_at":2000}})
+    );
+    request["page"]["cursor"] = json!(cursor);
+    let (second, last) = page(candidates().into(), &request, Family::Agent).unwrap();
+    assert_eq!(second[0]["agent"]["id"], "note");
+    assert_eq!(
+        last,
+        json!({"nextCursor":null,"prevCursor":cursor,"hasMore":false})
+    );
+}
+
+#[test]
+fn agent_history_cursor_requires_all_sort_keys_in_order_even_on_an_empty_page() {
+    let title = json!({"key":"title","direction":"asc"});
+    let created = json!({"key":"created_at","direction":"desc"});
+    let cursor = token(&json!({"id":"a","sort":[title,created],
+        "values":{"title":"note","created_at":2000}}));
+    let mut request = json!({"type":"fetch_agent_history_request",
+        "search":"note","page":{"cursor":cursor,"limit":200}});
+    for sort in [json!([title]), json!([created, title])] {
+        request["sort"] = sort;
+        let err = page(vec![], &request, Family::Agent).unwrap_err();
+        assert_eq!(err.code, "invalid_cursor");
+        assert_eq!(
+            err.message,
+            "fetch_agents cursor does not match current sort"
+        );
+    }
+    request["sort"] = json!([title, created]);
+    let (rows, info) = page(vec![], &request, Family::Agent).unwrap();
+    assert!(rows.is_empty());
+    assert_eq!(
+        info,
+        json!({"nextCursor":null,"prevCursor":cursor,"hasMore":false})
+    );
+}
+
+#[test]
 fn agent_priority_keeps_pending_requests_first_and_the_next_page_survives_deletion() {
     let mut request =
         json!({"sort":[{"key":"status_priority","direction":"asc"}],"page":{"limit":3}});

@@ -110,6 +110,25 @@ pub(crate) fn list_archived(storage: &Storage, request: &Value) -> Value {
     json!({"workspaces":rows,"hasMore":false})
 }
 
+pub(crate) fn matches_agent_history(
+    search: &str,
+    agent: &Value,
+    project: &Value,
+    one_workspace: bool,
+) -> bool {
+    let title = agent["title"].as_str().unwrap_or("");
+    if one_workspace {
+        return text_matches(search, &[title], true);
+    }
+    let fields = [
+        title,
+        project["workspaceName"].as_str().unwrap_or(""),
+        project["checkout"]["currentBranch"].as_str().unwrap_or(""),
+        project["projectName"].as_str().unwrap_or(""),
+    ];
+    text_matches(search, &fields, true)
+}
+
 /// Boolean projection of protocol/search/text-match: all query tokens must match
 /// one field, via substring, a within-word subsequence, or opt-in bounded typo matching.
 pub(crate) fn text_matches(query: &str, fields: &[&str], typo_tolerant: bool) -> bool {
