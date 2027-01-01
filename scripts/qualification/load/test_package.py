@@ -408,7 +408,7 @@ class NativePackageTests(unittest.TestCase):
                 ('d342045f', '53051352672'), ('d9b5fc60', '53069153125'),
                 ('e45bd8f8', '53079539054'), ('39be3848', '53088378782'), ('d8ed2b2c', '53093432753'),
                 ('3914376d', '53096973718'), ('c7a11272', '53099504157'),
-                ('bae2c225', '53103193196')]:
+                ('bae2c225', '53103193196'), ('5986f202', '53104741605')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
@@ -451,7 +451,7 @@ class NativePackageTests(unittest.TestCase):
                             self.assertEqual(load['ws_success_p99_ms']['logs'], 43.481 if arm else 57.843)
                         else:
                             self.assertEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'], 111.999)
-                elif source in ('d9b5fc60', 'e45bd8f8', '39be3848', 'd8ed2b2c', '3914376d'):
+                elif source in ('d9b5fc60', 'e45bd8f8', '39be3848', 'd8ed2b2c', '3914376d', '5986f202'):
                     self.assertEqual((load['total'], load['skipped']), (33, 0))
                     self.assertEqual(load['failed'], len(load['reported_labels']))
                     passed_target = ('x86_64-unknown-linux-gnu' if source in ('d9b5fc60', '39be3848')
@@ -483,10 +483,13 @@ class NativePackageTests(unittest.TestCase):
                                 for op in ('logs', 'workspace_ls'):
                                     self.assertGreaterEqual(load['ws_p99_after_dispatch_ms'][op], 50)
                             self.assertIn('threshold:persistent_each_operation_p99_lt_50ms', load['reported_labels'])
-                            if source == '3914376d':
+                            if source in ('3914376d', '5986f202'):
                                 self.assertEqual({op for op, ms in load['ws_success_p99_ms'].items() if ms >= 50},
                                                  {'workspace_ls'})
                                 self.assertGreaterEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'], 50)
+                                if source == '5986f202':
+                                    self.assertEqual(load['ws_success_p99_ms']['workspace_ls'], 106.724)
+                                    self.assertEqual(load['rss_medians_kib'], [51232, 51248, 51256])
                             else:
                                 self.assertGreaterEqual(load['ws_success_p99_ms']['logs'], 50)
                         self.assertGreaterEqual(load['ws_success_p99_ms']['workspace_ls'], 50)

@@ -2,9 +2,9 @@
   "0.21.0": {
     "upstream": "0e2f2e5a4d4855c8c78861379b8a25d7814f5c9410b8e4c690a0219568f18034",
     "plan": "7e4e92961128ad12d6c15494b865b648e7ffe517491d641bb7d540430af0bcec",
-    "review": "7899d43ceba5a44f00ed742e10e8e93311c347ef1fb0231c273e2e287ba0c4a8",
+    "review": "1b290b13e6566134f564939e09d3e38ae332a80ce6e474249487376c6756fd5d",
     "history": "e2f076c390526f053261d7975f3b77a6c54337aa201c6ddd0cae7d928e7a7ec0",
-    "entries": "6f14d1e4bbe72eba2ce71549f3dcb11559983da076b099e457ade38ce7856c05",
+    "entries": "31bb5d6c9bd70f0abc7625eeb12ae02e3789d09abbda1111364a84f14f590c6c",
     "groups": {
       "alias": {
         "rust_only": [
@@ -1696,9 +1696,6 @@
           "fs.entry.delete.response",
           "fs.entry.duplicate.response",
           "fs.entry.rename.response",
-          "fs.file.subscribe.response",
-          "fs.file.unsubscribe.response",
-          "fs.file.update",
           "fs.file.write.response",
           "github_search_response",
           "hub.execution.agent.create.response",
@@ -1719,7 +1716,6 @@
           "network.tunnel.create_ticket.response",
           "open_in_editor_response",
           "paseo_worktree_archive_response",
-          "paseo_worktree_list_response",
           "plugin.catalog.get.response",
           "plugin.directory.inspect.response",
           "plugin.directory.install.response",
@@ -1745,7 +1741,6 @@
           "project.github.clone.response",
           "project.icon.get.response",
           "project.icon.set.response",
-          "project.rename.response",
           "project.suggestions.response",
           "provider.installation.check_updates.response",
           "provider.installation.inspect.response",
@@ -1794,9 +1789,6 @@
           "workspace.label.update",
           "workspace.label.update.response",
           "workspace.metadata.update.response",
-          "workspace.pin.set.response",
-          "workspace.recovery.inspect.response",
-          "workspace.recovery.restore.response",
           "workspace.script.start.response",
           "workspace.script.stop.response",
           "workspace.script.tunnel.close.response",
@@ -1853,6 +1845,9 @@
           "fetch_agents_response",
           "fetch_workspace_response",
           "fetch_workspaces_response",
+          "fs.file.subscribe.response",
+          "fs.file.unsubscribe.response",
+          "fs.file.update",
           "get_daemon_config_response",
           "get_providers_snapshot_response",
           "hosts.add.response",
@@ -1872,11 +1867,13 @@
           "list_provider_modes_response",
           "list_terminals_response",
           "open_project_response",
+          "paseo_worktree_list_response",
           "pong",
           "project.add.response",
           "project.create_directory.response",
           "project.list.response",
           "project.remove.response",
+          "project.rename.response",
           "project.update",
           "project_icon_response",
           "provider.controls.list.response",
@@ -1907,6 +1904,9 @@
           "workspace.label.delete.inspect.response",
           "workspace.label.list.response",
           "workspace.mark_unread.response",
+          "workspace.pin.set.response",
+          "workspace.recovery.inspect.response",
+          "workspace.recovery.restore.response",
           "workspace.script.list.response",
           "workspace.title.set.response"
         ],
@@ -1937,7 +1937,7 @@
           "uploaded_file",
           "user_message"
         ],
-        "sha256": "5a45a381a9afd6860fefe5f9bba9ee9600ddca66ecedd9724b2a1430d7dcf9f0"
+        "sha256": "738fbee57319aa3d31d0a5371284071030a8946c41320d3388d4e7e6fbf33419"
       },
       "env": {
         "shared": [
@@ -3707,6 +3707,7 @@
         "shared": [
           "claude",
           "codex",
+          "opencode",
           "pi"
         ],
         "node_only": [
@@ -3714,10 +3715,9 @@
           "cursor",
           "mock",
           "mock-slow",
-          "omp",
-          "opencode"
+          "omp"
         ],
-        "sha256": "3ce7e1dc97cda0f1d84d4c9a83bb45e7f305a87f1a8b7c9bb8e1ebce1180e2fd"
+        "sha256": "dae45d57fb8db97de8fa2dc44f06511c545c4409246c61ebfbe949d265da0cae"
       },
       "registration": {
         "rust_only": [
@@ -3736,6 +3736,7 @@
           "claude",
           "codex",
           "fetch_agent_timeline_response",
+          "opencode",
           "pi",
           "providerId",
           "requestId",
@@ -3775,14 +3776,11 @@
           "checkout.forge.set_auto_merge.request",
           "checkout.github.get_check_details.request",
           "checkout.github.set_auto_merge.request",
-          "checkout_commit_request",
-          "checkout_merge_from_base_request",
           "checkout_merge_request",
           "checkout_pr_create_request",
           "checkout_pr_merge_request",
           "checkout_pull_request",
           "checkout_push_request",
-          "checkout_switch_branch_request",
           "create_paseo_worktree_request",
           "daemon.tailscale.set.request",
           "daemon.update.request",
@@ -3804,8 +3802,6 @@
           "fs.entry.delete.request",
           "fs.entry.duplicate.request",
           "fs.entry.rename.request",
-          "fs.file.subscribe.request",
-          "fs.file.unsubscribe.request",
           "fs.file.write.request",
           "github_search_request",
           "hub.execution.agent.create.request",
@@ -3824,7 +3820,6 @@
           "network.tunnel.create_ticket.request",
           "open_in_editor_request",
           "paseo_worktree_archive_request",
-          "paseo_worktree_list_request",
           "plugin.catalog.get.request",
           "plugin.directory.inspect.request",
           "plugin.directory.install.request",
@@ -3848,7 +3843,6 @@
           "project.github.clone.request",
           "project.icon.get.request",
           "project.icon.set.request",
-          "project.rename.request",
           "project.suggestions.request",
           "provider.installation.check_updates.request",
           "provider.installation.inspect.request",
@@ -3876,7 +3870,6 @@
           "speech.local_models.delete.request",
           "speech.local_models.download.request",
           "speech.local_models.list.request",
-          "stash_pop_request",
           "tunnel.exposure.close.request",
           "tunnel.exposure.open.request",
           "tunnel.exposures.list.request",
@@ -3888,9 +3881,6 @@
           "workspace.base_branch.set.request",
           "workspace.github.search_repositories.request",
           "workspace.metadata.update.request",
-          "workspace.pin.set.request",
-          "workspace.recovery.inspect.request",
-          "workspace.recovery.restore.request",
           "workspace.setup.run.request",
           "workspace.setup.subscribe.request",
           "workspace_setup_status_request",
@@ -3918,8 +3908,11 @@
           "checkout.refresh.request",
           "checkout.rename_branch.request",
           "checkout.worktrees.list.request",
+          "checkout_commit_request",
+          "checkout_merge_from_base_request",
           "checkout_pr_status_request",
           "checkout_status_request",
+          "checkout_switch_branch_request",
           "clear_agent_attention",
           "client_heartbeat",
           "close_items_request",
@@ -3937,6 +3930,8 @@
           "fetch_workspace_request",
           "fetch_workspaces_request",
           "file_explorer_request",
+          "fs.file.subscribe.request",
+          "fs.file.unsubscribe.request",
           "get_daemon_config_request",
           "get_providers_snapshot_request",
           "hosts.add.request",
@@ -3957,10 +3952,12 @@
           "list_provider_modes_request",
           "list_terminals_request",
           "open_project_request",
+          "paseo_worktree_list_request",
           "ping",
           "project.add.request",
           "project.list.request",
           "project.remove.request",
+          "project.rename.request",
           "project_icon_request",
           "provider.controls.list.request",
           "read_project_config_request",
@@ -3974,6 +3971,7 @@
           "set_agent_thinking_request",
           "start_workspace_script_request",
           "stash_list_request",
+          "stash_pop_request",
           "stash_save_request",
           "subscribe_checkout_diff_request",
           "subscribe_terminal_request",
@@ -3995,6 +3993,9 @@
           "workspace.label.list.request",
           "workspace.label.update.request",
           "workspace.mark_unread.request",
+          "workspace.pin.set.request",
+          "workspace.recovery.inspect.request",
+          "workspace.recovery.restore.request",
           "workspace.script.list.request",
           "workspace.script.start.request",
           "workspace.script.stop.request",
@@ -4002,7 +4003,7 @@
           "workspace.script.tunnel.open.request",
           "workspace.title.set.request"
         ],
-        "sha256": "76e0fe0202a59d1297654f0e1c93a7acfb7ad83115772e10f017ab28d8a695a5"
+        "sha256": "ff7c75b2f273c875b50a11a32df254fb1406510ee1701276e9613e331bebeaf6"
       },
       "runtime-default": {
         "rust_only": [
@@ -4021,13 +4022,14 @@
           "ProviderLaunchConfig.env",
           "ProviderLaunchConfig.max_processes",
           "ProviderLaunchConfig.max_starting_processes",
+          "ProviderLaunchConfig.opencode",
           "ProviderLaunchConfig.pi",
           "ProviderLaunchConfig.shutdown_timeout",
           "ProviderLaunchConfig.startup_timeout",
           "ProviderLaunchConfig.supervisor_binary",
           "ProviderLaunchConfig.worker_idle_timeout"
         ],
-        "sha256": "a8f9d233f0d4f45e164cca8e4f43bf1784aec55b4fe05f0a4cf465ed5b3d8c8f"
+        "sha256": "a3d765fb58c97456c15976ec024521fbae2abe79685997276b110444af01124a"
       },
       "sdk-alias": {
         "rust_only": [
@@ -4733,9 +4735,9 @@
   "0.18.2": {
     "upstream": "3b8bc908ebc6d8c2ec6f38e34b4ac78875c9d768bd82c432d87b9f89e7a9c764",
     "plan": "b85d08c28d80d1a4667e3b817a74d6ca888d85fc636e06a2f8a462a6e899dc75",
-    "review": "82dab080769728ba2dab26e724c5f363442d77f1489a5e40f600ac5d8f90fdfa",
+    "review": "0421533182f91a01ce115e8e0424d76c900da960161b6fbebf5f1399c04a60be",
     "history": "9f3825e75adf8b75e4a20a8729f28eac3172f120d48bad2cd9b9191e288df608",
-    "entries": "ed0572a987d54d402b6ed01034f5b4b9632599fdf22634299ca3fba3b5a8b130",
+    "entries": "818af36ff666e9ac28f2b24bbc15f3e2efcede29c51452e065f3d7ed664324de",
     "groups": {
       "alias": {
         "rust_only": [
@@ -6258,9 +6260,6 @@
           "fs.entry.delete.response",
           "fs.entry.duplicate.response",
           "fs.entry.rename.response",
-          "fs.file.subscribe.response",
-          "fs.file.unsubscribe.response",
-          "fs.file.update",
           "fs.file.write.response",
           "github_search_response",
           "hub.execution.agent.create.response",
@@ -6281,7 +6280,6 @@
           "network.tunnel.create_ticket.response",
           "open_in_editor_response",
           "paseo_worktree_archive_response",
-          "paseo_worktree_list_response",
           "plugin.catalog.get.response",
           "plugin.directory.inspect.response",
           "plugin.directory.install.response",
@@ -6306,7 +6304,6 @@
           "project.github.clone.response",
           "project.icon.get.response",
           "project.icon.set.response",
-          "project.rename.response",
           "project.suggestions.response",
           "provider.installation.check_updates.response",
           "provider.installation.inspect.response",
@@ -6355,9 +6352,6 @@
           "workspace.label.update",
           "workspace.label.update.response",
           "workspace.metadata.update.response",
-          "workspace.pin.set.response",
-          "workspace.recovery.inspect.response",
-          "workspace.recovery.restore.response",
           "workspace.script.start.response",
           "workspace.script.stop.response",
           "workspace.setup.run.response",
@@ -6402,6 +6396,9 @@
           "fetch_agent_timeline_response",
           "fetch_agents_response",
           "fetch_workspaces_response",
+          "fs.file.subscribe.response",
+          "fs.file.unsubscribe.response",
+          "fs.file.update",
           "get_daemon_config_response",
           "get_providers_snapshot_response",
           "hosts.add.response",
@@ -6421,11 +6418,13 @@
           "list_provider_modes_response",
           "list_terminals_response",
           "open_project_response",
+          "paseo_worktree_list_response",
           "pong",
           "project.add.response",
           "project.create_directory.response",
           "project.list.response",
           "project.remove.response",
+          "project.rename.response",
           "project.update",
           "project_icon_response",
           "provider.controls.list.response",
@@ -6455,6 +6454,9 @@
           "workspace.label.delete.inspect.response",
           "workspace.label.list.response",
           "workspace.mark_unread.response",
+          "workspace.pin.set.response",
+          "workspace.recovery.inspect.response",
+          "workspace.recovery.restore.response",
           "workspace.script.list.response",
           "workspace.title.set.response"
         ],
@@ -6496,7 +6498,7 @@
           "user_message",
           "workspace.archive.list.response"
         ],
-        "sha256": "fc03488f8309a0aa9f3f7fcafb323a0fb28a8ddb46c9e75d13eb1968de8c1b3b"
+        "sha256": "a20d40bb849e0b388e90832ae65f5db0f9ab12e1828cac21d5ea16761c364772"
       },
       "env": {
         "shared": [
@@ -8243,6 +8245,7 @@
         "shared": [
           "claude",
           "codex",
+          "opencode",
           "pi"
         ],
         "node_only": [
@@ -8250,10 +8253,9 @@
           "cursor",
           "mock",
           "mock-slow",
-          "omp",
-          "opencode"
+          "omp"
         ],
-        "sha256": "3ce7e1dc97cda0f1d84d4c9a83bb45e7f305a87f1a8b7c9bb8e1ebce1180e2fd"
+        "sha256": "dae45d57fb8db97de8fa2dc44f06511c545c4409246c61ebfbe949d265da0cae"
       },
       "registration": {
         "rust_only": [
@@ -8279,6 +8281,7 @@
           "daemon.clients.list.request",
           "fetch_agent_timeline_response",
           "fetch_workspace_request",
+          "opencode",
           "pi",
           "providerId",
           "requestId",
@@ -8321,14 +8324,11 @@
           "checkout.forge.set_auto_merge.request",
           "checkout.github.get_check_details.request",
           "checkout.github.set_auto_merge.request",
-          "checkout_commit_request",
-          "checkout_merge_from_base_request",
           "checkout_merge_request",
           "checkout_pr_create_request",
           "checkout_pr_merge_request",
           "checkout_pull_request",
           "checkout_push_request",
-          "checkout_switch_branch_request",
           "create_paseo_worktree_request",
           "daemon.tailscale.set.request",
           "daemon.update.request",
@@ -8350,8 +8350,6 @@
           "fs.entry.delete.request",
           "fs.entry.duplicate.request",
           "fs.entry.rename.request",
-          "fs.file.subscribe.request",
-          "fs.file.unsubscribe.request",
           "fs.file.write.request",
           "github_search_request",
           "hub.execution.agent.create.request",
@@ -8370,7 +8368,6 @@
           "network.tunnel.create_ticket.request",
           "open_in_editor_request",
           "paseo_worktree_archive_request",
-          "paseo_worktree_list_request",
           "plugin.catalog.get.request",
           "plugin.directory.inspect.request",
           "plugin.directory.install.request",
@@ -8393,7 +8390,6 @@
           "project.github.clone.request",
           "project.icon.get.request",
           "project.icon.set.request",
-          "project.rename.request",
           "project.suggestions.request",
           "provider.installation.check_updates.request",
           "provider.installation.inspect.request",
@@ -8421,7 +8417,6 @@
           "speech.local_models.delete.request",
           "speech.local_models.download.request",
           "speech.local_models.list.request",
-          "stash_pop_request",
           "tunnel.exposure.close.request",
           "tunnel.exposure.open.request",
           "tunnel.exposures.list.request",
@@ -8433,9 +8428,6 @@
           "workspace.base_branch.set.request",
           "workspace.github.search_repositories.request",
           "workspace.metadata.update.request",
-          "workspace.pin.set.request",
-          "workspace.recovery.inspect.request",
-          "workspace.recovery.restore.request",
           "workspace.setup.run.request",
           "workspace.setup.subscribe.request",
           "workspace_setup_status_request",
@@ -8459,8 +8451,11 @@
           "checkout.refresh.request",
           "checkout.rename_branch.request",
           "checkout.worktrees.list.request",
+          "checkout_commit_request",
+          "checkout_merge_from_base_request",
           "checkout_pr_status_request",
           "checkout_status_request",
+          "checkout_switch_branch_request",
           "clear_agent_attention",
           "client_heartbeat",
           "close_items_request",
@@ -8475,6 +8470,8 @@
           "fetch_agents_request",
           "fetch_workspaces_request",
           "file_explorer_request",
+          "fs.file.subscribe.request",
+          "fs.file.unsubscribe.request",
           "get_daemon_config_request",
           "get_providers_snapshot_request",
           "hosts.add.request",
@@ -8495,10 +8492,12 @@
           "list_provider_modes_request",
           "list_terminals_request",
           "open_project_request",
+          "paseo_worktree_list_request",
           "ping",
           "project.add.request",
           "project.list.request",
           "project.remove.request",
+          "project.rename.request",
           "project_icon_request",
           "provider.controls.list.request",
           "read_project_config_request",
@@ -8512,6 +8511,7 @@
           "set_agent_thinking_request",
           "start_workspace_script_request",
           "stash_list_request",
+          "stash_pop_request",
           "stash_save_request",
           "subscribe_checkout_diff_request",
           "subscribe_terminal_request",
@@ -8532,12 +8532,15 @@
           "workspace.label.list.request",
           "workspace.label.update.request",
           "workspace.mark_unread.request",
+          "workspace.pin.set.request",
+          "workspace.recovery.inspect.request",
+          "workspace.recovery.restore.request",
           "workspace.script.list.request",
           "workspace.script.start.request",
           "workspace.script.stop.request",
           "workspace.title.set.request"
         ],
-        "sha256": "c151502b107ca5a05dbab13a53662172e0779b6514ef9e4909b86ec43b534b82"
+        "sha256": "4724b6f5672d179c2232412a8fb04200f6a83d2f5c954e4535c07612ff3461f9"
       },
       "runtime-default": {
         "rust_only": [
@@ -8556,13 +8559,14 @@
           "ProviderLaunchConfig.env",
           "ProviderLaunchConfig.max_processes",
           "ProviderLaunchConfig.max_starting_processes",
+          "ProviderLaunchConfig.opencode",
           "ProviderLaunchConfig.pi",
           "ProviderLaunchConfig.shutdown_timeout",
           "ProviderLaunchConfig.startup_timeout",
           "ProviderLaunchConfig.supervisor_binary",
           "ProviderLaunchConfig.worker_idle_timeout"
         ],
-        "sha256": "a8f9d233f0d4f45e164cca8e4f43bf1784aec55b4fe05f0a4cf465ed5b3d8c8f"
+        "sha256": "a3d765fb58c97456c15976ec024521fbae2abe79685997276b110444af01124a"
       },
       "sdk-alias": {
         "rust_only": [

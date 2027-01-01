@@ -98,6 +98,11 @@ CI_FAILED_BINARIES = {
         ("bae2c225affc3ebc0c5d0f186aa4a199d81ec09d", "aarch64-unknown-linux-gnu"),
     "466a1d62b93f9e9358db413caac0cfb04095467960a01c4526dc8cab15c0c98f":
         ("bae2c225affc3ebc0c5d0f186aa4a199d81ec09d", "x86_64-unknown-linux-gnu"),
+    # Only aarch64 passed load. The x86_64 workspace listing exceeded 50 ms.
+    "0bf4efe10d3b6c8eb7c589b8369002b6387022b8a8c160d0585ade95e1f18979":
+        ("5986f2025259fdba75e9a3cde702c761e89884a3", "aarch64-unknown-linux-gnu"),
+    "aca70d24d8b5d63e35429f92a7b4879468f7dd13f27dea4c26e22ef9dba6a498":
+        ("5986f2025259fdba75e9a3cde702c761e89884a3", "x86_64-unknown-linux-gnu"),
 }
 
 
