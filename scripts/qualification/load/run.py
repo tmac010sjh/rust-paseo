@@ -73,6 +73,11 @@ CI_FAILED_BINARIES = {
         ("e45bd8f8f7c4be534eb2fa9f1b1bb217e0594548", "aarch64-unknown-linux-gnu"),
     "b22b3bdc56d5e3f24fbce4b8f29ee13fb6c90fc1eb3c966f6caf2f2dc412ce82":
         ("e45bd8f8f7c4be534eb2fa9f1b1bb217e0594548", "x86_64-unknown-linux-gnu"),
+    # The x86_64 load passed, the aarch64 load failed. Neither ELF can be reused.
+    "437a0c97c193e872a990bd641e3cdc35d4456f26e8c2508b366d60e5344563fd":
+        ("39be3848e0fd30187727212581b9557f302ded08", "aarch64-unknown-linux-gnu"),
+    "a3ed5ba08db1cb73b3fb837137cf8dfaba5e753e71c44c927ab11c3a2deba136":
+        ("39be3848e0fd30187727212581b9557f302ded08", "x86_64-unknown-linux-gnu"),
 }
 
 
