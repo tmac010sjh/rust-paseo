@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PRD: docs/prd/rp-3a-daemon-ws-core.md, round 37. Read-only v0.18.2
 // CheckoutSession/SessionDelivery probe + strict SDK over isolated TCP/Unix Git.
+import { pollUntil } from "./rp-3a-poll.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -23,7 +24,7 @@ const deadline = (work, ms = 15000) => {
   return Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("deadline")), ms); })]).finally(() => clearTimeout(timer));
 };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = (predicate) => deadline((async () => { while (!await predicate()) await pause(10); })());
+const until = (predicate) => pollUntil(predicate, 15000);
 async function git(cwd, args) {
   const child = spawn("/usr/bin/git", ["--no-optional-locks", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args],
     { cwd, env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }, stdio: ["ignore", "pipe", "ignore"] });
@@ -122,13 +123,17 @@ try {
   assert.equal(ready.event, "listening"); assert.match(ready.address, /^127\.0\.0\.1:\d+$/); assert.notEqual(ready.address, "127.0.0.1:6767");
   const outgoing = [], received = [];
   async function sdk(unix = false) {
-    const client = new DaemonClient({ url: `ws://${ready.address}`, clientId: "diff-subscription-oracle", clientType: "cli", localCredential: () => token,
+    // Keep the legacy subscription and release protocol under test even
+    // when the server advertises the owned SDK implementation.
+    let legacyHello = false;
+    const client = new DaemonClient({ capabilities: { owned_subscriptions: false }, url: `ws://${ready.address}`, clientId: "diff-subscription-oracle", clientType: "cli", localCredential: () => token,
       logger, reconnect: { enabled: false }, livenessHeartbeat: false, webSocketFactory: (url) => {
         const socket = new WebSocket(unix ? `ws+unix://${join(home, "local.sock")}:/` : url);
         const send = socket.send.bind(socket);
         socket.send = (data, ...options) => {
           if (typeof data === "string") {
             const wrapped = JSON.parse(data);
+            if (wrapped.type === "hello") legacyHello = wrapped.capabilities?.owned_subscriptions === false;
             if (wrapped.type === "session") outgoing.push({ client, message: wrapped.message });
           }
           return send(data, ...options);
@@ -146,7 +151,8 @@ try {
         return socket;
       } });
     clients.push(client); await deadline(client.connect());
-    assert.notEqual(client.getLastServerInfoMessage().features.ownedSubscriptions, true);
+    assert.equal(client.getLastServerInfoMessage().features.ownedSubscriptions, true);
+    assert.equal(legacyHello, true);
     return client;
   }
   async function observe(client, cwd, compare = { mode: "uncommitted" }) {

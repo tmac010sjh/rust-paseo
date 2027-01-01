@@ -472,16 +472,20 @@ class Tree:
         (self.root / 'target/debug').symlink_to(self.debug)
 
     def prepare_browser(self):
+        from browser import VERSION
+
         self.browser_env = {}
-        browser = next((path for name in ('chromium', 'chromium-browser', 'google-chrome')
-                        if (path := shutil.which(name))), None)
-        if not browser:
-            folder = self.base / 'browser'
-            result = self.run([*PY, '-I', '-S', self.tools.parent / 'browser.py',
-                               ROOT / 'target/full-playwright', folder], seconds=600)
-            if result.returncode:
-                return
-            browser = str(folder / 'headless_shell')
+        # A newer Chrome on PATH can close the official client's loopback
+        # WebSocket before the handshake. Replays need the same build as CI.
+        folder = self.base / 'browser'
+        result = self.run([*PY, '-I', '-S', self.tools.parent / 'browser.py',
+                           ROOT / 'target/full-playwright', folder], seconds=600)
+        if result.returncode:
+            return
+        browser = str(folder / 'headless_shell')
+        version = self.run([browser, '--version'], seconds=30)
+        check(version.returncode == 0 and version.stdout.strip() == f'Chromium {VERSION}'.encode(),
+              'browser_drift')
         self.browser_env = dict(PASEO_TEST_CHROMIUM=browser, CHROMIUM_EXECUTABLE=browser)
 
     def browser(self):

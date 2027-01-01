@@ -31,6 +31,8 @@ try {
   const require = createRequire(join(oracleRoot, "client/package.json"));
   const WebSocket = require("ws");
   const cases = JSON.parse(await readFile(join(root, "crates/paseo-daemon/fixtures/projection-cases.json"), "utf8"));
+  // The raw canonical window retains its independent 40 KiB budget.
+  const projectedBytes = 2 * 1024 * 1024;
   // Cross both the 512-row hot window and identity/source-coverage boundaries.
   cases.push({ name: "cold-identity", rows: [
     { item: { type: "plugin", pluginId: "p", id: "anchor", kind: "test", version: 1, data: 0 } },
@@ -38,6 +40,9 @@ try {
     { item: { type: "plugin", pluginId: "p", id: "anchor", kind: "test", version: 2, data: 531 } },
   ] });
   cases.push({ name: "large-limit-budget", rows: Array.from({ length: 650 }, (_, index) => ({ item: { type: "notification", level: "info", message: `n-${index}` } })) });
+  cases.push({ name: "projected-overflow", rows: Array.from({ length: 90 }, (_, index) => ({
+    item: { type: "notification", level: "info", message: String(index) + "x".repeat(24 * 1024) },
+  })) });
   // Deterministic adversarial interleaving, identity reuse across turns and
   // missing IDs. Node computes every expected result; no Rust algorithm copy.
   let seed = 0x3a09;
@@ -113,6 +118,8 @@ try {
     return response.payload;
   }
   let projectedPages = 0, canonicalPages = 0, sourceRows = 0, budgetFailures = 0;
+  const probe = process.env.PASEO_PROJECTION_PROBE === "1";
+  const exhaustive = !probe && process.env.PASEO_PROJECTION_EXHAUSTIVE === "1";
   const selectedCases = process.env.PASEO_PROJECTION_CASE ? cases.filter((fixture) => fixture.name === process.env.PASEO_PROJECTION_CASE) : cases;
   assert.ok(selectedCases.length > 0, "requested fixture missing");
   for (const [index, fixture] of selectedCases.entries()) {
@@ -132,31 +139,39 @@ try {
     const appended = new TimelineProjection();
     for (const row of rows) appended.append(row);
     assert.deepEqual(appended.getRows(), projected.getRows());
-    const cursors = rows.length > 40 ? [undefined, 0, 1, 2, 510, rows.length - 2, rows.length - 1, rows.length]
+    // Reject the full page, then prove the same connection serves the
+    // original last entry. The normal matrix still checks every cursor.
+    const overflow = fixture.name === "projected-overflow";
+    const failuresBefore = budgetFailures;
+    let recovered = false;
+    // A future cursor is a transport gap and resets to tail before
+    // selection. Compare only positions in this fixture's actual window.
+    const cursors = rows.length > 40 ? [undefined, 0, 1, 2, Math.min(510, rows.length - 3), rows.length - 2, rows.length - 1, rows.length]
       : rows.length > 30 ? [undefined, 0, 1, 11, 12, 13, 23, 24, 25, 35, 36]
       : [undefined, ...Array.from({ length: rows.length + 1 }, (_, i) => i)];
     // Fixed small fixtures cover the entire limit vocabulary. Cold identity
     // history has only two projected rows, so limits >= 2 select the same
     // window; keep 0/1/2 at every cold boundary. The large display-row fixture
-    // independently covers default and >500 limits and explicit budget errors.
-    const limits = process.env.PASEO_PROJECTION_PROBE === "1" ? [undefined]
-      : process.env.PASEO_PROJECTION_EXHAUSTIVE === "1" ? [undefined, 0, 1, 2, 4, 500, 501, 1000]
+    // independently covers default and >500 limits and results above the old projected limit.
+    const limits = probe ? [undefined]
+      : exhaustive ? [undefined, 0, 1, 2, 4, 500, 501, 1000]
+      : overflow ? [0, 1]
       : fixture.name === "cold-identity" ? [0, 1, 2]
       : fixture.name === "large-limit-budget" ? [undefined, 0, 1, 501]
       : fixture.name.startsWith("deterministic-interleaving-") ? [1, 2, 4]
       : [undefined, 0, 1, 2, 4, 500, 501, 1000];
-    for (const direction of ["tail", "before", "after"]) {
+    for (const direction of overflow && !probe && !exhaustive ? ["tail"] : ["tail", "before", "after"]) {
       for (const cursorSeq of direction === "tail" ? [undefined] : cursors) {
         for (const limit of limits) {
-          if (process.env.PASEO_PROJECTION_PROBE === "1" && !(direction === "after" && cursorSeq === 1 && limit === undefined)) continue;
+          if (probe && !(direction === "after" && cursorSeq === 1 && limit === undefined)) continue;
           for (const wholeTurns of [false, true]) {
             stage = `${fixture.name}/${direction}/${cursorSeq ?? "none"}/${limit ?? "default"}/${wholeTurns}`;
             // TimelineStore supplies 200 when the request omits limit.
             const expected = projected.selectPage({ bounds, direction, cursorSeq, limit: limit ?? 200, wholeTurns });
             // Node's lifecycle merge creates optional keys with undefined;
             // compare the serialized wire shape, which omits those keys.
-            const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: "pi", ...entry }))));
-            const exceedsBudget = entries.reduce((bytes, entry) => bytes + Buffer.byteLength(JSON.stringify(entry)), 0) > 40 * 1024;
+            const entries = JSON.parse(JSON.stringify(expected.entries.map(({ seq, providerMessageId, ...entry }) => ({ provider: rows[entry.seqStart - 1].provider ?? "pi", ...entry }))));
+            const exceedsBudget = entries.reduce((bytes, entry) => bytes + Buffer.byteLength(JSON.stringify(entry)), 0) > projectedBytes;
             const actual = await call({ type: "fetch_agent_timeline_request", agentId, direction, limit, wholeTurns, ...(cursorSeq === undefined ? {} : { cursor: { epoch, seq: cursorSeq } }) }, exceedsBudget);
             if (exceedsBudget) {
               assert.equal(actual.code, "INTERNAL_ERROR");
@@ -180,11 +195,12 @@ try {
               console.error(JSON.stringify({ expected: { entries, start: expected.startSeq, end: expected.endSeq, older: expected.hasOlder, newer: expected.hasNewer }, actual: { entries: actual.entries, start: actual.startCursor?.seq ?? null, end: actual.endCursor?.seq ?? null, older: actual.hasOlder, newer: actual.hasNewer } }));
               throw new Error("projection mismatch");
             }
+            if (overflow && budgetFailures > failuresBefore && limit === 1 && entries.length === 1) recovered = true;
             projectedPages++;
           }
           // Canonical is an explicit Rust extension: Node session ignores it.
           // Compare its rows to Node's canonicalization, with raw-row paging.
-          if (rows.length > 40 && (limit === undefined || limit >= 500)) continue; // Canonical byte-budget sliding has separate integration tests.
+          if (overflow || rows.length > 40 && (limit === undefined || limit >= 500)) continue; // Canonical byte-budget sliding has separate integration tests.
           stage = `${fixture.name}/canonical/${direction}/${cursorSeq ?? "none"}/${limit ?? "default"}`;
           const canonical = projectTimelineRows({ rows, mode: "canonical" });
           const eligible = canonical.filter((entry) => cursorSeq === undefined || (direction === "before" ? entry.seqStart < cursorSeq : direction !== "after" || entry.seqStart > cursorSeq));
@@ -197,6 +213,10 @@ try {
         }
       }
     }
+    if (overflow) {
+      assert.ok(budgetFailures - failuresBefore >= 2);
+      if (!probe) assert.ok(recovered);
+    }
   }
   stage = "shutdown";
   socket.close();
@@ -204,7 +224,7 @@ try {
   const [code, signal] = await deadline(exited);
   assert.equal(code, 0);
   assert.equal(signal, null);
-  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, probe_only: process.env.PASEO_PROJECTION_PROBE === "1", exhaustive_limits: process.env.PASEO_PROJECTION_EXHAUSTIVE === "1", cases: selectedCases.length, fixture_names: selectedCases.map((fixture) => fixture.name), source_rows: sourceRows, projected_pages: projectedPages, projected_budget_rejections: budgetFailures, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: process.env.PASEO_PROJECTION_PROBE === "1" ? "read-only Node TimelineProjection vs isolated Rust WS; only after cursor 1 with default limit, wholeTurns false/true, selected fixture; not the full paging matrix or performance validation" : "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
+  console.log(JSON.stringify({ baseline: "0.18.2", passed: true, probe_only: probe, exhaustive_limits: exhaustive, cases: selectedCases.length, fixture_names: selectedCases.map((fixture) => fixture.name), source_rows: sourceRows, projected_pages: projectedPages, projected_budget_rejections: budgetFailures, canonical_extension_pages: canonicalPages, schema_checked_frames: validatedFrames, scope: probe ? "read-only Node TimelineProjection vs isolated Rust WS; only after cursor 1 with default limit, wholeTurns false/true, selected fixture; not the full paging matrix or performance validation" : "read-only Node TimelineProjection constructor/append and canonicalization vs real isolated Rust WS; all directions, default/zero/large limits, wholeTurns, source coverage, empty and cold history; oversized pages explicitly rejected; excludes content truncation, Node daemon, official UI and performance" }, null, 2));
 } catch (error) {
   // No raw SDK/WS exceptions: they may contain authentication envelopes.
   if (error?.message === "deadline") failureKind = "deadline";

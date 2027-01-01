@@ -175,7 +175,7 @@ try {
   stage = "sdk-reconnect-default-projected-replay";
   const replay = await deadline(restarted.fetchAgentTimeline(agentId, { cursor: { epoch: last.epoch, seq: last.seq }, limit: 1 }));
   assert.equal(replay.projection, "projected");
-  assert.equal(replay.entries[0].provider, "pi");
+  assert.equal(replay.entries[0].provider, "plugin");
   assert.deepEqual(replay.entries.map((row) => row.seqStart), [1]);
   assert.equal(replay.entries[0].seqEnd, 9);
   assert.deepEqual(replay.entries[0].sourceSeqRanges, [{ startSeq: 1, endSeq: 1 }, { startSeq: 9, endSeq: 9 }]);
@@ -183,6 +183,7 @@ try {
   assert.equal(replay.reset, false);
   stage = "sdk-reconnect-canonical-replay";
   const canonicalReplay = await deadline(restarted.fetchAgentTimeline(agentId, { projection: "canonical", cursor: last, limit: 1 }));
+  assert.equal(canonicalReplay.entries[0].provider, "plugin");
   assert.deepEqual(canonicalReplay.entries.map((row) => row.seqStart), [9]);
   await deadline(observation.release());
   stage = "sdk-reconnect-freshness-current";

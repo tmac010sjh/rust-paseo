@@ -23,7 +23,7 @@ const origin = 'https://app.paseo.sh';
 const sandbox = await makeSandbox();
 sandbox.env.PATH = '/usr/bin:/bin';
 const output = path.join(ROOT, 'target/codex-questions-e2e');
-let daemon, client, browser;
+let daemon, client, browser, context;
 let sockets = 0;
 let stage = 'isolated setup';
 try {
@@ -50,9 +50,14 @@ try {
   // Keep Chromium's Unix socket path below sun_path even in deep worktrees.
   const tmp = path.join('/proc', String(process.pid), 'cwd', path.relative(process.cwd(), sandbox.env.TMPDIR));
   stage = 'launch Chromium';
-  browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE, args: ['--disable-dev-shm-usage'], env: {...sandbox.env, TMPDIR: tmp} });
+  // Let the shell own GPU shutdown. A separate GPU helper can otherwise
+  // receive SIGTERM after the last page closes, failing process supervision.
+  browser = await chromium.launch({
+    headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE,
+    args: ['--disable-dev-shm-usage', '--in-process-gpu'], env: {...sandbox.env, TMPDIR: tmp},
+  });
   stage = 'prepare browser';
-  const context = await browser.newContext({serviceWorkers: 'block', viewport: {width: 1280, height: 880}});
+  context = await browser.newContext({serviceWorkers: 'block', viewport: {width: 1280, height: 880}});
   await context.grantPermissions(['local-network-access'], {origin});
   // The Web client normalizes stored loopback addresses to localhost on reload.
   // Keep its independent default-daemon probe outside the isolated allowlist.
@@ -179,7 +184,9 @@ try {
   // Playwright call logs can include credentials, so retain only the failing step.
   throw new Error('Browser check failed during ' + stage + ' (' + error.name + ', loopback sockets=' + sockets + ')');
 } finally {
-  try { await browser?.close(); } finally {
+  try {
+    try { await context?.close(); } finally { await browser?.close(); }
+  } finally {
     try { await client?.close(); } finally {
       try { await daemon?.close(); } finally { await sandbox.cleanup(); }
     }

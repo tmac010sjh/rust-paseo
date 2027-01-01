@@ -892,9 +892,10 @@ const { chromium } = require('playwright');
     result = tree.run(['node', '-e', script], cwd=tree.tools.parent, extra=tree.browser(), seconds=60)
     check(result.returncode == 0, 'browser_launch_failed')
     version, url = decode(result.stdout)
-    managed = (tree.base / 'browser/headless_shell').exists()
-    check(url == 'about:blank' and version and (not managed or version == browser.VERSION), 'browser_drift')
-    return 'locked' if managed else 'path'
+    binary = str(tree.base / 'browser/headless_shell')
+    check(tree.browser() == dict(PASEO_TEST_CHROMIUM=binary, CHROMIUM_EXECUTABLE=binary)
+          and url == 'about:blank' and version == browser.VERSION, 'browser_drift')
+    return 'locked'
 
 
 def control_root(tree):

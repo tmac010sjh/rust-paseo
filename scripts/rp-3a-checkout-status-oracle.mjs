@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PRD: docs/prd/rp-3a-daemon-ws-core.md round 54. Read-only v0.18.2
 // Session event handler + CheckoutSession + SessionDelivery; strict SDK TCP/Unix.
+import { pollUntil } from "./rp-3a-poll.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -28,7 +29,7 @@ const deadline = (work, ms = 15000) => {
   return Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("deadline")), ms); })]).finally(() => clearTimeout(timer));
 };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const until = (predicate) => deadline((async () => { while (!await predicate()) await pause(10); })());
+const until = (predicate) => pollUntil(predicate, 15000);
 async function git(cwd, args) {
   const child = spawn("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...args],
     { cwd, env: { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" }, stdio: ["ignore", "pipe", "ignore"] });
@@ -125,12 +126,20 @@ try {
   assert.equal(ready.event, "listening"); assert.match(ready.address, /^127\.0\.0\.1:\d+$/); assert.notEqual(ready.address, "127.0.0.1:6767");
   async function sdk(unix = false, modern = true) {
     const raw = [], listeners = new Set();
-    let transport;
+    let transport, helloOwned;
     const client = new DaemonClient({ url: `ws://${ready.address}`, clientId: "checkout-status-oracle", clientType: "cli", localCredential: () => token,
       capabilities: { [CLIENT_CAPS.ownedSubscriptions]: modern }, logger, reconnect: { enabled: false }, livenessHeartbeat: false,
       webSocketFactory: (url) => {
         const socket = new WebSocket(unix ? `ws+unix://${join(home, "local.sock")}:/` : url);
         transport = socket;
+        const send = socket.send.bind(socket);
+        socket.send = (data, ...options) => {
+          if (typeof data === "string") {
+            const wrapped = JSON.parse(data);
+            if (wrapped.type === "hello") helloOwned = wrapped.capabilities?.owned_subscriptions;
+          }
+          return send(data, ...options);
+        };
         socket.on("message", (data, binary) => {
           try {
             assert.equal(binary, false);
@@ -145,6 +154,8 @@ try {
         return socket;
       } });
     clients.push(client); await deadline(client.connect());
+    assert.equal(helloOwned, modern);
+    assert.equal(client.getLastServerInfoMessage().features.ownedSubscriptions, true);
     return { client, raw, listeners, send: (message) => {
       transport.send(JSON.stringify({ type: "session", message: schemas.SessionInboundMessageSchema.parse(message) }));
     } };
@@ -159,10 +170,8 @@ try {
   }
   assert.equal(a.raw.filter((f) => f.type === "checkout_status_update").length, 0);
   async function observe(peer, requestId) {
-    // Full ownedSubscriptions is intentionally unadvertised: other families are
-    // unfinished. Exercise modern event controls over the SDK-authenticated WS,
-    // with strict official schemas. The public observeEvents API is tested below
-    // on a legacy connection, matching the server's advertised feature profile.
+    // Check acknowledgements and replay over schema-validated frames.
+    // The legacy client below uses observeEvents with the capability off.
     const values = [];
     peer.send({ type: "session.events.set_subscription.request", requestId, events: ["checkout_status_update"] });
     stage = `subscribe-${requestId}-ack`;
@@ -256,10 +265,10 @@ try {
   for (const handle of handles) await deadline(handle.release());
   for (const client of clients) await deadline(client.close());
   daemon.kill("SIGTERM"); const [code, signal] = await deadline(exited); assert.equal(code, 0); assert.equal(signal, null);
-  const result = { baseline: "0.18.2", passed: true, full_owned_subscriptions_advertised: false, sdk_modern_observe_events_auto_negotiation_verified: false, clients: clients.length, tcp_clients: 3, unix_clients: 2,
+  const result = { baseline: "0.18.2", passed: true, full_owned_subscriptions_advertised: true, sdk_modern_observe_events_auto_negotiation_verified: false, clients: clients.length, tcp_clients: 3, unix_clients: 2,
     schema_checked_json_frames: schemaFrames, status_update_frames: statusFrames, node_controller_frames: controllerFrames, status_comparisons: comparisons,
     checks: ["actual-session-event-handler", "actual-session-delivery", "actual-checkout-controller", "wire-snake-case-capability", "strict-sdk-legacy-observe-events", "schema-modern-controls-on-sdk-transport", "owner-tags", "ack-before-replay", "multiple-modern-owners", "legacy-replacement-and-implicit-events", "wrong-source-release-isolation", "unchanged-dedup", "canonical-aliases", "linked-worktree-independence", "mutation-live-update", "durable-branch-convergence", "zero-demand-retirement", "unix-reconnect", "clean-shutdown"],
-    scope: "Node real event-handler/SessionDelivery/CheckoutSession with adapter snapshots from temporary local Git; strict v0.18.2 SDK legacy observeEvents plus RPCs; modern controls use official schemas over SDK-authenticated TCP/Unix transports because full ownedSubscriptions remains unadvertised. Verifies durable branch files. Excludes Node watcher/forge runtime, directory wire deltas, SDK modern observeEvents auto-negotiation, other modern subscription families, official UI/Relay, long-load/performance/RSS acceptance." };
+    scope: "Node real event-handler/SessionDelivery/CheckoutSession with adapter snapshots from temporary local Git; strict v0.18.2 SDK legacy observeEvents plus RPCs; modern controls use official schemas over SDK-authenticated TCP/Unix transports with ownedSubscriptions enabled. Verifies durable branch files. Excludes Node watcher/forge runtime, directory wire deltas, SDK modern observeEvents auto-negotiation, other modern subscription families, official UI/Relay, long-load/performance/RSS acceptance." };
   await writeFile(resultPath, JSON.stringify(result, null, 2) + "\n");
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {

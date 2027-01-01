@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // PRD: docs/prd/rp-3a-daemon-ws-core.md, round 32. Temporary home/port only.
 // The installed v0.18.2 SDK, controller and ownership code remain read-only.
+import { pollUntil } from "./rp-3a-poll.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -18,9 +19,7 @@ const deadline = (work, ms = 20000) => {
   let timer;
   return Promise.race([work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("deadline")), ms); })]).finally(() => clearTimeout(timer));
 };
-const until = (predicate) => deadline((async () => {
-  while (!await predicate()) await new Promise((resolve) => setTimeout(resolve, 10));
-})());
+const until = (predicate) => pollUntil(predicate, 20000);
 const exists = async (path) => { try { await access(path); return true; } catch { return false; } };
 const within = (parent, path) => {
   const rest = relative(parent, path);
@@ -114,13 +113,17 @@ try {
   let jsonFrames = 0, collectionFrames = 0, binaryFrames = 0, lifecycleUpdates = 0;
   const outgoing = [];
   async function sdk(unix = false) {
-    const client = new DaemonClient({ url: `ws://${ready.address}`, clientId: "terminal-collection-oracle", clientType: "cli", localCredential: () => token,
+    // Keep the legacy subscription and release protocol under test even
+    // when the server advertises the owned SDK implementation.
+    let legacyHello = false;
+    const client = new DaemonClient({ capabilities: { owned_subscriptions: false }, url: `ws://${ready.address}`, clientId: "terminal-collection-oracle", clientType: "cli", localCredential: () => token,
       logger, reconnect: { enabled: false }, livenessHeartbeat: false, webSocketFactory: (url) => {
         const socket = new WebSocket(unix ? `ws+unix://${join(home, "local.sock") }:/` : url);
         const send = socket.send.bind(socket);
         socket.send = (data, ...options) => {
           if (typeof data === "string") {
             const wrapped = JSON.parse(data);
+            if (wrapped.type === "hello") legacyHello = wrapped.capabilities?.owned_subscriptions === false;
             if (wrapped.type === "session") outgoing.push(wrapped.message);
           }
           return send(data, ...options);
@@ -138,7 +141,8 @@ try {
     clients.push(client);
     await deadline(client.connect());
     assert.equal(client.getLastServerInfoMessage().features.terminalCollection, true);
-    assert.notEqual(client.getLastServerInfoMessage().features.ownedSubscriptions, true);
+    assert.equal(client.getLastServerInfoMessage().features.ownedSubscriptions, true);
+    assert.equal(legacyHello, true);
     return client;
   }
   const a = await sdk(), b = await sdk(true);

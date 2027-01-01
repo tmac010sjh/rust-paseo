@@ -326,6 +326,7 @@
       "scripts/restart_perf/fixture.py",
       "scripts/restart_perf/measure.py",
       "scripts/restart_perf/recovery.py",
+      "scripts/rp-3a-poll.mjs",
       "scripts/rp-3h-child-live-wire.mjs",
       "scripts/rp-3h-child-pages-wire.mjs",
       "scripts/rp-3h-claude-fork-reader.mjs",
