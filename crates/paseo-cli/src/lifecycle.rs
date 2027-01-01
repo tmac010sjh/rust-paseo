@@ -188,7 +188,15 @@ async fn start_inner(
         .map_err(|_| error("DAEMON_START_FAILED", "Cannot spawn daemon process"))?;
     let deadline = tokio::time::Instant::now() + limit;
     loop {
+        // A concurrent start may publish its endpoint before our launcher
+        // observes the losing child's exit. Reap our own child before reporting
+        // another owner, without waiting for the winning daemon to exit.
+        let exited = child
+            .try_wait()
+            .map_err(|_| error("DAEMON_START_FAILED", "Cannot observe daemon process"))?
+            .is_some();
         if let Ok(Some(instance)) = read_owned(home)
+            && (instance.pid == child.id() || exited)
             && instance.listen.is_some()
             && owned(&instance)
             && matches!(
@@ -213,10 +221,7 @@ async fn start_inner(
             }
             return Ok(());
         }
-        if child
-            .try_wait()
-            .map_err(|_| error("DAEMON_START_FAILED", "Cannot observe daemon process"))?
-            .is_some()
+        if exited
             && !read_owned(home).ok().flatten().as_ref().is_some_and(owned)
             && !home_locked(home)?
         {
@@ -227,7 +232,7 @@ async fn start_inner(
         }
         if tokio::time::Instant::now() >= deadline {
             // Child is unreaped: this PID cannot have been reused.
-            if child.try_wait().ok().flatten().is_none() {
+            if !exited && matches!(child.try_wait(), Ok(None)) {
                 unsafe {
                     libc::kill(child.id() as i32, libc::SIGTERM);
                 }

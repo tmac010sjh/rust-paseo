@@ -397,7 +397,22 @@ async fn exercise(home: &Path) {
     assert!(!fg.owner_running().unwrap() && read_pid_lock(home).unwrap().is_none());
 
     eprintln!("stage=background");
-    let (first, address) = owner(home, &binary, &invoke(home, "start").await);
+    // Race the launchers inside this isolated subreaper. The final ECHILD
+    // check also rejects losing daemon processes abandoned by their CLI.
+    let (a, b, c) = tokio::join!(
+        invoke(home, "start"),
+        invoke(home, "start"),
+        invoke(home, "start")
+    );
+    let replies = [a, b, c];
+    let mut starters = replies.iter().filter(|r| r["action"] == "started");
+    let (first, address) = owner(home, &binary, starters.next().expect("no starter"));
+    assert!(starters.next().is_none(), "multiple starters");
+    for reply in &replies {
+        assert!(reply["action"] == "started" || reply["action"] == "already_running");
+        assert_eq!(reply["pid"], first.pid);
+        assert_eq!(reply["listen"], address.to_string());
+    }
     verify(home, &first, address).await;
 
     eprintln!("stage=restart");
