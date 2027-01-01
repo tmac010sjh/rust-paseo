@@ -136,6 +136,9 @@ mod workspace_labels;
 mod workspace_registry;
 pub use workspace_registry::{DirectoryStorage, WorkspaceRegistry};
 
+#[path = "send_ack.rs"]
+pub(crate) mod send_ack;
+use send_ack::SendAck;
 #[path = "stop.rs"]
 pub(crate) mod stop;
 
@@ -689,6 +692,9 @@ impl SessionDispatcher {
                 DispatchError::invalid("Invalid workspace script request"),
             ));
         }
+        // Read transport timing before normalization strips extensions. It must
+        // never participate in the durable message fingerprint.
+        let send_ack = context.and_then(|_| SendAck::new(&request));
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
             // Voice abort is a one-way signal. With no voice request in flight,
@@ -940,6 +946,8 @@ impl SessionDispatcher {
                         "directory_suggestions_request" | "project.create_directory.request"
                     ) {
                         project_folders::route(self, context.map(Arc::as_ref), &request).await
+                    } else if let Some((ack, session)) = send_ack.zip(context) {
+                        self.send_with_deadline(&request, session, ack).await?
                     } else {
                         self.route(&request, true).await
                     }
@@ -1104,6 +1112,57 @@ impl SessionDispatcher {
             "fetch_agent_response",
             json!({"requestId":request["requestId"],"agent":agent,"project":project,"error":error}),
         ))
+    }
+
+    async fn send_message(
+        &self,
+        request: &Value,
+        active_turn_behaviors: bool,
+        ack: Option<&SendAck>,
+    ) -> Result<Value> {
+        let id = text(request, "requestId")?;
+        let agent_id = text(request, "agentId")?;
+        SendAck::before(ack, send_ack::Phase::Waiting("agent_lock"))?;
+        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+        let result = self
+            .providers
+            .send_with_receipt(request, active_turn_behaviors, ack)
+            .await;
+        // Ordinary starts retain the legacy receipt, including its omitted message ID.
+        let payload = match result {
+            Ok((SendOutcome::Started { behavior }, _)) => {
+                let mut p = json!({"requestId":id,"agentId":agent_id,"accepted":true,"error":null});
+                if let Some(b) = behavior {
+                    p["activeTurnBehavior"] = json!(b);
+                }
+                p
+            }
+            Ok((SendOutcome::Queued { behavior }, key)) => json!({
+                "requestId": id,
+                "agentId": agent_id,
+                "accepted": true,
+                "messageId": key,
+                "deliveryStatus": "queued",
+                "activeTurnBehavior": behavior,
+                "error": null,
+            }),
+            Ok((SendOutcome::Replayed, key)) => json!({
+                "requestId": id,
+                "agentId": agent_id,
+                "accepted": true,
+                "messageId": key,
+                "guidance": "Message was already admitted; inspect the timeline for its execution outcome",
+                "error": null,
+            }),
+            Err(error) if error.code == "SEND_ADMISSION_TIMEOUT" => return Err(error),
+            Err(error) => json!({
+                "requestId": id,
+                "agentId": agent_id,
+                "accepted": false,
+                "error": error.message,
+            }),
+        };
+        Ok(reply("send_agent_message_response", payload))
     }
 
     async fn route(&self, request: &Value, active_turn_behaviors: bool) -> Result<Value> {
@@ -1619,47 +1678,8 @@ impl SessionDispatcher {
                 Ok(reply("agent.provider.switch.response", payload))
             }
             "send_agent_message_request" => {
-                let agent_id = text(request, "agentId")?;
-                let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
-                let result = self
-                    .providers
-                    .send_with_receipt(request, active_turn_behaviors)
-                    .await;
-                // Only a queue admission or a verified retry acknowledges a key.
-                let payload = match result {
-                    Ok((SendOutcome::Started { behavior }, _)) => {
-                        let mut p =
-                            json!({"requestId":id,"agentId":agent_id,"accepted":true,"error":null});
-                        if let Some(b) = behavior {
-                            p["activeTurnBehavior"] = json!(b);
-                        }
-                        p
-                    }
-                    Ok((SendOutcome::Queued { behavior }, key)) => json!({
-                        "requestId": id,
-                        "agentId": agent_id,
-                        "accepted": true,
-                        "messageId": key,
-                        "deliveryStatus": "queued",
-                        "activeTurnBehavior": behavior,
-                        "error": null,
-                    }),
-                    Ok((SendOutcome::Replayed, key)) => json!({
-                        "requestId": id,
-                        "agentId": agent_id,
-                        "accepted": true,
-                        "messageId": key,
-                        "guidance": "Message was already admitted; inspect the timeline for its execution outcome",
-                        "error": null,
-                    }),
-                    Err(error) => json!({
-                        "requestId": id,
-                        "agentId": agent_id,
-                        "accepted": false,
-                        "error": error.message,
-                    }),
-                };
-                Ok(reply("send_agent_message_response", payload))
+                self.send_message(request, active_turn_behaviors, None)
+                    .await
             }
             "clear_agent_attention" => self.clear_agent_attention(request).await,
             "workspace.clear_attention.request" => self.clear_workspace_attention(request).await,

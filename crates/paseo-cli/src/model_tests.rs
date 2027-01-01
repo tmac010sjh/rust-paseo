@@ -233,6 +233,27 @@ fn timestamp_and_receipt_helpers_preserve_protocol_semantics() {
 }
 
 #[test]
+fn no_wait_send_distinguishes_pending_startup_from_legacy_guidance() {
+    let mut receipt = json!({"messageId":"key", "guidance":"previously delivered"});
+    let legacy = send_no_wait_summary("id", &receipt);
+    assert_eq!(legacy["status"], "sent");
+    assert!(legacy.get("messageId").is_none());
+
+    receipt["startupPending"] = json!(true);
+    let pending = send_no_wait_summary("id", &receipt);
+    assert_eq!(pending["status"], "admitted");
+    assert_eq!(pending["messageId"], "key");
+    assert!(pending["message"].as_str().unwrap().contains("pending"));
+
+    receipt["deliveryStatus"] = json!("queued");
+    receipt["activeTurnBehavior"] = json!("queue");
+    let queued = send_no_wait_summary("id", &receipt);
+    assert_eq!(queued["status"], "queued");
+    assert_eq!(queued["messageId"], "key");
+    assert_eq!(queued["activeTurnBehavior"], "queue");
+}
+
+#[test]
 fn workspace_and_project_summaries_copy_known_fields_and_use_safe_defaults() {
     assert_eq!(
         workspace_summary(

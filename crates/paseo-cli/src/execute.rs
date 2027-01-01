@@ -25,6 +25,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use tokio::time::{Instant, timeout_at};
 
 fn data_output(
     data: Value,
@@ -422,6 +423,9 @@ pub async fn execute(
     auth_home: &Path,
     user_home: &Path,
 ) -> Result<(), CliError> {
+    // Include the client's own (shorter) connection window in the same budget.
+    let send_deadline =
+        matches!(&command, Command::Send(a) if a.no_wait).then(|| Instant::now() + SEND_ACK_BUDGET);
     validate(&command)?;
     match &command {
         Command::Project {
@@ -574,13 +578,16 @@ pub async fn execute(
         Command::Run(a) => run(&mut client, &a, schema.as_ref(), &global).await,
         Command::Send(a) => {
             let prompt = crate::read_prompt(&a.prompt)?;
-            let agent = agent(&mut client, &a.id).await?;
+            let agent = SendPhase::ResolveAgent
+                .until(send_deadline, agent(&mut client, &a.id))
+                .await?;
             let receipt = send(
                 &mut client,
                 &agent.id,
                 prompt,
                 &a.image,
                 a.behavior.as_deref(),
+                send_deadline,
             )
             .await?;
             // Only presentation uses the caller's UUID prefix. Every RPC and
@@ -835,12 +842,70 @@ fn selected_server(client: &Client) -> Result<&str, CliError> {
     })
 }
 
+// Leave time to report an ambiguous write before a 30s caller kills the CLI.
+const SEND_ACK_BUDGET: Duration = Duration::from_secs(25);
+
+enum SendPhase<'a> {
+    ResolveAgent,
+    ResolveSender,
+    SendMessage(&'a str),
+}
+
+impl SendPhase<'_> {
+    async fn until<T>(
+        self,
+        deadline: Option<Instant>,
+        operation: impl Future<Output = Result<T, CliError>>,
+    ) -> Result<T, CliError> {
+        let Some(deadline) = deadline else {
+            return operation.await;
+        };
+        // timeout_at polls even an expired future once. Never start a write
+        // after resolution or local input processing consumed the budget.
+        let started = Instant::now() < deadline;
+        if started && let Ok(mut result) = timeout_at(deadline, operation).await {
+            // A daemon can hit its earlier deadline with a durable write in
+            // flight. Correlate with the local ID even when the RPC has no echo.
+            if let (Self::SendMessage(id), Err(error)) = (&self, &mut result)
+                && error.code == "SEND_ACK_TIMEOUT"
+            {
+                error.details = Some(Self::unknown_delivery(id));
+            }
+            return result;
+        }
+        let (phase, message_id) = match self {
+            Self::ResolveAgent => ("resolve_agent", None),
+            Self::ResolveSender => ("resolve_sender", None),
+            Self::SendMessage(id) => ("send_agent_message", started.then_some(id)),
+        };
+        let mut error = CliError::new(
+            "SEND_ACK_TIMEOUT",
+            format!(
+                "Send acknowledgement timed out after {}s",
+                SEND_ACK_BUDGET.as_secs()
+            ),
+        );
+        error.details = Some(match message_id {
+            Some(id) => Self::unknown_delivery(id),
+            None => format!("Message was not sent. phase={phase}"),
+        });
+        Err(error)
+    }
+
+    fn unknown_delivery(id: &str) -> String {
+        format!(
+            "Delivery outcome unknown. Check the agent timeline and queue before retrying. phase=send_agent_message messageId={id}"
+        )
+    }
+}
+
 async fn send(
     client: &mut Client,
     id: &str,
     text: String,
     image: &[PathBuf],
     behavior: Option<&str>,
+    deadline: Option<Instant>,
 ) -> Result<Value, CliError> {
     // The upstream SDK assigns a fresh message ID per logical send. Node uses
     // it both for admission deduplication and for the canonical user timeline row.
@@ -874,10 +939,13 @@ async fn send(
     // prefix, fetch from a fallback host, or turn a missing sender into a user.
     if let Some(source) = request["sourceAgentId"].as_str() {
         selected_server(client)?;
-        let fetched = client
-            .request(
-                json!({"type":"fetch_agent_request","agentId":source}),
-                RPC_TIMEOUT,
+        let fetched = SendPhase::ResolveSender
+            .until(
+                deadline,
+                client.request(
+                    json!({"type":"fetch_agent_request","agentId":source}),
+                    RPC_TIMEOUT,
+                ),
             )
             .await?;
         if fetched["agent"]["id"] != source || !fetched["agent"]["archivedAt"].is_null() {
@@ -887,8 +955,21 @@ async fn send(
             ));
         }
     }
-    let receipt = client.request(request, AGENT_START_RPC_TIMEOUT).await?;
-    if !send_receipt_matches(&receipt, id, Some(&message_id)) || receipt["accepted"] != true {
+    let ack_deadline = deadline.filter(|_| client.info["features"]["sendAckTimeout"] == true);
+    if let Some(deadline) = ack_deadline {
+        // Reserve time for the receipt to travel back within the CLI deadline.
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        request["sendAckTimeoutMs"] =
+            json!(remaining.saturating_sub(Duration::from_secs(2)).as_millis());
+    }
+    let receipt = SendPhase::SendMessage(&message_id)
+        .until(deadline, client.request(request, AGENT_START_RPC_TIMEOUT))
+        .await?;
+    if !send_receipt_matches(&receipt, id, Some(&message_id))
+        || receipt["accepted"] != true
+        || (receipt["startupPending"] == true
+            && (ack_deadline.is_none() || receipt["messageId"] != message_id))
+    {
         return Err(CliError::new(
             "PROTOCOL_ERROR",
             "Invalid agent send receipt",
@@ -1042,7 +1123,8 @@ async fn run(
                 .as_str()
                 .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Created agent has no ID"))?
                 .to_owned();
-            if let Err(mut error) = send(client, &id, initial_prompt.clone(), &[], None).await {
+            if let Err(mut error) = send(client, &id, initial_prompt.clone(), &[], None, None).await
+            {
                 error.details = Some(format!(
                     "Agent {id} was created but prompt delivery failed; inspect it before retrying"
                 ));
@@ -1179,6 +1261,7 @@ async fn structured_response(
                     id,
                     structured::retry_prompt(base_prompt, &errors),
                     &[],
+                    None,
                     None,
                 )
                 .await?;

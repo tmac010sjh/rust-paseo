@@ -1,6 +1,62 @@
 use super::*;
 
 #[tokio::test]
+async fn no_wait_send_reports_a_handshake_failure_while_cleanup_is_pending() {
+    use crate::{
+        session_context::SessionContext,
+        transport::{SessionFrame, SessionOutput},
+    };
+    use futures_util::poll;
+
+    let f = Fixture::new("hang").await;
+    let agent = warm_codex::codex(&f).await;
+    let (out, mut rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    let request = json!({
+        "type":"send_agent_message_request", "agentId":agent.id, "requestId":"send",
+        "messageId":"once", "text":"offline", "sendAckTimeoutMs":20_000
+    });
+    let mut send = Box::pin(f.dispatcher.dispatch_session(request, &session));
+    timeout(Duration::from_secs(5), async {
+        while f.logs("descendant").await.is_empty() {
+            assert!(poll!(&mut send).is_pending());
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    // Poll both deadlines together. The handshake has timed out, but the
+    // provider process and its stubborn descendant still need to be joined.
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(21)).await;
+    assert!(poll!(&mut send).is_pending());
+    tokio::time::resume();
+    let SessionFrame::Json(response) = rx.try_recv().unwrap() else {
+        panic!("missing handshake rejection");
+    };
+    session.shutdown();
+    assert!(
+        timeout(Duration::from_secs(10), send)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    f.dispatcher.shutdown().await;
+    f.reaped().await;
+    assert_eq!(rx.len(), 0);
+    assert!(f.logs("prompt").await.is_empty());
+    assert_eq!(response["payload"]["accepted"], false);
+    assert!(response["payload"].get("startupPending").is_none());
+    assert!(
+        response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("Provider startup failed")
+    );
+}
+
+#[tokio::test]
 async fn cancellation_after_native_handshake_fences_both_provider_kinds_before_prompt() {
     timeout(Duration::from_secs(30), async {
         for provider in ["pi", "codex"] {
@@ -31,7 +87,7 @@ async fn cancellation_after_native_handshake_fences_both_provider_kinds_before_p
             let mut live = timeline.subscribe(id, None).await.unwrap();
             let startup = f.runs.inner.startup_processes.available_permits();
             let permit = f.runs.acquire_process().await.unwrap();
-            let prepared = f.runs.prepare(&record).await.unwrap();
+            let prepared = f.runs.prepare(&record, None).await.unwrap();
             assert_eq!(f.logs("spawn").await.len(), 1);
             timeline
                 .cancel_if_turn(id, Some("old".into()))
@@ -48,7 +104,7 @@ async fn cancellation_after_native_handshake_fences_both_provider_kinds_before_p
             let settled = f.dispatcher.storage().agents.get(id).unwrap();
             let Err(error) = f
                 .runs
-                .send_prepared(&record, prepared, "must not launch", "old", token)
+                .send_prepared(&record, prepared, "must not launch", "old", token, None)
                 .await
             else {
                 panic!("canceled native target accepted a prompt");
@@ -111,7 +167,7 @@ async fn invalid_batches_and_archived_records_fail_before_admission_or_disk_rece
         "providerFreshSessionId".into(),
         json!("reserved-for-claude"),
     );
-    let Err(err) = f.runs.prepare(&invalid).await else {
+    let Err(err) = f.runs.prepare(&invalid, None).await else {
         panic!("invalid fresh session launched")
     };
     assert_eq!(

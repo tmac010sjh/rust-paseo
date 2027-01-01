@@ -1743,6 +1743,9 @@ async fn warm_codex_process_is_reused_across_turns_and_evicted_on_cancel() {
 #[path = "admission_boundary_tests.rs"]
 mod admission_boundary_tests;
 
+#[path = "send_ack_tests.rs"]
+mod send_ack_tests;
+
 #[cfg(test)]
 #[path = "provider_input_boundary_tests.rs"]
 mod provider_input_boundary_tests;

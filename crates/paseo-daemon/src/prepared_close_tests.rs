@@ -42,6 +42,7 @@ async fn closed_prepared_peer_keeps_the_admitted_row_and_cancels_once_without_la
                 &text,
                 &turn_id,
                 token,
+                None,
             )
             .await
         else {

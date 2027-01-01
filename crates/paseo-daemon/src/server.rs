@@ -645,6 +645,7 @@ fn session_info(
     auth_method: &str,
 ) -> serde_json::Value {
     let mut message = dispatcher.initial_state_with_relay(protected);
+    message["payload"]["features"]["sendAckTimeout"] = serde_json::json!(true);
     if project_folders_allowed(protected, auth_method) {
         message["payload"]["features"]["projectCreateDirectory"] = serde_json::json!(true);
     }

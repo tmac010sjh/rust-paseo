@@ -6,8 +6,10 @@ use std::sync::{
 use tokio::time::{Duration, Instant, timeout_at};
 
 use super::{DispatchError, Result, SessionDispatcher, reply, text};
-use crate::lifecycle::log_worker::LogHandle;
-use serde::Serialize;
+use crate::lifecycle::{
+    log::{ControlLogRecord, LifecycleEvent},
+    log_worker::LogHandle,
+};
 use serde_json::{Value, json};
 
 const STOP_BUDGET: Duration = Duration::from_secs(8);
@@ -19,16 +21,6 @@ const PHASES: [&str; 6] = [
     "snapshot",
     "complete",
 ];
-
-#[derive(Serialize)]
-pub(crate) struct StopLogRecord {
-    pub request_id: String,
-    pub agent_id: String,
-    pub phase: &'static str,
-    pub phase_ms: u64,
-    pub elapsed_ms: u64,
-    pub outcome: &'static str,
-}
 
 #[derive(Clone)]
 pub(crate) struct StopTrace(Arc<TraceInner>);
@@ -65,15 +57,18 @@ impl StopTrace {
     fn record(&self, outcome: &'static str) {
         if let Some(log) = &self.0.log {
             let elapsed_ms = self.elapsed_ms();
-            let _ = log.try_stop(StopLogRecord {
-                request_id: self.0.request_id.clone(),
-                agent_id: self.0.agent_id.clone(),
-                phase: PHASES[self.0.phase.load(Ordering::Relaxed) as usize],
-                phase_ms: elapsed_ms
-                    .saturating_sub(self.0.phase_started_ms.load(Ordering::Relaxed)),
-                elapsed_ms,
-                outcome,
-            });
+            let _ = log.try_control(
+                LifecycleEvent::AgentStop,
+                ControlLogRecord {
+                    request_id: self.0.request_id.clone(),
+                    agent_id: self.0.agent_id.clone(),
+                    phase: PHASES[self.0.phase.load(Ordering::Relaxed) as usize],
+                    phase_ms: elapsed_ms
+                        .saturating_sub(self.0.phase_started_ms.load(Ordering::Relaxed)),
+                    elapsed_ms,
+                    outcome,
+                },
+            );
         }
     }
     fn timeout(&self) -> DispatchError {

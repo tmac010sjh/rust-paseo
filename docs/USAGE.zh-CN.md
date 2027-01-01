@@ -414,6 +414,26 @@ rust-paseo logs <agent-id> --follow --since 2026-12-25T00:00:00Z --filter error
 
 ### 6.4 追问、停止、归档与外部会话导入
 
+`send --no-wait` 等待守护进程确认接收，随后返回，无需等到 Agent 完成任务。连接、查询和确认共用 25 秒。CLI 不会自动重试发送。
+
+- 支持提前确认的守护进程最多等待 20 秒。若此时 provider 仍未确认启动，CLI 可返回 `admitted`（已写入时间线）或 `queued`（已写入队列），并附带 `messageId`。请用该 ID 在队列和时间线中查看启动结果，避免重复发送。
+- `SEND_ADMISSION_TIMEOUT` 表示本次请求在守护进程接收消息前超时。报错会标明所处阶段，例如 `agent_lock`（等待 Agent 锁）或 `process_admission`（等待进程名额）。
+- 若 `SEND_ACK_TIMEOUT` 中带有 `messageId`，消息可能已经送达。写队列（`queue_write`）或写时间线（`timeline_write`）的操作可能在 CLI 退出后完成。请先用该 ID 核对 Agent 的队列和时间线，再决定是否重发。
+
+守护进程达到确认期限时，可在 `daemon.log` 中查找 `agent_send_ack` 事件。按 Agent ID 和请求 ID 找到本次发送，再查看所处阶段、阶段耗时（`phase_ms`）、总耗时（`elapsed_ms`）和结果。消息落盘后，守护进程可能仍在保存 provider 会话信息（`resume_write`）、向 provider 适配器提交提示词（`prompt_submit`）、等待首轮确认（`first_turn`），或记录确认结果（`confirmation_write`）。如果启动已失败、清理仍在进行（`failure_cleanup`），CLI 会报告该失败。
+
+如果超过确认期限后仍有工作未完成，守护进程会继续持有该 Agent 的锁。按 Agent ID 和请求 ID 将后续事件与 `agent_send_ack` 配对。等待锁时已撤回的请求没有后续事件。
+
+- 如果 30 秒后仍未完成，`agent_send_pending` 会记录当时的阶段和该阶段已用时间。守护进程从开始处理发送请求时计时，调用方可能在连接或查询时就已开始计时。该事件只记录一次，不会取消发送或触发第二次回复。
+- 工作完成后，`agent_send_finished` 记录最耗时的阶段及其完整耗时（`phase`、`phase_ms`）、发送总耗时（`elapsed_ms`）和最终发送结果。`accepted` 表示已确认接收消息，Agent 可能仍在运行。
+
+如果后续 `stop` 在 `agent_lock` 等待，可对照同一 Agent 的发送事件和停止事件的时间戳。两条命令各有自己的请求 ID。如果旧版守护进程只记录了 `agent_stop`，仅凭等锁时长无法确定发送卡在哪一步。
+
+- 直接发送时，守护进程先等待进程名额（`process_admission`），消息落盘后再准备 provider（`provider_prepare`），例如检查 Pi 会话文件。进入 `startup_queue` 时，消息已落盘，守护进程正在等待启动名额，尚未启动新进程。
+- 新建会话的握手记为 `provider_handshake`，恢复会话的握手记为 `resume_handshake`。两者都包括进程启动和首次交互，例如 Pi 的 `get_state` 或 Codex 的 `thread/resume`。
+- `session_validation` 表示握手后的校验，包括核对 Pi 会话身份和会话文件。如果守护进程在确认期限前发现校验失败，即使仍在关闭会话，CLI 也会报告失败。
+- 在 `prompt_submit` 阶段，Pi 可能仍在向进程管道写入数据，Codex 适配器可能仍在将命令放入队列。写入或入队完成后，守护进程进入 `first_turn` 阶段，等待 provider 确认首轮请求。
+
 ```bash
 # 向运行中或已完成会话发送追加指令（支持位置参数、--prompt 或 --prompt-file）
 rust-paseo send <agent-id> "请为边界条件补齐回归测试"

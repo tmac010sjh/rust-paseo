@@ -163,6 +163,7 @@ impl ProviderRuns {
                 self.send_with_receipt(
                     &json!({"agentId":id,"text":prompt,"messageId":message_id,"activeTurnBehavior":"queue"}),
                     true,
+                    None,
                 )
                 .await?;
             }

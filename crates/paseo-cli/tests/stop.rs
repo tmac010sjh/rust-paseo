@@ -158,6 +158,22 @@ impl Fixture {
         .await
         .unwrap()
     }
+    async fn wait_for_control(&self, count: usize, matches: impl Fn(&Value) -> bool) {
+        loop {
+            let log = tokio::fs::read_to_string(self.home.path().join("daemon.log"))
+                .await
+                .unwrap();
+            let seen = log
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                .filter(&matches)
+                .count();
+            if seen >= count {
+                return;
+            }
+            sleep(Duration::from_millis(20)).await;
+        }
+    }
     async fn start(&self, id: &str) {
         let response = self.dispatcher.dispatch(send(id, "hang")).await;
         assert_eq!(response["payload"]["accepted"], true, "{response}");
@@ -201,6 +217,260 @@ fn gone(rows: &[Value]) {
             "process {pid} still exists after acknowledged stop"
         );
     }
+}
+
+fn single_send_completion<'a>(events: &'a [Value], ack: &Value) -> &'a Value {
+    let mut completions = events
+        .iter()
+        .filter(|row| row["event"] == "agent_send_finished");
+    let finished = completions.next().unwrap();
+    assert!(completions.next().is_none());
+    assert_eq!(finished["agent_id"], ack["agent_id"]);
+    assert_eq!(finished["request_id"], ack["request_id"]);
+    assert_eq!(finished["outcome"], "accepted");
+    finished
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_wait_send_acknowledges_durable_admission_while_provider_startup_is_pending() {
+    let f = Fixture::new(false).await;
+    let id = f.create("pi").await;
+    let other = f.create("pi").await;
+    std::fs::write(f.cwd.path().join("prompt.txt"), "slow-start").unwrap();
+    let mut command = f.command(&[
+        "send",
+        &id,
+        "--prompt-file",
+        "prompt.txt",
+        "--no-wait",
+        "--json",
+    ]);
+    let started = Instant::now();
+    let first = async {
+        let output = timeout(Duration::from_secs(30), command.output()).await;
+        (output, started.elapsed())
+    };
+    let concurrent = async {
+        f.records("waiting_start", 1).await;
+        let mut blocked = f.command(&["send", &id, "second", "--no-wait", "--json"]);
+        let stop = ["stop", &id, "--json"];
+        let independent = ["send", &other, "hang", "--no-wait", "--json"];
+        tokio::join!(
+            timeout(Duration::from_secs(30), blocked.output()),
+            f.invoke(&stop),
+            f.invoke(&independent),
+        )
+    };
+    let ((output, elapsed), (blocked, stop, independent)) = tokio::join!(first, concurrent);
+    // A disconnected CLI does not cancel the daemon's admitted mutation.
+    std::fs::write(f.home.path().join("start-gate"), b"go").unwrap();
+    f.records("descendant", 2).await;
+    for agent in [&id, &other] {
+        assert_eq!(
+            success(f.invoke(&["stop", agent, "--json"]).await)["stoppedCount"],
+            1
+        );
+    }
+    let logs = success(f.invoke(&["logs", &id, "--filter", "user", "--json"]).await);
+    assert_eq!(logs["items"].as_array().unwrap().len(), 1);
+    let message_id = logs["items"][0]["messageId"].as_str().unwrap();
+    let workers = f.records("spawn", 2).await;
+    assert_eq!(workers.len(), 2);
+    gone(&workers);
+    gone(&f.records("descendant", 2).await);
+    let events = f.finish().await;
+    let acks: Vec<_> = events
+        .iter()
+        .filter(|row| row["event"] == "agent_send_ack")
+        .collect();
+    assert_eq!(acks.len(), 2);
+    for (phase, outcome) in [
+        ("first_turn", "admitted"),
+        ("agent_lock", "admission_timeout"),
+    ] {
+        assert!(acks.iter().any(|row| row["agent_id"] == id
+            && row["phase"] == phase
+            && row["outcome"] == outcome
+            && row["elapsed_ms"].as_u64().unwrap() >= 20_000
+            && row["request_id"].as_str().unwrap().starts_with("cli-")));
+    }
+    // Only the admitted send continues after the deadline. The lock waiter
+    // was withdrawn, and the independent send finished before its deadline.
+    let admitted = acks
+        .iter()
+        .find(|row| row["outcome"] == "admitted")
+        .unwrap();
+    let completion = single_send_completion(&events, admitted);
+    assert_eq!(completion["phase"], "first_turn");
+    assert!(
+        !events
+            .iter()
+            .any(|row| row["event"] == "agent_send_pending")
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|row| row.to_string().contains("slow-start"))
+    );
+
+    assert_eq!(success(independent)["status"], "sent");
+    let rejected = failure(blocked.unwrap().unwrap(), "SEND_ADMISSION_TIMEOUT");
+    let stopped = failure(stop, "STOP_TIMEOUT");
+    for error in [rejected, stopped] {
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("agent_lock")
+        );
+    }
+    let output = output
+        .expect("send exceeded caller's 30s deadline")
+        .unwrap();
+    assert!(output.stderr.is_empty());
+    let receipt = success(output);
+    assert!(elapsed < Duration::from_secs(25));
+    assert_eq!(receipt["status"], "admitted");
+    assert_eq!(receipt["agentId"], id);
+    assert_eq!(receipt["messageId"], message_id);
+    assert!(!receipt.to_string().contains("slow-start"));
+    assert!(!receipt.to_string().contains("prompt.txt"));
+    eprintln!("durable send acknowledgement after {elapsed:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_wait_send_after_stop_acknowledges_a_blocked_codex_resume_before_the_prompt() {
+    let f = Fixture::new(false).await;
+    let id = f.create("codex").await;
+    f.start(&id).await;
+    f.records("descendant", 1).await;
+    let stop = ["stop", &id, "--json"];
+    assert_eq!(success(f.invoke(&stop).await)["stoppedCount"], 1);
+    gone(&f.records("spawn", 1).await);
+    gone(&f.records("descendant", 1).await);
+
+    // Hold thread/resume until the receipt, then hold turn/start through
+    // the watchdog threshold. The current and longest phases must differ.
+    let peer = f.home.path().join("codex-peer");
+    let script = std::fs::read_to_string(&peer).unwrap().replace(
+        r#"elif kind in ("thread/start", "thread/resume"):"#,
+        r#"elif kind in ("thread/start", "thread/resume"):
+            if kind == "thread/resume":
+                log("waiting_resume")
+                while not Path(os.environ["START_GATE"]).exists(): time.sleep(0.01)"#,
+    ).replace(
+        r#"elif kind == "turn/start":"#,
+        r#"elif kind == "turn/start":
+            log("waiting_turn")
+            while not Path(os.environ["START_GATE"]).with_name("turn-gate").exists(): time.sleep(0.01)"#,
+    );
+    std::fs::write(peer, script).unwrap();
+    std::fs::write(f.cwd.path().join("prompt.txt"), "await-human-steer").unwrap();
+    let mut command = f.command(&[
+        "send",
+        &id,
+        "--prompt-file",
+        "prompt.txt",
+        "--no-wait",
+        "--json",
+    ]);
+    let started = Instant::now();
+    let (output, _) = tokio::join!(
+        timeout(Duration::from_secs(30), command.output()),
+        f.records("waiting_resume", 1),
+    );
+    let elapsed = started.elapsed();
+    let receipt = success(output.expect("send exceeded the caller deadline").unwrap());
+    assert!(elapsed < Duration::from_secs(25));
+    assert_eq!(receipt["status"], "admitted");
+    assert_eq!(receipt["agentId"], id);
+    // Verify the receipt against the timeline while thread/resume is still
+    // blocked. A write after the gate opens would be too late.
+    let saved = success(f.invoke(&["logs", &id, "--filter", "user", "--json"]).await);
+    let items = saved["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(receipt["messageId"].is_string());
+    assert!(
+        items
+            .iter()
+            .any(|item| item["messageId"] == receipt["messageId"])
+    );
+    assert!(f.records("waiting_turn", 0).await.is_empty());
+    std::fs::write(f.home.path().join("start-gate"), b"go").unwrap();
+    f.records("waiting_turn", 1).await;
+    timeout(
+        Duration::from_secs(15),
+        f.wait_for_control(1, |row| {
+            row["event"] == "agent_send_pending" && row["agent_id"] == id
+        }),
+    )
+    .await
+    .expect("no snapshot while the disconnected send still held the lock");
+    // A follow-up stop can reach the agent lock after the CLI has exited,
+    // while the original send still owns it. Wait for that stop to arrive.
+    let release = async {
+        let waiting = timeout(
+            Duration::from_secs(5),
+            f.wait_for_control(2, |row| {
+                row["event"] == "agent_stop"
+                    && row["agent_id"] == id
+                    && row["phase"] == "agent_lock"
+                    && row["outcome"] == "started"
+            }),
+        )
+        .await;
+        std::fs::write(f.home.path().join("turn-gate"), b"go").unwrap();
+        waiting.expect("second stop did not reach the agent lock");
+    };
+    let (stopped, ()) = tokio::join!(f.invoke(&stop), release);
+    assert_eq!(success(stopped)["stoppedCount"], 1);
+    gone(&f.records("spawn", 2).await);
+    let prompts = f.records("prompt", 2).await;
+    let logs = success(f.invoke(&["logs", &id, "--filter", "user", "--json"]).await);
+    let events = f.finish().await;
+
+    assert_eq!(prompts.len(), 2);
+    assert_eq!(prompts[1]["text"], "await-human-steer");
+    assert_eq!(logs["items"].as_array().unwrap().len(), items.len());
+    let ack = events
+        .iter()
+        .find(|row| row["event"] == "agent_send_ack")
+        .unwrap();
+    assert_eq!(ack["agent_id"], id);
+    assert_eq!(ack["phase"], "resume_handshake");
+    assert_eq!(ack["outcome"], "admitted");
+    assert!(ack["elapsed_ms"].as_u64().unwrap() >= 20_000);
+    let mut samples = events
+        .iter()
+        .filter(|row| row["event"] == "agent_send_pending");
+    let pending = samples.next().unwrap();
+    assert!(samples.next().is_none());
+    assert_eq!(pending["agent_id"], id);
+    assert_eq!(pending["request_id"], ack["request_id"]);
+    assert_eq!(pending["phase"], "first_turn");
+    assert_eq!(pending["outcome"], "pending");
+    assert!(pending["elapsed_ms"].as_u64().unwrap() >= 30_000);
+    assert!(pending["phase_ms"].as_u64().unwrap() < ack["phase_ms"].as_u64().unwrap());
+    assert!(!pending.to_string().contains("await-human-steer"));
+    let lock = events
+        .iter()
+        .skip_while(|row| row["event"] != "agent_send_pending")
+        .find(|row| {
+            row["event"] == "agent_stop"
+                && row["agent_id"] == id
+                && row["phase"] == "agent_lock"
+                && row["outcome"] == "phase_complete"
+        })
+        .expect("follow-up stop never acquired the agent lock");
+    let finished = single_send_completion(&events, ack);
+    assert_eq!(finished["phase"], "resume_handshake");
+    assert!(finished["phase_ms"].as_u64().unwrap() > ack["phase_ms"].as_u64().unwrap());
+    assert!(finished["elapsed_ms"].as_u64().unwrap() >= pending["elapsed_ms"].as_u64().unwrap());
+    assert!(!finished.to_string().contains("await-human-steer"));
+    eprintln!(
+        "resume handshake acknowledgement after {elapsed:?}, resume_ms={}, first_turn_at_ms={}, stop_lock_ms={}",
+        finished["phase_ms"], pending["elapsed_ms"], lock["phase_ms"]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -302,7 +302,7 @@ impl ProviderRuns {
         };
         let prompt = provider_handoff::render(&handoff, &prompt);
         let provider = match self
-            .send_prepared(&record, prepared, &prompt, &launch.turn_id, token)
+            .send_prepared(&record, prepared, &prompt, &launch.turn_id, token, None)
             .await
         {
             Ok(provider) => provider,
@@ -393,7 +393,7 @@ impl ProviderRuns {
                 })
                 .await?;
         }
-        self.start_plain_batch_locked(id, std::slice::from_ref(turn))
+        self.start_plain_batch_locked(id, std::slice::from_ref(turn), None)
             .await
     }
 

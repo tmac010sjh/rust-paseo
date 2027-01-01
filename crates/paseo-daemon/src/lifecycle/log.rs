@@ -58,6 +58,9 @@ pub enum LifecycleEvent {
     GcFailed,
     SessionFailed,
     AgentStop,
+    AgentSendAck,
+    AgentSendPending,
+    AgentSendFinished,
 }
 
 impl LifecycleEvent {
@@ -75,8 +78,21 @@ impl LifecycleEvent {
             Self::GcFailed => "Creations garbage collection failed",
             Self::SessionFailed => "Provider session failed",
             Self::AgentStop => "Agent stop phase",
+            Self::AgentSendAck => "Agent send acknowledgement deadline",
+            Self::AgentSendPending => "Agent send still pending after acknowledgement deadline",
+            Self::AgentSendFinished => "Agent send finished after acknowledgement deadline",
         }
     }
+}
+
+#[derive(Serialize)]
+pub(crate) struct ControlLogRecord {
+    pub request_id: String,
+    pub agent_id: String,
+    pub phase: &'static str,
+    pub phase_ms: u64,
+    pub elapsed_ms: u64,
+    pub outcome: &'static str,
 }
 
 #[derive(Serialize)]
@@ -90,7 +106,7 @@ pub struct LogRecord<'a> {
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
     pub(crate) startup: Option<&'a crate::provider_runs::startup::StartupDiagnostic>,
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
-    pub(crate) stop: Option<&'a crate::dispatch::stop::StopLogRecord>,
+    pub(crate) control: Option<&'a ControlLogRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure_stage: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -108,7 +124,7 @@ impl<'a> LogRecord<'a> {
             hostname,
             event,
             startup: None,
-            stop: None,
+            control: None,
             failure_stage: None,
             failure_os_error: None,
             failure: None,

@@ -25,7 +25,10 @@ use tokio::{
 };
 
 use crate::{
-    dispatch::{DispatchError, Result},
+    dispatch::{
+        DispatchError, Result,
+        send_ack::{Phase as SendPhase, SendAck},
+    },
     durable_queue::{DurableQueue, QueuedTurn},
     durable_timeline::{DurableTimeline, RUN_TEXT_BYTES, RUN_TEXT_ROWS},
     manager::RunToken,
@@ -670,9 +673,26 @@ impl ProviderRuns {
         }
     }
 
+    async fn begin_handshake(
+        &self,
+        provider: &str,
+        resuming: bool,
+        admitted: Option<&SendAck>,
+    ) -> Result<OwnedSemaphorePermit> {
+        SendAck::committed(admitted, SendPhase::Admitted("startup_queue"));
+        let permit = self.acquire_startup(provider).await?;
+        let phase = if resuming {
+            "resume_handshake"
+        } else {
+            "provider_handshake"
+        };
+        SendAck::committed(admitted, SendPhase::Admitted(phase));
+        Ok(permit)
+    }
+
     #[cfg(test)]
     pub(crate) async fn send(&self, request: &Value) -> Result<SendOutcome> {
-        self.send_with_receipt(request, true)
+        self.send_with_receipt(request, true, None)
             .await
             .map(|(outcome, _)| outcome)
     }
@@ -683,6 +703,7 @@ impl ProviderRuns {
         &self,
         request: &Value,
         active_turn_behaviors: bool,
+        ack: Option<&SendAck>,
     ) -> Result<(SendOutcome, String)> {
         let text = request["text"].as_str().expect("validated request");
         validate_message_text(text)?;
@@ -691,7 +712,7 @@ impl ProviderRuns {
             .map(str::to_owned)
             .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let outcome = self
-            .send_validated(request, &key, active_turn_behaviors)
+            .send_validated(request, &key, active_turn_behaviors, ack)
             .await?;
         Ok((outcome, key))
     }
@@ -699,7 +720,7 @@ impl ProviderRuns {
     /// Creation already checked the initial prompt before reserving resources.
     pub(crate) async fn send_initial(&self, request: &Value) -> Result<SendOutcome> {
         let key = request["messageId"].as_str().expect("initial prompt key");
-        self.send_validated(request, key, true).await
+        self.send_validated(request, key, true, None).await
     }
 
     async fn send_validated(
@@ -707,6 +728,7 @@ impl ProviderRuns {
         request: &Value,
         key: &str,
         active_turn_behaviors: bool,
+        ack: Option<&SendAck>,
     ) -> Result<SendOutcome> {
         let id = request["agentId"].as_str().expect("validated request");
         let text = request["text"].as_str().expect("validated request");
@@ -720,6 +742,7 @@ impl ProviderRuns {
             Some(_) => return Err(DispatchError::invalid("Invalid active turn behavior")),
         };
         self.visible_queue_agent(id)?;
+        SendAck::before(ack, SendPhase::Preparing("queue_reconcile"))?;
         self.reconcile_queue(id).await?;
         if request.get("sessionMode").is_some()
             || request["attachments"]
@@ -747,9 +770,11 @@ impl ProviderRuns {
         let fingerprint = request_fingerprint(&fingerprint);
         // Check durable timeline receipts AND pending queued receipts before any
         // interrupt or launch side effect.
+        SendAck::before(ack, SendPhase::Waiting("timeline_receipt"))?;
         if self.inner.timeline.receipt(id, key, &fingerprint).await? {
             return Ok(SendOutcome::Replayed);
         }
+        SendAck::before(ack, SendPhase::Waiting("queue_receipt"))?;
         if let Some(queued) = self
             .inner
             .queues
@@ -774,6 +799,7 @@ impl ProviderRuns {
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
+        SendAck::before(ack, SendPhase::Preparing("message_input"))?;
         let uploaded_images =
             materialize_images(self.inner.storage.home.path(), id, decoded_images).await?;
         let sender = match origin {
@@ -815,23 +841,25 @@ impl ProviderRuns {
         // Every agent message belongs to the durable queue, including an
         // interrupt. Without native steering, never preempt a live turn for steer.
         if is_agent || behavior == TurnBehavior::Queue {
+            // A live turn without native steering, or a legacy agent, falls
+            // back to queue. The fingerprint retains the requested behavior.
+            let delivered_as =
+                if (!active_turn_behaviors || running) && behavior == TurnBehavior::Steer {
+                    "queue"
+                } else {
+                    behavior_str
+                };
+            SendAck::before(ack, SendPhase::Writing("queue_write"))?;
             self.inner.queues.enqueue(id, turn).await?;
+            SendAck::committed(ack, SendPhase::Queued(delivered_as));
             self.inner.queues.hold(id, false).await?;
             if !running || behavior == TurnBehavior::Interrupt {
                 self.stop_active(id).await?;
                 let batch = self.inner.queues.claim_batch(id, None).await?;
                 self.dispatch_batch(id, &batch).await?;
             }
-            // Legacy agents use steer to mean wait. The same fallback applies
-            // to a live turn without native steering. Keep the requested
-            // behavior in the fingerprint across reconnects and retries.
             return Ok(SendOutcome::Queued {
-                behavior: if (!active_turn_behaviors || running) && behavior == TurnBehavior::Steer
-                {
-                    "queue"
-                } else {
-                    behavior_str
-                },
+                behavior: delivered_as,
             });
         }
         if behavior == TurnBehavior::Steer && running && request.get("sourceAgentId").is_none() {
@@ -843,6 +871,7 @@ impl ProviderRuns {
                         .map(|r| r.steer_tx.clone())
                 })
                 .await;
+            SendAck::before(ack, SendPhase::Waiting("steer"))?;
             if let Some(tx) = codex_steer
                 && tx.try_send(SteerCmd::Message(text.to_owned())).is_ok()
             {
@@ -853,12 +882,16 @@ impl ProviderRuns {
         }
         // Human steers are direct "Send now" requests and may replace a turn on
         // providers without steering. Preserve pending FIFO before the new text.
+        SendAck::before(ack, SendPhase::Preparing("stop_active"))?;
         self.stop_active(id).await?;
+        SendAck::before(ack, SendPhase::Waiting("queue_list"))?;
         let pending = self.inner.queues.list(id).await?;
         if pending.is_empty() {
-            self.start_batch_locked(id, &[turn]).await?;
+            self.start_plain_batch_locked(id, &[turn], ack).await?;
         } else {
+            SendAck::before(ack, SendPhase::Writing("queue_write"))?;
             self.inner.queues.enqueue(id, turn).await?;
+            SendAck::committed(ack, SendPhase::Queued(behavior_str));
             self.inner.queues.hold(id, false).await?;
             let batch = self.inner.queues.claim_batch(id, Some(key)).await?;
             self.dispatch_batch(id, &batch).await?;
@@ -904,10 +937,16 @@ impl ProviderRuns {
             }
             return self.run_queued_switch(id, &batch[0]).await;
         }
-        self.start_plain_batch_locked(id, batch).await
+        self.start_plain_batch_locked(id, batch, None).await
     }
 
-    async fn start_plain_batch_locked(&self, id: &str, batch: &[QueuedTurn]) -> Result<()> {
+    async fn start_plain_batch_locked(
+        &self,
+        id: &str,
+        batch: &[QueuedTurn],
+        ack: Option<&SendAck>,
+    ) -> Result<()> {
+        SendAck::before(ack, SendPhase::Preparing("rewind_reconcile"))?;
         self.inner.timeline.reconcile_claude_rewind(id).await?;
         let record = self
             .inner
@@ -918,23 +957,33 @@ impl ProviderRuns {
         if record.archived_at.is_some() {
             return Err(DispatchError::conflict("Agent is archived"));
         }
+        SendAck::before(ack, SendPhase::Waiting("process_admission"))?;
         let permit = self.acquire_process().await?;
         // A pending rewind blocks begin_run: resume and settle before admitting
         // the next receipt, then reuse that same native session for the send.
+        SendAck::before(ack, SendPhase::Waiting("rewind_control"))?;
         let pending = self.inner.storage.timelines.control(id).await?.rewind;
         let recovered = if matches!(record.provider.as_str(), "codex" | "claude" | "pi")
             && record.extra.contains_key("providerResume")
             && (pending.is_some() || record.extra.contains_key("providerFreshSessionId"))
         {
+            SendAck::before(ack, SendPhase::Preparing("provider_recovery"))?;
             Some(
-                self.prepare(&record)
+                // Recovery precedes the durable write. Its handshake must
+                // never produce an admitted receipt.
+                self.prepare(&record, None)
                     .await
                     .map_err(|error| self.ensure_startup_error(&record.provider, error))?,
             )
         } else {
             None
         };
-        let (token, launch, provider_prompt) = match self.admit_batch(&record, batch).await {
+        let admission = async {
+            SendAck::before(ack, SendPhase::Writing("timeline_write"))?;
+            self.admit_batch(&record, batch).await
+        }
+        .await;
+        let (token, launch, provider_prompt) = match admission {
             Ok(admitted) => admitted,
             Err(error) => {
                 if let Some(prepared) = recovered {
@@ -944,19 +993,30 @@ impl ProviderRuns {
             }
         };
         // User admission is durable before any prompt can reach a provider.
+        SendAck::committed(ack, SendPhase::Admitted("provider_prepare"));
         let launched = async {
             let prepared = match recovered {
                 Some(prepared) => prepared,
-                None => self.prepare(&record).await?,
+                None => self.prepare(&record, ack).await?,
             };
-            self.send_prepared(&record, prepared, &provider_prompt, &launch.turn_id, token)
-                .await
+            self.send_prepared(
+                &record,
+                prepared,
+                &provider_prompt,
+                &launch.turn_id,
+                token,
+                ack,
+            )
+            .await
         }
         .await;
         let provider = match launched {
             Ok(provider) => provider,
             Err(error) => {
                 let error = self.ensure_startup_error(&record.provider, error);
+                if ack.is_some() {
+                    SendAck::committed(ack, SendPhase::Failed(error.message.clone()));
+                }
                 let _ = self
                     .inner
                     .timeline
@@ -969,6 +1029,7 @@ impl ProviderRuns {
                 return Err(error);
             }
         };
+        SendAck::committed(ack, SendPhase::Admitted("activation"));
         self.activate(&record, provider, token, launch, permit)
             .await
     }
@@ -1636,25 +1697,30 @@ impl ProviderRuns {
         true
     }
 
-    async fn prepare(&self, record: &AgentRecord) -> Result<PreparedTarget> {
+    async fn prepare(
+        &self,
+        record: &AgentRecord,
+        admitted: Option<&SendAck>,
+    ) -> Result<PreparedTarget> {
         if record.provider != "claude" && record.extra.contains_key("providerFreshSessionId") {
             return Err(DispatchError::internal("Invalid fresh provider state"));
         }
+        // Both adapters create their own home before acquiring a startup slot.
+        // Pi also prepares its own environment from the record.
+        if record.provider == "pi" {
+            return Ok(PreparedTarget::Pi(Box::new(
+                self.prepare_pi_with_ack(record, false, admitted).await?,
+            )));
+        }
         let provider_home = self.inner.storage.home.path().join("provider-home");
-        tokio::fs::create_dir_all(&provider_home)
-            .await
-            .map_err(|_| DispatchError::internal("Provider home initialization failed"))?;
         let agent_env: BTreeMap<String, String> = record
             .extra
             .get("env")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
-        let prepared = if record.provider == "pi" {
-            PreparedTarget::Pi(Box::new(self.prepare_pi(record, false).await?))
-        } else {
-            PreparedTarget::Codec(self.prepare_codec(record, provider_home, agent_env).await?)
-        };
-        Ok(prepared)
+        self.prepare_codec_with_ack(record, provider_home, agent_env, admitted)
+            .await
+            .map(PreparedTarget::Codec)
     }
 
     async fn send_prepared(
@@ -1664,7 +1730,11 @@ impl ProviderRuns {
         text: &str,
         turn_id: &str,
         token: RunToken,
+        ack: Option<&SendAck>,
     ) -> Result<RunningProvider> {
+        // A blocked resume write precedes the prompt. Do not attribute that
+        // time to the provider's first-turn acknowledgement.
+        SendAck::committed(ack, SendPhase::Admitted("resume_write"));
         if let PreparedTarget::Pi(prepared) = prepared {
             let mut prepared = *prepared;
             if let Err(error) = self
@@ -1673,12 +1743,16 @@ impl ProviderRuns {
                 .resume_run(&record.id, token, prepared.persistence)
                 .await
             {
+                SendAck::startup_failed(ack);
                 let _ = prepared.session.close().await;
                 return Err(error);
             }
+            // Pi can block writing the prompt before it returns a turn to observe.
+            SendAck::committed(ack, SendPhase::Admitted("prompt_submit"));
             let first_turn = Instant::now();
             let accepted = async {
                 let mut turn = prepared.session.send(text).await?;
+                SendAck::committed(ack, SendPhase::Admitted("first_turn"));
                 timeout(self.inner.config.startup_timeout, turn.wait_started())
                     .await
                     .map_err(|_| paseo_providers::ProviderError::Timeout)??;
@@ -1689,6 +1763,7 @@ impl ProviderRuns {
                 Ok(turn) => turn,
                 Err(error) => {
                     let elapsed = first_turn.elapsed();
+                    SendAck::startup_failed(ack);
                     let _ = prepared.session.close().await;
                     let failure = prepared
                         .session
@@ -1714,9 +1789,11 @@ impl ProviderRuns {
                 .resume_run(&record.id, token, handle)
                 .await
         {
+            SendAck::startup_failed(ack);
             let _ = prepared.handle.close().await;
             return Err(error);
         }
+        SendAck::committed(ack, SendPhase::Admitted("prompt_submit"));
         let first_turn = Instant::now();
         if let Err(error) = prepared
             .handle
@@ -1726,6 +1803,7 @@ impl ProviderRuns {
             })
             .await
         {
+            SendAck::startup_failed(ack);
             let fallback = paseo_providers::startup::StartupFailure::codec(
                 &error,
                 paseo_providers::startup::StartupStage::FirstTurn,
@@ -1734,6 +1812,8 @@ impl ProviderRuns {
                 startup::codec_failure(&mut prepared.handle, fallback, first_turn.elapsed()).await;
             return Err(self.startup_error(&record.provider, failure));
         }
+        // The codec has queued the command. Native admission is still pending.
+        SendAck::committed(ack, SendPhase::Admitted("first_turn"));
         let accepted = timeout(
             self.inner.config.startup_timeout,
             prepared.handle.wait_turn_started(turn_id),
@@ -1744,8 +1824,12 @@ impl ProviderRuns {
         // write. The watch still owns the final observations after the join.
         let failure =
             match accepted.unwrap_or(Err(paseo_providers::CodecError::Timeout("first turn"))) {
-                Ok(()) => None,
+                Ok(()) => {
+                    SendAck::committed(ack, SendPhase::Admitted("confirmation_write"));
+                    None
+                }
                 Err(error) => {
+                    SendAck::startup_failed(ack);
                     let fallback = paseo_providers::startup::StartupFailure::codec(
                         &error,
                         paseo_providers::startup::StartupStage::FirstTurn,
@@ -1767,6 +1851,7 @@ impl ProviderRuns {
                 )
                 .await
         {
+            SendAck::startup_failed(ack);
             let _ = prepared.handle.close().await;
             return Err(error);
         }
@@ -1780,6 +1865,7 @@ impl ProviderRuns {
                 .confirm_prompt(&record.id, token, turn_id, &prompt_id)
                 .await
         {
+            SendAck::startup_failed(ack);
             let _ = prepared.handle.close().await;
             return Err(error);
         }
@@ -1792,6 +1878,15 @@ impl ProviderRuns {
     /// Pi preparation uses the persistent RPC actor, never the single-prompt
     /// adapter. A fresh target owns a different file even when returning to Pi.
     async fn prepare_pi(&self, record: &AgentRecord, fresh: bool) -> Result<PreparedPi> {
+        self.prepare_pi_with_ack(record, fresh, None).await
+    }
+
+    async fn prepare_pi_with_ack(
+        &self,
+        record: &AgentRecord,
+        fresh: bool,
+        admitted: Option<&SendAck>,
+    ) -> Result<PreparedPi> {
         let home = self.inner.storage.home.path();
         let file = if fresh {
             home.join("provider-sessions").join(format!(
@@ -1802,7 +1897,9 @@ impl ProviderRuns {
         } else {
             crate::pi_sessions::session_file(home, record)?
         };
-        if !fresh && let Some(resume) = record.extra.get("providerResume") {
+        // A fresh switch may still carry the source session's handle.
+        let resume = record.extra.get("providerResume").filter(|_| !fresh);
+        if let Some(resume) = resume {
             let handle =
                 crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, resume)?;
             let pending = self
@@ -1832,14 +1929,12 @@ impl ProviderRuns {
                     ));
                 }
             }
+            // Validation already opens and prepares the existing file. Only
+            // sessions without a resume handle may create a new file.
             crate::pi_sessions::validate_resume_file(&handle).await?;
+        } else {
+            crate::pi_sessions::prepare_file(file.clone(), fresh, false).await?;
         }
-        crate::pi_sessions::prepare_file(
-            file.clone(),
-            fresh,
-            !fresh && record.extra.contains_key("providerResume"),
-        )
-        .await?;
         let provider_home = home.join("provider-home");
         tokio::fs::create_dir_all(&provider_home)
             .await
@@ -1882,7 +1977,9 @@ impl ProviderRuns {
             .map_err(|_| DispatchError::invalid("Invalid Pi configuration"))?;
         // Bound concurrent cold-starts only across local process spawn + RPC handshake;
         // never hold a startup slot across upstream network waits in send_prepared().
-        let startup_permit = self.acquire_startup(&record.provider).await?;
+        let startup_permit = self
+            .begin_handshake(&record.provider, resume.is_some(), admitted)
+            .await?;
         let mut session = provider.open_session(config).await.map_err(|error| {
             self.startup_error(
                 &record.provider,
@@ -1895,6 +1992,7 @@ impl ProviderRuns {
         // get_state is complete. File sync and rewind reconciliation can each
         // block independently; only the long-lived process permit belongs there.
         drop(startup_permit);
+        SendAck::committed(admitted, SendPhase::Admitted("session_validation"));
         use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
         let preparation_failure = |cause: &str| {
             StartupFailure::new(
@@ -1912,12 +2010,10 @@ impl ProviderRuns {
             let handle =
                 crate::pi_sessions::normalize_resume(home, &record.id, &record.cwd, &handle)
                     .map_err(|error| preparation_failure(&error.message))?;
-            if !fresh
-                && record.extra.get("providerResume").is_some_and(|previous| {
-                    previous["native_id"] != handle["native_id"]
-                        && previous["sessionId"] != handle["native_id"]
-                })
-            {
+            if resume.is_some_and(|previous| {
+                previous["native_id"] != handle["native_id"]
+                    && previous["sessionId"] != handle["native_id"]
+            }) {
                 return Err(preparation_failure("invalid native session state"));
             }
             crate::pi_sessions::validate_resume_file(&handle)
@@ -1929,6 +2025,7 @@ impl ProviderRuns {
         let persistence = match persistence {
             Ok(handle) => handle,
             Err(failure) => {
+                SendAck::startup_failed(admitted);
                 let _ = session.close().await;
                 let evidence =
                     session.startup_failure(&paseo_providers::ProviderError::TaskStopped);
@@ -1938,14 +2035,14 @@ impl ProviderRuns {
                 ));
             }
         };
-        if !fresh
-            && record.extra.contains_key("providerResume")
+        if resume.is_some()
             && let Err(error) = self
                 .inner
                 .timeline
                 .settle_pi_rewind(&record.id, &session.control())
                 .await
         {
+            SendAck::startup_failed(admitted);
             let _ = session.close().await;
             return Err(error);
         }
@@ -1963,6 +2060,17 @@ impl ProviderRuns {
         record: &AgentRecord,
         provider_home: PathBuf,
         agent_env: BTreeMap<String, String>,
+    ) -> Result<PreparedCodec> {
+        self.prepare_codec_with_ack(record, provider_home, agent_env, None)
+            .await
+    }
+
+    async fn prepare_codec_with_ack(
+        &self,
+        record: &AgentRecord,
+        provider_home: PathBuf,
+        agent_env: BTreeMap<String, String>,
+        admitted: Option<&SendAck>,
     ) -> Result<PreparedCodec> {
         tokio::fs::create_dir_all(&provider_home)
             .await
@@ -2032,7 +2140,9 @@ impl ProviderRuns {
         crate::durable_timeline::configure_claude_fresh(record, &mut spec).await?;
         // Bound concurrent cold-starts only across local process spawn + handshake;
         // never hold a startup slot while waiting for upstream LLM responses.
-        let startup_permit = self.acquire_startup(&record.provider).await?;
+        let startup_permit = self
+            .begin_handshake(&record.provider, spec.resume.is_some(), admitted)
+            .await?;
         let mut handle = ProviderRegistry::new().spawn(spec).await.map_err(|error| {
             self.startup_error(
                 &record.provider,
@@ -2070,6 +2180,8 @@ impl ProviderRuns {
         .await;
         if !matches!(ready, Ok(Ok(()))) {
             use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
+            // Joining the failed process can outlast the receipt deadline.
+            SendAck::startup_failed(admitted);
             let fallback = match ready {
                 Err(_) => StartupFailure::new(
                     StartupCategory::Timeout,
@@ -2089,10 +2201,12 @@ impl ProviderRuns {
         // Ready ends the cold start. A pending history read has its own
         // deadline and must not starve unrelated sends of startup capacity.
         drop(startup_permit);
+        SendAck::committed(admitted, SendPhase::Admitted("session_validation"));
         if matches!(kind, ProviderKind::Codex | ProviderKind::Claude)
             && record.extra.contains_key("providerResume")
             && let Err(error) = self.inner.timeline.settle_rewind(&record.id, &handle).await
         {
+            SendAck::startup_failed(admitted);
             let _ = handle.close().await;
             return Err(error);
         }

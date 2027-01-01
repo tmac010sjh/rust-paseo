@@ -415,6 +415,26 @@ rust-paseo logs <agent-id> --follow --since 2026-12-25T00:00:00Z --filter error
 
 ### 6.4 Sending Follow-Ups, Stopping, Archiving & Importing
 
+`send --no-wait` waits for daemon acknowledgement and skips waiting for the agent to finish. Connection, lookups and acknowledgement share a 25-second budget. The CLI does not retry automatically.
+
+- On compatible daemons, if provider startup is still pending after at most 20 seconds, the CLI can return `admitted` (saved to the timeline) or `queued` (saved to the queue) with a `messageId`. Check the queue and timeline for that ID to see whether startup succeeded. Do not resend on the strength of a pending startup alone.
+- `SEND_ADMISSION_TIMEOUT` means this request expired before the daemon admitted the message. The error identifies the stage, such as `agent_lock` or `process_admission`.
+- If `SEND_ACK_TIMEOUT` includes a `messageId`, delivery is uncertain. A `queue_write` or `timeline_write` may finish after the CLI exits. Check the agent's queue and timeline for that ID before resending.
+
+When the daemon reaches the acknowledgement deadline, look for `agent_send_ack` in `daemon.log`. Match the agent and request IDs, then check the phase, time in that phase (`phase_ms`), total elapsed time (`elapsed_ms`) and outcome. After saving the message, the daemon may still be saving provider session information (`resume_write`), submitting the prompt to the provider adapter (`prompt_submit`), waiting for first-turn confirmation (`first_turn`), or recording the confirmation (`confirmation_write`). If startup already failed and cleanup is pending (`failure_cleanup`), the CLI reports that failure.
+
+If work continues past the deadline, the daemon keeps the agent lock. Match subsequent events to `agent_send_ack` by agent ID and request ID. A request withdrawn while waiting for the lock has no follow-up event.
+
+- If the send is still pending after 30 seconds, `agent_send_pending` records the current phase and its duration once. The daemon measures this interval from dispatch. A caller's timeout may start earlier, during connection or lookup. Logging this event leaves the send running without a second reply.
+- When the work finishes, `agent_send_finished` reports the longest phase and its full duration (`phase`, `phase_ms`), total send time (`elapsed_ms`) and final outcome. An `accepted` send can still have a running agent.
+
+If a later `stop` waits at `agent_lock`, compare its timestamps with the send events for the same agent. Each command has its own request ID. On older daemons that log only `agent_stop`, the lock wait alone cannot identify which step delayed the send.
+
+- For a direct send, the daemon waits for process capacity (`process_admission`) before saving the message. After saving it, the daemon prepares the provider (`provider_prepare`), including checking Pi's session file. At `startup_queue` the message is already durable and the daemon is waiting for a startup slot. It has yet to launch the new process.
+- A new session uses `provider_handshake` and a restored session uses `resume_handshake`. These phases include process startup and the initial exchange, such as Pi's `get_state` or Codex's `thread/resume`.
+- `session_validation` covers checks after the handshake, including Pi session identity and file validation. If the daemon detects a failure before the acknowledgement deadline, the CLI reports it even while the daemon is still closing the session.
+- During `prompt_submit`, Pi may still be writing to the process pipe, or the Codex adapter may still be queuing the command. Once that write or enqueue completes, the daemon enters `first_turn` to wait for provider confirmation.
+
 ```bash
 # Send a follow-up prompt (positional, --prompt, or --prompt-file)
 rust-paseo send <agent-id> "Now add regression tests for the edge case"

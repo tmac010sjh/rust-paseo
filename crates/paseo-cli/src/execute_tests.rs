@@ -1288,6 +1288,145 @@ async fn execute_dispatches_daemon_commands_and_status_states() {
     );
 }
 
+#[tokio::test(start_paused = true)]
+async fn no_wait_send_shares_one_deadline_across_lookups_and_acknowledgement() {
+    let start = Instant::now();
+    let deadline = Some(start + SEND_ACK_BUDGET);
+    let delayed = |seconds| async move {
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        Ok(())
+    };
+    SendPhase::ResolveAgent
+        .until(deadline, delayed(12))
+        .await
+        .unwrap();
+    SendPhase::ResolveSender
+        .until(deadline, delayed(8))
+        .await
+        .unwrap();
+    let error = SendPhase::SendMessage("offline-id")
+        .until(deadline, delayed(12))
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "SEND_ACK_TIMEOUT");
+    let details = error.details.unwrap();
+    assert!(details.contains("messageId=offline-id"));
+    assert!(details.contains("outcome unknown"));
+    assert!(start.elapsed() >= SEND_ACK_BUDGET && start.elapsed() < Duration::from_secs(30));
+
+    // Ordinary sends and structured retries retain the provider startup budget.
+    SendPhase::SendMessage("waiting")
+        .until(None, delayed(31))
+        .await
+        .unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_wait_send_never_starts_a_write_after_a_lookup_timeout() {
+    for (step, label) in [
+        (SendPhase::ResolveAgent, "resolve_agent"),
+        (SendPhase::ResolveSender, "resolve_sender"),
+    ] {
+        let deadline = Some(Instant::now() + SEND_ACK_BUDGET);
+        let error = step
+            .until::<()>(deadline, std::future::pending())
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, "SEND_ACK_TIMEOUT");
+        let details = error.details.unwrap();
+        assert!(details.contains(label) && details.contains("not sent"));
+        assert!(!details.contains("messageId"));
+        let expired = SendPhase::SendMessage("unused")
+            .until::<()>(deadline, async { panic!("expired request was polled") })
+            .await
+            .unwrap_err();
+        assert!(expired.details.unwrap().contains("not sent"));
+    }
+}
+
+#[tokio::test]
+async fn no_wait_send_distinguishes_unconfirmed_writes_from_admission_timeouts() {
+    let _guard = crate::test_env_lock().lock().await;
+    unsafe { std::env::remove_var("PASEO_AGENT_ID") };
+    let home = tempfile::tempdir().unwrap();
+    let (target, peer) = scripted_peer_with_info(
+        json!({"status":"server_info","features":{"sendAckTimeout":true}}),
+        vec![
+            (
+                "send_agent_message_request",
+                "rpc_error",
+                json!({"code":"SEND_ACK_TIMEOUT","error":"Timed out at timeline_write"}),
+            ),
+            (
+                "send_agent_message_request",
+                "rpc_error",
+                json!({"code":"SEND_ADMISSION_TIMEOUT","error":"Timed out at agent_lock"}),
+            ),
+        ],
+    )
+    .await;
+    let mut client = Client::connect(&target, home.path()).await.unwrap();
+    let deadline = Some(Instant::now() + SEND_ACK_BUDGET);
+    let unknown = send(
+        &mut client,
+        "id",
+        "offline-input".into(),
+        &[],
+        None,
+        deadline,
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(unknown.code, "SEND_ACK_TIMEOUT");
+    assert!(unknown.message.contains("timeline_write"));
+    let rejected = send(&mut client, "id", "second".into(), &[], None, deadline)
+        .await
+        .unwrap_err();
+    assert_eq!(rejected.code, "SEND_ADMISSION_TIMEOUT");
+    assert!(rejected.details.is_none());
+    let observed = peer.await.unwrap();
+    let id = observed[0]["messageId"].as_str().unwrap();
+    let details = unknown.details.unwrap();
+    assert!(details.contains(&format!("messageId={id}")));
+    assert!(!details.contains("offline-input"));
+}
+
+#[tokio::test]
+async fn no_wait_send_negotiates_the_remaining_budget_and_requires_a_pending_message_id() {
+    let _guard = crate::test_env_lock().lock().await;
+    unsafe { std::env::remove_var("PASEO_AGENT_ID") };
+    let home = tempfile::tempdir().unwrap();
+    let (target, peer) = scripted_peer_with_info(
+        json!({"status":"server_info","features":{"sendAckTimeout":true}}),
+        vec![
+            (
+                "send_agent_message_request",
+                "send_agent_message_response",
+                json!({"agentId":"id","accepted":true,"startupPending":true}),
+            ),
+            (
+                "send_agent_message_request",
+                "send_agent_message_response",
+                json!({"agentId":"id","accepted":true}),
+            ),
+        ],
+    )
+    .await;
+    let mut client = Client::connect(&target, home.path()).await.unwrap();
+    let deadline = Some(Instant::now() + Duration::from_secs(7));
+    let error = send(&mut client, "id", "first".into(), &[], None, deadline)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code, "PROTOCOL_ERROR");
+    send(&mut client, "id", "second".into(), &[], None, None)
+        .await
+        .unwrap();
+    let observed = peer.await.unwrap();
+    let budget = observed[0]["sendAckTimeoutMs"].as_u64().unwrap();
+    assert!((1..=5_000).contains(&budget));
+    assert!(observed[1].get("sendAckTimeoutMs").is_none());
+}
+
 #[tokio::test]
 async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
     let auth_home = tempfile::tempdir().unwrap();
@@ -1356,6 +1495,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
         .unwrap();
         let observed = peer.await.unwrap();
         assert_eq!(observed[1]["text"], "hello");
+        assert!(observed[1].get("sendAckTimeoutMs").is_none());
         assert_eq!(observed[1]["activeTurnBehavior"], "steer");
         assert_eq!(observed[1]["images"][0]["mimeType"], "image/png");
         assert!(observed[1]["sourceAgentId"].is_null());

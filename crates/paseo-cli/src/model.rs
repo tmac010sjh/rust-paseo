@@ -266,14 +266,24 @@ fn abbreviate_home(cwd: &str, home: &str) -> String {
 }
 
 pub fn send_no_wait_summary(agent_id: &str, receipt: &Value) -> Value {
-    let queued = receipt.get("deliveryStatus").and_then(Value::as_str) == Some("queued");
-    let mut result = json!({
-        "agentId": agent_id,
-        "status": receipt.get("deliveryStatus").filter(|v| !v.is_null()).cloned().unwrap_or(json!("sent")),
-        "message": if queued {
-            receipt.get("guidance").filter(|v| !v.is_null()).cloned().unwrap_or(json!("Message queued for delivery after the current turn ends"))
-        } else { json!("Message sent, not waiting for completion") },
-    });
+    let pending = receipt["startupPending"] == true && receipt["messageId"].is_string();
+    let status =
+        receipt["deliveryStatus"]
+            .as_str()
+            .unwrap_or(if pending { "admitted" } else { "sent" });
+    let message = if pending {
+        "Message admitted. Provider startup is pending. Check the queue and timeline for the outcome."
+    } else if status == "queued" {
+        receipt["guidance"]
+            .as_str()
+            .unwrap_or("Message queued for delivery after the current turn ends")
+    } else {
+        "Message sent, not waiting for completion"
+    };
+    let mut result = json!({"agentId":agent_id, "status":status, "message":message});
+    if pending {
+        result["messageId"] = receipt["messageId"].clone();
+    }
     if let Some(behavior) = receipt
         .get("activeTurnBehavior")
         .filter(|v| v.as_str().is_some_and(|s| !s.is_empty()))
