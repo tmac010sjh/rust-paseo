@@ -12,9 +12,8 @@ use std::{
 
 use paseo_protocol::host_operator::{MessageOrigin, delivery::MarkedDelivery};
 use paseo_providers::{
-    AgentProvider, CodecEvent, Command, PermissionDecision, PiProvider, PiSession, PiTurn,
-    ProviderKind, ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle, SessionSpec,
-    TurnOutcome,
+    CodecEvent, Command, PermissionDecision, PiProvider, PiSession, PiTurn, ProviderKind,
+    ProviderLimits, ProviderRegistry, SessionConfig, SessionHandle, SessionSpec, TurnOutcome,
 };
 use paseo_storage::{AgentRecord, Storage, request_fingerprint};
 use serde_json::{Value, json};
@@ -33,9 +32,13 @@ use crate::{
     durable_timeline::{DurableTimeline, RUN_TEXT_BYTES, RUN_TEXT_ROWS},
     manager::RunToken,
     provider_modes::parse_permission_mode,
-    resource_locks::ResourceLocks,
+    resource_locks::{ResourceLocks, ResourceTable},
     sharded::ShardedIndex,
 };
+
+#[path = "launch_control.rs"]
+mod launch_control;
+use launch_control::{LaunchState, START_CANCELED};
 
 #[path = "provider_startup.rs"]
 pub(crate) mod startup;
@@ -487,6 +490,7 @@ struct ProviderRunsInner {
     storage: Storage,
     timeline: Arc<DurableTimeline>,
     agent_locks: Arc<ResourceLocks>,
+    launches: ResourceTable<watch::Sender<LaunchState>>,
     config: ProviderLaunchConfig,
     supervisor: Option<paseo_providers::ProcessSupervisor>,
     processes: Arc<Semaphore>,
@@ -537,6 +541,7 @@ impl ProviderRuns {
                 storage,
                 timeline,
                 agent_locks,
+                launches: ResourceTable::default(),
                 processes: Arc::new(Semaphore::new(config.max_processes)),
                 admission: Arc::new(AdmissionLedger {
                     limit: config.max_processes,
@@ -958,7 +963,7 @@ impl ProviderRuns {
             return Err(DispatchError::conflict("Agent is archived"));
         }
         SendAck::before(ack, SendPhase::Waiting("process_admission"))?;
-        let permit = self.acquire_process().await?;
+        let permit = self.wait_for_launch(id, self.acquire_process()).await?;
         // A pending rewind blocks begin_run: resume and settle before admitting
         // the next receipt, then reuse that same native session for the send.
         SendAck::before(ack, SendPhase::Waiting("rewind_control"))?;
@@ -1012,6 +1017,9 @@ impl ProviderRuns {
         .await;
         let provider = match launched {
             Ok(provider) => provider,
+            // PendingLaunch fences cancellation to the admitted turn. The stop
+            // owner also waits for timeline cancellation before acknowledging.
+            Err(error) if error.code == START_CANCELED => return Err(error),
             Err(error) => {
                 let error = self.ensure_startup_error(&record.provider, error);
                 if ack.is_some() {
@@ -1076,6 +1084,10 @@ impl ProviderRuns {
                 turn.fingerprint.clone(),
             ));
         }
+        // Process admission can precede a slow control read or session recovery.
+        // Recheck before committing the receipt, never race the durable write.
+        let state = self.inner.launches.get(id.clone()).await;
+        state.borrow().check()?;
         let launch = PendingLaunch {
             turn_id,
             agent_id: id.clone(),
@@ -1750,15 +1762,22 @@ impl ProviderRuns {
             // Pi can block writing the prompt before it returns a turn to observe.
             SendAck::committed(ack, SendPhase::Admitted("prompt_submit"));
             let first_turn = Instant::now();
-            let accepted = async {
+            let admission = async {
                 let mut turn = prepared.session.send(text).await?;
                 SendAck::committed(ack, SendPhase::Admitted("first_turn"));
                 timeout(self.inner.config.startup_timeout, turn.wait_started())
                     .await
                     .map_err(|_| paseo_providers::ProviderError::Timeout)??;
                 Ok(turn)
-            }
-            .await;
+            };
+            let accepted = tokio::select! {
+                biased;
+                error = self.launch_interrupted(&record.id) => {
+                    let _ = prepared.session.close().await;
+                    return Err(error);
+                }
+                result = admission => result,
+            };
             let turn = match accepted {
                 Ok(turn) => turn,
                 Err(error) => {
@@ -1795,48 +1814,50 @@ impl ProviderRuns {
         }
         SendAck::committed(ack, SendPhase::Admitted("prompt_submit"));
         let first_turn = Instant::now();
-        if let Err(error) = prepared
-            .handle
-            .send(Command::Send {
-                turn_id: turn_id.into(),
-                text: text.into(),
-            })
+        let admission = async {
+            prepared
+                .handle
+                .send(Command::Send {
+                    turn_id: turn_id.into(),
+                    text: text.into(),
+                })
+                .await?;
+            SendAck::committed(ack, SendPhase::Admitted("first_turn"));
+            timeout(
+                self.inner.config.startup_timeout,
+                prepared.handle.wait_turn_started(turn_id),
+            )
             .await
-        {
-            SendAck::startup_failed(ack);
-            let fallback = paseo_providers::startup::StartupFailure::codec(
-                &error,
-                paseo_providers::startup::StartupStage::FirstTurn,
-            );
-            let failure =
-                startup::codec_failure(&mut prepared.handle, fallback, first_turn.elapsed()).await;
-            return Err(self.startup_error(&record.provider, failure));
-        }
-        // The codec has queued the command. Native admission is still pending.
-        SendAck::committed(ack, SendPhase::Admitted("first_turn"));
-        let accepted = timeout(
-            self.inner.config.startup_timeout,
-            prepared.handle.wait_turn_started(turn_id),
-        )
-        .await;
+            .unwrap_or(Err(paseo_providers::CodecError::Timeout("first turn")))
+        };
+        let accepted = tokio::select! {
+            biased;
+            error = self.launch_interrupted(&record.id) => Err(error),
+            result = admission => Ok(result),
+        };
         let elapsed = first_turn.elapsed();
         // Never keep a timed-out process group alive behind a durable identity
         // write. The watch still owns the final observations after the join.
-        let failure =
-            match accepted.unwrap_or(Err(paseo_providers::CodecError::Timeout("first turn"))) {
-                Ok(()) => {
-                    SendAck::committed(ack, SendPhase::Admitted("confirmation_write"));
-                    None
-                }
-                Err(error) => {
-                    SendAck::startup_failed(ack);
-                    let fallback = paseo_providers::startup::StartupFailure::codec(
-                        &error,
-                        paseo_providers::startup::StartupStage::FirstTurn,
-                    );
-                    Some(startup::codec_failure(&mut prepared.handle, fallback, elapsed).await)
-                }
-            };
+        let admission = match accepted {
+            Err(error) => {
+                prepared.handle.events.close();
+                let _ = prepared.handle.close().await;
+                Err(error)
+            }
+            Ok(Ok(())) => {
+                SendAck::committed(ack, SendPhase::Admitted("confirmation_write"));
+                Ok(())
+            }
+            Ok(Err(error)) => {
+                SendAck::startup_failed(ack);
+                let fallback = paseo_providers::startup::StartupFailure::codec(
+                    &error,
+                    paseo_providers::startup::StartupStage::FirstTurn,
+                );
+                let failure = startup::codec_failure(&mut prepared.handle, fallback, elapsed).await;
+                Err(self.startup_error(&record.provider, failure))
+            }
+        };
         // Claude may describe its native identity after Ready but before the
         // first prompt is accepted or rejected. Preserve that real handle even
         // when the target cannot start, without consuming or losing its events.
@@ -1869,9 +1890,7 @@ impl ProviderRuns {
             let _ = prepared.handle.close().await;
             return Err(error);
         }
-        if let Some(failure) = failure {
-            return Err(self.startup_error(&record.provider, failure));
-        }
+        admission?;
         Ok(RunningProvider::Codec(prepared.handle))
     }
 
@@ -1978,17 +1997,27 @@ impl ProviderRuns {
         // Bound concurrent cold-starts only across local process spawn + RPC handshake;
         // never hold a startup slot across upstream network waits in send_prepared().
         let startup_permit = self
-            .begin_handshake(&record.provider, resume.is_some(), admitted)
-            .await?;
-        let mut session = provider.open_session(config).await.map_err(|error| {
-            self.startup_error(
-                &record.provider,
-                paseo_providers::startup::StartupFailure::pi(
-                    &error,
-                    paseo_providers::startup::StartupStage::Handshake,
-                ),
+            .wait_for_launch(
+                &record.id,
+                self.begin_handshake(&record.provider, resume.is_some(), admitted),
             )
-        })?;
+            .await?;
+        let opened = provider
+            .open_session_until(config, self.launch_interrupted(&record.id))
+            .await
+            .map_err(|error| {
+                self.startup_error(
+                    &record.provider,
+                    paseo_providers::startup::StartupFailure::pi(
+                        &error,
+                        paseo_providers::startup::StartupStage::Handshake,
+                    ),
+                )
+            })?;
+        let mut session = match opened {
+            std::ops::ControlFlow::Continue(session) => session,
+            std::ops::ControlFlow::Break(error) => return Err(error),
+        };
         // get_state is complete. File sync and rewind reconciliation can each
         // block independently; only the long-lived process permit belongs there.
         drop(startup_permit);
@@ -2141,7 +2170,10 @@ impl ProviderRuns {
         // Bound concurrent cold-starts only across local process spawn + handshake;
         // never hold a startup slot while waiting for upstream LLM responses.
         let startup_permit = self
-            .begin_handshake(&record.provider, spec.resume.is_some(), admitted)
+            .wait_for_launch(
+                &record.id,
+                self.begin_handshake(&record.provider, spec.resume.is_some(), admitted),
+            )
             .await?;
         let mut handle = ProviderRegistry::new().spawn(spec).await.map_err(|error| {
             self.startup_error(
@@ -2165,7 +2197,7 @@ impl ProviderRuns {
             .startup_timeout
             .saturating_add(self.inner.config.shutdown_timeout)
             .saturating_add(Duration::from_millis(250));
-        let ready = timeout(report_budget, async {
+        let waiting = timeout(report_budget, async {
             loop {
                 match handle.events.recv().await {
                     Some(CodecEvent::Ready) => return Ok(()),
@@ -2176,8 +2208,16 @@ impl ProviderRuns {
                     _ => return Err("Provider handshake failed".to_owned()),
                 }
             }
-        })
-        .await;
+        });
+        let ready = tokio::select! {
+            biased;
+            error = self.launch_interrupted(&record.id) => {
+                handle.events.close();
+                let _ = handle.close().await;
+                return Err(error);
+            }
+            result = waiting => result,
+        };
         if !matches!(ready, Ok(Ok(()))) {
             use paseo_providers::startup::{StartupCategory, StartupFailure, StartupStage};
             // Joining the failed process can outlast the receipt deadline.

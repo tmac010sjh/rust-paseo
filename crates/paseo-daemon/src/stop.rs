@@ -116,12 +116,14 @@ impl SessionDispatcher {
     async fn stop_agent_inner(&self, request: &Value, trace: &StopTrace) -> Result<Value> {
         let id = text(request, "agentId")?;
         let deadline = trace.0.started + STOP_BUDGET;
-        // A timed-out lock waiter has no mutation to execute later.
-        let guard = timeout_at(deadline, self.agent_locks.lock(id.to_owned()))
+        // Wake a pending first turn before waiting for its lock. Only the
+        // admitted owner below can mutate the queue or stop a registered run.
+        let guard = self
+            .providers
+            .lock_for_stop(id, deadline)
             .await
-            .map_err(|_| trace.timeout())?;
-        // timeout_at polls the lock first when both it and the timer are ready.
-        // Don't let an expired stop start cleanup and hold up a queued send.
+            .ok_or_else(|| trace.timeout())?;
+        // Reject late guards before admitting cleanup, including after runtime stalls.
         if Instant::now() >= deadline {
             return Err(trace.timeout());
         }

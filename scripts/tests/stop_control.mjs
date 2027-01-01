@@ -84,7 +84,7 @@ async function connect(endpoint, token) {
       try { return await response; } finally { clearTimeout(timer); }
     } };
 }
-function cli(args, milliseconds = 15000) {
+function cli(args, { milliseconds = 15000, peerPid } = {}) {
   const started = performance.now();
   const child = spawn(binary, ['--home', home, '--json', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   children.add(child);
@@ -94,9 +94,14 @@ function cli(args, milliseconds = 15000) {
   const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, milliseconds);
   return new Promise((resolve, reject) => {
     child.on('error', reject);
+    // Output pipes may close later. Sample before any extra cleanup can run.
+    let peerGone;
+    if (peerPid !== undefined) {
+      child.once('exit', () => { peerGone = !existsSync(`/proc/${peerPid}`); });
+    }
     child.on('close', code => {
       clearTimeout(timer); children.delete(child);
-      resolve({ code: timedOut ? 124 : code, elapsed_ms: Math.round(performance.now() - started),
+      resolve({ code: timedOut ? 124 : code, peerGone, elapsed_ms: Math.round(performance.now() - started),
         stdout_bytes: Buffer.byteLength(stdout), stderr_bytes: Buffer.byteLength(stderr),
         data: stdout ? JSON.parse(stdout) : null, error: stderr ? JSON.parse(stderr).error : null });
     });
@@ -109,6 +114,12 @@ function confirmed(result) {
 function distribution(values) {
   values.sort((a, b) => a - b);
   return { p50_ms: values[Math.floor(values.length / 2)], max_ms: values.at(-1) };
+}
+async function shutdownDaemon() {
+  if (!daemon || daemon.exitCode !== null || daemon.signalCode !== null) return;
+  daemon.kill('SIGTERM');
+  const escalation = setTimeout(() => daemon.kill('SIGKILL'), 18000);
+  try { await daemonExited; } finally { clearTimeout(escalation); }
 }
 try {
   daemon = spawn(binary, ['--home', home, '--json', 'daemon', 'start', '--foreground', '--listen', '127.0.0.1:0'],
@@ -145,8 +156,9 @@ try {
   await until(async () => (await rows()).filter(row => row.kind === 'descendant').length === 10);
   const slowId = await create('pi');
   const sending = control.rpc({ ...send(slowId), text: 'slow-start' });
-  await until(async () => (await rows()).some(row => row.kind === 'waiting_start'));
-  const slowStop = cli(['stop', slowId]);
+  const waiting = await until(async () => (await rows()).find(row => row.kind === 'waiting_start'));
+  assert(Number.isInteger(waiting.pid) && waiting.pid > 0);
+  const slowStop = cli(['stop', slowId], { peerPid: waiting.pid });
   const stops = ids.flatMap(id => [cli(['stop', id]), cli(['stop', id])]);
   const controls = Promise.all(Array.from({ length: 50 }, async () => {
     const started = performance.now();
@@ -162,23 +174,31 @@ try {
   report.stop = distribution(stopResults.map(row => row.elapsed_ms));
   report.control = distribution(controlResults);
   assert(report.control.max_ms < 2000, 'control requests starved behind stops');
-  report.slow = { exit_code: slow.code, elapsed_ms: slow.elapsed_ms, stdout_bytes: slow.stdout_bytes,
-    stderr_bytes: slow.stderr_bytes, error_code: slow.error?.code ?? null };
+  report.slow = { exit_code: slow.code, elapsed_ms: slow.elapsed_ms, peer_gone_at_exit: slow.peerGone,
+    stdout_bytes: slow.stdout_bytes, stderr_bytes: slow.stderr_bytes, error_code: slow.error?.code ?? null };
   if (expectation === 'baseline') {
     assert.equal(slow.code, 124, 'baseline must reproduce caller deadline');
     assert.equal(slow.stdout_bytes + slow.stderr_bytes, 0);
+    await writeFile(join(home, 'start-gate'), 'go');
+    await sending;
+    confirmed(await cli(['stop', slowId]));
   } else {
-    assert.equal(slow.code, 1);
-    assert.equal(slow.error.code, 'STOP_TIMEOUT');
-    assert(slow.error.message.includes('agent_lock'));
-    assert(slow.elapsed_ms < 15000);
+    confirmed(slow);
+    assert.deepEqual(slow.data.agentIds, [slowId]);
+    assert(slow.peerGone, 'first stop acknowledged a live provider');
+    const interrupted = await sending;
+    assert.equal(interrupted.payload.agentId, slowId);
+    assert.equal(interrupted.payload.accepted, false);
+    assert.match(interrupted.payload.error, /stop/);
   }
-  await writeFile(join(home, 'start-gate'), 'go');
-  await sending;
-  confirmed(await cli(['stop', slowId]));
   const pids = (await rows()).filter(row => ['spawn', 'descendant'].includes(row.kind)).map(row => row.pid);
   for (const pid of pids) assert(!existsSync(`/proc/${pid}`), `acknowledged provider PID ${pid} still exists`);
   report.confirmed_gone_pids = pids.length;
+  // Check reaping while the daemon is still alive, then drain its async log
+  // writer before parsing the last JSON line.
+  control.close();
+  await shutdownDaemon();
+  assert.equal(daemon.exitCode, 0, 'daemon did not shut down cleanly');
   const trace = (await readFile(join(home, 'daemon.log'), 'utf8')).trim().split('\n')
     .map(JSON.parse).filter(row => row.event === 'agent_stop');
   report.stop_trace_events = trace.length;
@@ -187,7 +207,11 @@ try {
     phase: row.phase, phase_ms: row.phase_ms, elapsed_ms: row.elapsed_ms,
   }));
   if (expectation === 'fixed') {
-    assert(report.stop_trace_timeouts.some(row => row.phase === 'agent_lock'));
+    assert.equal(report.stop_trace_timeouts.length, 0);
+    const slowTrace = trace.filter(row => row.agent_id === slowId);
+    assert.equal(new Set(slowTrace.map(row => row.request_id)).size, 1);
+    assert(slowTrace.some(row => row.phase === 'agent_lock' && row.outcome === 'phase_complete'));
+    assert(slowTrace.some(row => row.phase === 'complete' && row.outcome === 'success'));
     assert(report.stop_trace_phases.includes('provider_join') && report.stop_trace_phases.includes('complete'));
     assert(trace.every(row => row.request_id.startsWith('cli-') && row.agent_id
       && Number.isInteger(row.elapsed_ms) && Number.isInteger(row.phase_ms)));
@@ -196,12 +220,7 @@ try {
 } finally {
   for (const socket of sockets) socket.close();
   for (const child of children) child.kill('SIGKILL');
-  if (daemon && daemon.exitCode === null) {
-    daemon.kill('SIGTERM');
-    const escalation = setTimeout(() => daemon.kill('SIGKILL'), 18000);
-    await daemonExited;
-    clearTimeout(escalation);
-  }
+  await shutdownDaemon();
   // Credential-bearing temporary homes are never copied into evidence.
   await rm(home, { recursive: true, force: true });
   await writeFile(resolve(outputArg), `${JSON.stringify(report, null, 2)}\n`);

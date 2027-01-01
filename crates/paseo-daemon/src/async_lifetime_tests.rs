@@ -438,6 +438,45 @@ async fn shutdown_before_late_registration() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_interrupts_first_turn_admission_and_preserves_the_receipt() {
+    let mut case = Replay::open().await;
+    let send = case.send("pending", "before-start", "interrupt");
+    let _gate = timeout(Duration::from_secs(5), case.gate("before-start"))
+        .await
+        .unwrap();
+    let turn = case.event("turn_started").await;
+    // Keep the native acknowledgement blocked past stop. The provider's own
+    // startup timeout is five seconds, so waiting for it cannot pass this test.
+    timeout(Duration::from_secs(3), case.cancel())
+        .await
+        .expect("stop waited for first-turn admission under the agent lock");
+    let response = send.await.unwrap();
+    assert_eq!(response["payload"]["accepted"], false, "{response}");
+    assert!(
+        response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("stop")
+    );
+    assert_eq!(case.event("turn_canceled").await, turn);
+    case.settled(1).await;
+
+    let replay = case
+        .send("pending", "before-start", "interrupt")
+        .await
+        .unwrap();
+    assert_eq!(replay["payload"]["messageId"], "pending");
+    assert!(replay["payload"]["guidance"].is_string());
+    let fresh = case.send("fresh", "fresh", "interrupt").await.unwrap();
+    assert_eq!(fresh["payload"]["accepted"], true);
+    let next = case.event("turn_started").await;
+    assert_ne!(next, turn);
+    assert_eq!(case.event("turn_completed").await, next);
+    case.settled(2).await;
+    case.f.dispatcher.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dropped_start_after_begin() {
     eprintln!("seed=8 order=begin>prompt>abort-rpc>cancel>reuse");
     timeout(Duration::from_secs(12), async {
@@ -491,3 +530,209 @@ mod queue_write_retry_tests;
 
 #[path = "steer_capacity_tests.rs"]
 mod steer_capacity_tests;
+
+#[tokio::test]
+async fn send_lock_timeout_leaves_no_late_message_or_stop_intent() {
+    use futures_util::poll;
+    let case = Replay::open().await;
+    let f = &case.f;
+    let guard = f.runs.inner.agent_locks.lock(f.agent.clone()).await;
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut stop = Box::pin(f.runs.lock_for_stop(&f.agent, deadline));
+    assert!(poll!(&mut stop).is_pending());
+    let mut duplicate = Box::pin(f.runs.lock_for_stop(&f.agent, deadline));
+    assert!(poll!(&mut duplicate).is_pending());
+    drop(stop);
+    assert_eq!(
+        f.runs.launch_interrupted(&f.agent).await.code,
+        START_CANCELED
+    );
+    drop(duplicate);
+
+    tokio::time::pause();
+    let request = json!({"type":"send_agent_message_request","requestId":"blocked",
+        "agentId":f.agent,"messageId":"held","text":"must never execute"});
+    let response = timeout(Duration::from_secs(6), f.dispatcher.dispatch(request))
+        .await
+        .unwrap();
+    tokio::time::resume();
+    assert_eq!(response["type"], "send_agent_message_response");
+    assert_eq!(response["payload"]["accepted"], false);
+    assert!(
+        response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("agent_lock")
+    );
+    drop(guard);
+    assert!(f.runs.launch_interrupted(&f.agent).now_or_never().is_none());
+    assert!(f.runs.queue().list(&f.agent).await.unwrap().is_empty());
+    assert!(
+        f.dispatcher
+            .storage()
+            .timelines
+            .tail(&f.agent, 1)
+            .await
+            .unwrap()
+            .rows
+            .is_empty()
+    );
+    assert_eq!(f.runs.admission_snapshot()["total_admitted"], 0);
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn send_lock_timeout_and_stop_reject_a_lock_granted_at_the_deadline() {
+    use futures_util::poll;
+    let f = Fixture::new("").await;
+    let runs = f.dispatcher.provider_runs();
+    let lock = runs.inner.agent_locks.get(f.agent.clone()).await;
+    for (request, seconds) in [
+        (
+            json!({"type":"send_agent_message_request","requestId":"late-send",
+            "agentId":f.agent,"messageId":"late","text":"must not run"}),
+            5,
+        ),
+        (
+            json!({"type":"cancel_agent_request","requestId":"late-stop","agentId":f.agent}),
+            8,
+        ),
+    ] {
+        let sending = request["type"] == "send_agent_message_request";
+        let guard = lock.lock().await;
+        tokio::time::pause();
+        let mut response = Box::pin(f.dispatcher.dispatch(request));
+        assert!(poll!(&mut response).is_pending());
+        // Do not poll the waiter until both the timer and the mutex are ready.
+        tokio::time::advance(Duration::from_secs(seconds)).await;
+        drop(guard);
+        let response = response.await;
+        tokio::time::resume();
+        let payload = &response["payload"];
+        assert!(
+            payload["error"]
+                .as_str()
+                .is_some_and(|message| message.contains("agent_lock")),
+            "{response}"
+        );
+        if sending {
+            assert_eq!(payload["accepted"], false);
+        } else {
+            assert_eq!(payload["code"], "STOP_TIMEOUT");
+        }
+        assert!(lock.try_lock().is_ok());
+        assert!(runs.launch_interrupted(&f.agent).now_or_never().is_none());
+    }
+    assert_eq!(runs.admission_snapshot()["total_admitted"], 0);
+    assert!(f.logs("spawn").await.is_empty());
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_interrupts_process_and_startup_queues_without_a_late_launch() {
+    timeout(Duration::from_secs(8), async {
+        for before_receipt in [true, false] {
+            let mut case = Replay::open().await;
+            let inner = &case.f.runs.inner;
+            let slots = if before_receipt {
+                &inner.processes
+            } else {
+                &inner.startup_processes
+            };
+            let held = slots.clone().try_acquire_owned().unwrap();
+            let send = case.send("blocked", "offline", "interrupt");
+            if before_receipt {
+                while case.f.runs.admission_snapshot()["queued"] == 0 {
+                    tokio::task::yield_now().await;
+                }
+            } else {
+                case.event("turn_started").await;
+            }
+            case.cancel().await;
+            let response = send.await.unwrap();
+            assert_eq!(response["payload"]["accepted"], false);
+            assert!(
+                response["payload"]["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("stop")
+            );
+            drop(held);
+            if !before_receipt {
+                case.event("turn_canceled").await;
+            }
+            let f = &case.f;
+            let page = f
+                .dispatcher
+                .storage()
+                .timelines
+                .tail(&f.agent, 5)
+                .await
+                .unwrap();
+            assert_eq!(page.rows.len(), usize::from(!before_receipt));
+            assert!(f.logs("spawn").await.is_empty());
+            assert_eq!(f.runs.admission_snapshot()["queued"], 0);
+            assert_eq!(f.runs.admission_snapshot()["inflight"], 0);
+            f.dispatcher.shutdown().await;
+        }
+    })
+    .await
+    .expect("stop was blocked by provider capacity");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stop_interrupts_native_handshake_and_joins_the_offline_peer() {
+    for (provider, fault) in [("pi", "pi-stall"), ("codex", "stall")] {
+        let f = Fixture::with_limit(1, fault).await;
+        let id = uuid::Uuid::new_v4().to_string();
+        let created = f
+            .dispatcher
+            .dispatch(json!({"type":"agent.create.request",
+            "requestId":"create-peer","agentId":id,
+            "config":{"provider":provider,"cwd":f._cwd.path()}}))
+            .await;
+        assert_eq!(created["type"], "agent.create.response");
+        let dispatcher = f.dispatcher.clone();
+        let request = json!({"type":"send_agent_message_request","requestId":"handshake",
+            "agentId":id,"messageId":"held","text":"offline"});
+        let send = tokio::spawn(async move { dispatcher.dispatch(request).await });
+        timeout(Duration::from_secs(5), async {
+            while f.logs("descendant").await.is_empty() {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("peer never entered handshake");
+        let stop = timeout(
+            Duration::from_secs(3),
+            f.dispatcher.dispatch(json!({
+                "type":"cancel_agent_request","requestId":"stop","agentId":id
+            })),
+        )
+        .await
+        .expect("stop waited for native handshake");
+        assert_eq!(stop["type"], "cancel_agent_response", "{stop}");
+        let sent = send.await.unwrap();
+        assert_eq!(sent["payload"]["accepted"], false, "{sent}");
+        assert!(sent["payload"]["error"].as_str().unwrap().contains("stop"));
+        assert!(f.logs("prompt").await.is_empty());
+        for kind in ["spawn", "descendant"] {
+            for row in f.logs(kind).await {
+                let pid = row["pid"].as_u64().unwrap();
+                assert!(
+                    !Path::new(&format!("/proc/{pid}")).exists(),
+                    "unreaped {kind}"
+                );
+            }
+        }
+        assert_eq!(
+            f.dispatcher.provider_runs().admission_snapshot()["inflight"],
+            0
+        );
+        assert_eq!(
+            f.dispatcher.storage().agents.get(&id).unwrap().last_status,
+            "idle"
+        );
+        f.dispatcher.shutdown().await;
+    }
+}

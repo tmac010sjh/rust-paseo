@@ -78,14 +78,16 @@ async fn expired_process_request_preserves_idle_state_and_creates_no_receipt_or_
     .await
     .expect("request never reached process admission");
     tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(29)).await;
+    // A send shares a shorter deadline across lock and provider waits.
+    // The underlying process queue still has its own 30 second ceiling.
+    tokio::time::advance(Duration::from_secs(10)).await;
     assert!(poll!(&mut request).is_pending());
-    tokio::time::advance(Duration::from_secs(1)).await;
+    tokio::time::advance(Duration::from_secs(10)).await;
     let response = request.await;
     tokio::time::resume();
     assert_eq!(
         response,
-        json!({"type":"send_agent_message_response","payload":{"requestId":"blocked","agentId":f.agent,"accepted":false,"error":"Provider admission deadline expired; retry"}})
+        json!({"type":"send_agent_message_response","payload":{"requestId":"blocked","agentId":f.agent,"accepted":false,"error":"Send deadline expired during provider startup; check the timeline before retrying"}})
     );
     drop(capacity);
     assert_eq!(
@@ -124,6 +126,52 @@ async fn expired_process_request_preserves_idle_state_and_creates_no_receipt_or_
     );
     assert!(runs.queue().list(&f.agent).await.unwrap().is_empty());
     assert!(!f.home.path().join("peer.jsonl").exists());
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn stop_after_process_admission_prevents_a_new_timeline_receipt() {
+    let f = Fixture::new("").await;
+    let runs = &f.runs;
+    let record = f.dispatcher.storage().agents.get(&f.agent).unwrap();
+    let guard = runs.inner.agent_locks.lock(f.agent.clone()).await;
+    let permit = runs.acquire_process().await.unwrap();
+    let mut stop = Box::pin(runs.lock_for_stop(&f.agent, Instant::now() + Duration::from_secs(8)));
+    assert!(poll!(&mut stop).is_pending());
+    let queued = QueuedTurn {
+        id: "pending".into(),
+        seq: 0,
+        enqueued_at: crate::dispatch::now(),
+        text: "offline".into(),
+        message_id: Some("pending".into()),
+        images: vec![],
+        fingerprint: "pending-input".into(),
+        sender: json!({"kind":"user"}),
+        held: false,
+        dispatching: false,
+        urgent: false,
+        provider_switch: None,
+        session_mode: None,
+    };
+    let Err(error) = runs.admit_batch(&record, &[queued]).await else {
+        panic!("stop arrived before admission but a turn was committed");
+    };
+    assert_eq!(error.code, START_CANCELED);
+    drop(permit);
+    drop(guard);
+    drop(stop.await.expect("stop should acquire the released lock"));
+    assert_eq!(runs.admission_snapshot()["inflight"], 0);
+    assert!(
+        f.dispatcher
+            .storage()
+            .timelines
+            .tail(&f.agent, 1)
+            .await
+            .unwrap()
+            .rows
+            .is_empty()
+    );
+    assert!(f.logs("spawn").await.is_empty());
     f.dispatcher.shutdown().await;
 }
 

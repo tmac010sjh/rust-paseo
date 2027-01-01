@@ -178,6 +178,29 @@ impl Fixture {
         let response = self.dispatcher.dispatch(send(id, "hang")).await;
         assert_eq!(response["payload"]["accepted"], true, "{response}");
     }
+    async fn assert_reusable_after_slow_start(&self, id: &str) {
+        assert_eq!(
+            success(
+                self.invoke(&["send", id, "hang", "--no-wait", "--json"])
+                    .await
+            )["status"],
+            "sent"
+        );
+        let children = self.records("descendant", 1).await;
+        assert_eq!(
+            success(self.invoke(&["stop", id, "--json"]).await)["stoppedCount"],
+            1
+        );
+        // Read the full prompt log after stop so a late competing send cannot
+        // slip past a snapshot taken at the first acknowledgement.
+        let prompts = self.records("prompt", 1).await;
+        assert_eq!(prompts.len(), 1);
+        assert_eq!(prompts[0]["text"], "hang");
+        let peers = self.records("spawn", 2).await;
+        assert_eq!(peers.len(), 2);
+        gone(&peers);
+        gone(&children);
+    }
     async fn finish(self) -> Vec<Value> {
         self.server.shutdown().await.unwrap();
         self.log.shutdown().await.unwrap();
@@ -474,86 +497,103 @@ async fn no_wait_send_after_stop_acknowledges_a_blocked_codex_resume_before_the_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn slow_start_returns_diagnostic_before_caller_deadline_and_retry_reaps() {
+async fn slow_start_is_interrupted_by_stop_before_the_native_ack() {
     let f = Fixture::new(false).await;
     let id = f.create("pi").await;
-    let dispatcher = f.dispatcher.clone();
-    let request = send(&id, "slow-start");
-    let sending = tokio::spawn(async move { dispatcher.dispatch(request).await });
-    f.records("waiting_start", 1).await;
+    std::fs::write(f.cwd.path().join("prompt.txt"), "slow-start").unwrap();
+    let mut send = f.command(&[
+        "send",
+        &id,
+        "--prompt-file",
+        "prompt.txt",
+        "--no-wait",
+        "--json",
+    ]);
+    let sending = tokio::spawn(async move { send.output().await.unwrap() });
+    let waiting = f.records("waiting_start", 1).await;
+    let probe = timeout(
+        Duration::from_secs(2),
+        f.invoke(&["inspect", &id, "--json"]),
+    )
+    .await
+    .expect("daemon control connection stalled behind send");
+    assert_eq!(success(probe)["Status"], "running");
+
+    // Keep the peer blocked until both CLI calls return. No retry or gate
+    // release should be needed to stop an unregistered native turn.
     let started = Instant::now();
-    let mut command = f.command(&["stop", &id, "--json"]);
-    let output = timeout(Duration::from_secs(15), async {
-        let control = async {
-            sleep(Duration::from_millis(50)).await;
-            let probe = timeout(
-                Duration::from_secs(2),
-                f.invoke(&["inspect", &id, "--json"]),
+    let (stopped, sent) = timeout(Duration::from_secs(8), async {
+        let stopped = f.invoke(&["stop", &id, "--json"]).await;
+        gone(&waiting);
+        (stopped, sending.await.unwrap())
+    })
+    .await
+    .expect("stop waited for the blocked native prompt");
+    eprintln!("slow-start stop_ms={}", started.elapsed().as_millis());
+    assert_eq!(success(stopped)["stoppedCount"], 1);
+    let error = failure(sent, "DAEMON_REQUEST_FAILED");
+    assert!(error["error"]["message"].as_str().unwrap().contains("stop"));
+    assert_eq!(
+        success(f.invoke(&["inspect", &id, "--json"]).await)["Status"],
+        "idle"
+    );
+    f.assert_reusable_after_slow_start(&id).await;
+    let logs = f.finish().await;
+    assert!(logs.iter().any(|row| row["event"] == "agent_stop"
+        && row["phase"] == "agent_lock"
+        && row["outcome"] == "phase_complete"));
+    assert!(
+        !logs
+            .iter()
+            .any(|row| row["event"] == "agent_stop" && row["outcome"] == "timeout")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn slow_start_send_returns_before_the_external_deadline_without_stop() {
+    let f = Fixture::new(false).await;
+    let id = f.create("pi").await;
+    let started = Instant::now();
+    let mut first = f.command(&["send", &id, "slow-start", "--no-wait", "--json"]);
+    let output = timeout(Duration::from_secs(30), async {
+        let blocked = async {
+            f.records("waiting_start", 1).await;
+            let second = timeout(
+                Duration::from_secs(8),
+                f.invoke(&["send", &id, "must not run", "--no-wait", "--json"]),
             )
             .await
-            .expect("daemon control connection stalled behind stop");
-            assert_eq!(success(probe)["Status"], "running");
+            .expect("second send stalled on the same agent lock");
+            let error = failure(second, "DAEMON_REQUEST_FAILED");
+            assert!(
+                error["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("agent_lock")
+            );
         };
-        let (output, ()) = tokio::join!(command.output(), control);
+        let (output, ()) = tokio::join!(first.output(), blocked);
         output
     })
-    .await;
-    let diagnostic_ms = started.elapsed().as_millis();
-    if output.is_err() {
-        // Also reap the baseline peer when demonstrating the pre-fix failure.
-        tokio::fs::write(f.home.path().join("start-gate"), b"go")
-            .await
-            .unwrap();
-        sending.await.unwrap();
-        f.dispatcher
-            .dispatch(
-                json!({"type":"cancel_agent_request","requestId":"baseline-cleanup","agentId":id}),
-            )
-            .await;
-        f.finish().await;
-        panic!(
-            "stop CLI exceeded caller deadline ({}ms) while daemon remained reachable",
-            diagnostic_ms
-        );
-    }
-    let error = failure(output.unwrap().unwrap(), "STOP_TIMEOUT");
-    assert!(diagnostic_ms < 15_000);
+    .await
+    .expect("send exceeded the caller deadline")
+    .unwrap();
+    eprintln!("slow-start send_ms={}", started.elapsed().as_millis());
+    let error = failure(output, "DAEMON_REQUEST_FAILED");
     assert!(
         error["error"]["message"]
             .as_str()
             .unwrap()
-            .contains("agent_lock"),
-        "{error}"
+            .contains("Send deadline expired")
     );
-    assert!(
-        error["error"]["details"]
-            .as_str()
-            .unwrap()
-            .contains("confirmedStopped=[]")
-    );
-    let ready = f.invoke(&["inspect", &id, "--json"]).await;
-    assert_eq!(success(ready)["Status"], "running");
-    // No late stop mutation may execute when the lock eventually opens.
-    tokio::fs::write(f.home.path().join("start-gate"), b"go")
-        .await
-        .unwrap();
-    assert_eq!(sending.await.unwrap()["payload"]["accepted"], true);
-    f.records("descendant", 1).await;
+    gone(&f.records("waiting_start", 1).await);
+    // An explicit stop here could hide a stale turn or discard a late send.
     assert_eq!(
         success(f.invoke(&["inspect", &id, "--json"]).await)["Status"],
-        "running"
+        "error"
     );
-    assert_eq!(
-        success(f.invoke(&["stop", &id, "--json"]).await)["stoppedCount"],
-        1
-    );
-    gone(&f.records("spawn", 1).await);
-    gone(&f.records("descendant", 1).await);
-    eprintln!("slow-start stop diagnostic_ms={diagnostic_ms}");
-    let logs = f.finish().await;
-    assert!(logs.iter().any(|row| row["event"] == "agent_stop"
-        && row["phase"] == "agent_lock"
-        && row["outcome"] == "timeout"));
+    f.assert_reusable_after_slow_start(&id).await;
+    f.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

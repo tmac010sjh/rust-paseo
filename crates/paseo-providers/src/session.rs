@@ -154,17 +154,27 @@ pub struct PiSession {
 }
 
 impl PiSession {
-    pub(crate) async fn open(
+    pub(crate) async fn open<T>(
         executable: PathBuf,
         config: SessionConfig,
         limits: ProviderLimits,
-    ) -> Result<Self, ProviderError> {
+        interrupt: impl Future<Output = T>,
+    ) -> Result<std::ops::ControlFlow<T, Self>, ProviderError> {
         let (mut session, initialized) = Self::start_open(executable, config, limits)?;
-        if let Err(error) = initialized.await.unwrap_or(Err(ProviderError::TaskStopped)) {
-            let _ = session.close().await;
-            return Err(error);
+        tokio::select! {
+            biased;
+            reason = interrupt => {
+                let _ = session.close().await;
+                Ok(std::ops::ControlFlow::Break(reason))
+            }
+            result = initialized => {
+                if let Err(error) = result.unwrap_or(Err(ProviderError::TaskStopped)) {
+                    let _ = session.close().await;
+                    return Err(error);
+                }
+                Ok(std::ops::ControlFlow::Continue(session))
+            }
         }
-        Ok(session)
     }
 
     fn start_open(

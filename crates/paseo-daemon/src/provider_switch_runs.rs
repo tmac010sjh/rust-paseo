@@ -247,7 +247,7 @@ impl ProviderRuns {
                 &serde_json::to_value(settings).expect("switch settings"),
             )?
         };
-        let permit = self.acquire_process().await?;
+        let permit = self.wait_for_launch(id, self.acquire_process()).await?;
         let prepared = if target.provider == "pi" {
             PreparedTarget::Pi(Box::new(self.prepare_pi(&target, retry.is_none()).await?))
         } else {
@@ -306,6 +306,12 @@ impl ProviderRuns {
             .await
         {
             Ok(provider) => provider,
+            Err(error) if error.code == START_CANCELED => {
+                return Err(DispatchError {
+                    code: "PROVIDER_SWITCH_START_FAILED",
+                    ..error
+                });
+            }
             Err(error) => {
                 // Keep the same safe correlation as the response. The marker is
                 // already committed, so dispatch must still return the target.

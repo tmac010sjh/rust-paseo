@@ -44,7 +44,7 @@ const COMMANDS: usize = 64;
 const COMMIT_ROWS: usize = 16;
 pub(crate) const RUN_TEXT_ROWS: usize = COMMIT_ROWS;
 pub(crate) const RUN_TEXT_BYTES: usize = EVENT_BYTES / 2;
-const LIVE_EVENTS: usize = 128;
+pub(crate) const LIVE_EVENTS: usize = 128;
 fn reader_capacity(cpus: usize) -> usize {
     cpus.saturating_mul(4).clamp(8, 64)
 }

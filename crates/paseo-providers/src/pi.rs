@@ -24,6 +24,22 @@ pub struct PiProvider {
 }
 
 impl PiProvider {
+    /// If interrupted during the RPC handshake, join the actor before handing
+    /// the interruption back to the caller, which still owns the process slot.
+    pub async fn open_session_until<T>(
+        &self,
+        config: SessionConfig,
+        interrupt: impl Future<Output = T>,
+    ) -> Result<std::ops::ControlFlow<T, crate::PiSession>, ProviderError> {
+        crate::PiSession::open(
+            self.executable.clone(),
+            config,
+            self.limits.clone(),
+            interrupt,
+        )
+        .await
+    }
+
     pub fn new(
         executable: impl Into<PathBuf>,
         catalog_config: SessionConfig,
@@ -80,7 +96,13 @@ impl AgentProvider for PiProvider {
     }
 
     async fn open_session(&self, config: SessionConfig) -> Result<crate::PiSession, ProviderError> {
-        crate::PiSession::open(self.executable.clone(), config, self.limits.clone()).await
+        match self
+            .open_session_until(config, std::future::pending::<std::convert::Infallible>())
+            .await?
+        {
+            std::ops::ControlFlow::Continue(session) => Ok(session),
+            std::ops::ControlFlow::Break(never) => match never {},
+        }
     }
 
     async fn catalog(&self) -> Result<Arc<ProviderCatalog>, ProviderError> {

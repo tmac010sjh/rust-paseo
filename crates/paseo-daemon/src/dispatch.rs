@@ -1155,10 +1155,9 @@ impl SessionDispatcher {
         let id = text(request, "requestId")?;
         let agent_id = text(request, "agentId")?;
         SendAck::before(ack, send_ack::Phase::Waiting("agent_lock"))?;
-        let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
         let result = self
             .providers
-            .send_with_receipt(request, active_turn_behaviors, ack)
+            .send_request(agent_id, request, active_turn_behaviors, ack)
             .await;
         // Ordinary starts retain the legacy receipt, including its omitted message ID.
         let payload = match result {
@@ -3011,7 +3010,7 @@ impl SessionDispatcher {
     async fn wait_for_finish(&self, request: &Value) -> Result<Value> {
         let req_id = text(request, "requestId")?;
         let agent_id = text(request, "agentId")?;
-        let Some(record) = self.storage().agents.get(agent_id) else {
+        if self.storage().agents.get(agent_id).is_none() {
             return Ok(reply(
                 "wait_for_finish_response",
                 json!({
@@ -3022,99 +3021,83 @@ impl SessionDispatcher {
                     "lastMessage": null,
                 }),
             ));
-        };
+        }
         // Subscribe BEFORE reading phase/permissions so we never miss a fast
         // completion or permission prompt emitted right after the state check.
         let mut live = self.timeline.subscribe(agent_id, None).await?;
-        if !self
-            .providers
-            .pending_permissions(agent_id)
-            .await
-            .is_empty()
-        {
-            let final_snap = self.agent_snapshot(&record).await?;
-            let last_msg = self.last_assistant_message(agent_id).await;
-            return Ok(reply(
-                "wait_for_finish_response",
-                json!({
-                    "requestId": req_id,
-                    "status": "permission",
-                    "final": final_snap,
-                    "error": null,
-                    "lastMessage": last_msg,
-                }),
-            ));
-        }
-        let state = self
-            .manager
-            .get(agent_id)
-            .await
-            .map_err(|_| DispatchError::not_found("Agent not found"))?;
-        // A fast failure can already be committed by the time a waiter
-        // subscribes. Resolve it from the final snapshot, not the pre-subscribe
-        // record or the manager's Idle phase (which also covers failed turns).
         let timeout_ms = request["timeoutMs"]
             .as_i64()
             .filter(|&ms| ms > 0)
             .map(|ms| std::time::Duration::from_millis(ms as u64));
+        let mut permission_snapshot = None;
         let wait_fut = async {
-            if state.phase != AgentPhase::Running {
-                return None;
-            }
             loop {
-                match live.recv().await {
-                    Ok(frame) => {
-                        let ev = &frame["payload"]["event"];
-                        match ev["type"].as_str() {
-                            Some("permission_requested") => {
-                                return Some(("permission", Value::Null));
-                            }
-                            Some("turn_completed" | "turn_canceled") => {
-                                return Some(("idle", Value::Null));
-                            }
-                            Some("turn_failed") => {
-                                let err = ev["error"]
-                                    .as_str()
-                                    .map(|s| json!(s))
-                                    .unwrap_or_else(|| json!("Turn failed"));
-                                return Some(("error", err));
-                            }
-                            _ => {}
-                        }
+                // A prompt can be resolved or revoked while still in the ring.
+                // Recheck on every wake that may signal a permission, and use
+                // the same snapshot for the status and the response.
+                if !self
+                    .providers
+                    .pending_permissions(agent_id)
+                    .await
+                    .is_empty()
+                    && let Some(record) = self.storage().agents.get(agent_id)
+                {
+                    let snapshot = self.agent_snapshot(&record).await?;
+                    if snapshot["pendingPermissions"]
+                        .as_array()
+                        .is_some_and(|p| !p.is_empty())
+                    {
+                        permission_snapshot = Some(snapshot);
+                        return Ok::<_, DispatchError>(Some(("permission", Value::Null)));
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        if !self
-                            .providers
-                            .pending_permissions(agent_id)
-                            .await
-                            .is_empty()
-                        {
-                            return Some(("permission", Value::Null));
+                }
+                let state = self
+                    .manager
+                    .get(agent_id)
+                    .await
+                    .map_err(|_| DispatchError::not_found("Agent not found"))?;
+                if state.phase != AgentPhase::Running {
+                    return Ok(None);
+                }
+                loop {
+                    let frame = match live.recv().await {
+                        Ok(frame) => frame,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(None),
+                    };
+                    let ev = &frame["payload"]["event"];
+                    match ev["type"].as_str() {
+                        Some("permission_requested") => break,
+                        Some("turn_completed" | "turn_canceled") => {
+                            return Ok(Some(("idle", Value::Null)));
                         }
-                        if self
-                            .manager
-                            .get(agent_id)
-                            .await
-                            .is_ok_and(|s| s.phase != AgentPhase::Running)
-                        {
-                            return None;
+                        Some("turn_failed") => {
+                            let err = ev["error"]
+                                .as_str()
+                                .map(|s| json!(s))
+                                .unwrap_or_else(|| json!("Turn failed"));
+                            return Ok(Some(("error", err)));
                         }
+                        _ => {}
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
                 }
             }
         };
 
         let outcome = match timeout_ms {
             Some(dur) => match tokio::time::timeout(dur, wait_fut).await {
-                Ok(res) => res,
+                Ok(res) => res?,
                 Err(_) => Some(("timeout", Value::Null)),
             },
-            None => wait_fut.await,
+            None => wait_fut.await?,
         };
-        let final_snap = match self.storage().agents.get(agent_id) {
-            Some(rec) => self.agent_snapshot(&rec).await?,
-            None => Value::Null,
+        // An idle phase also covers fast failures committed before subscription.
+        let final_snap = match permission_snapshot {
+            Some(snapshot) => snapshot,
+            None => match self.storage().agents.get(agent_id) {
+                Some(rec) => self.agent_snapshot(&rec).await?,
+                None => Value::Null,
+            },
         };
         let (status, error) = outcome.unwrap_or_else(|| {
             if final_snap["status"] == "error" {
