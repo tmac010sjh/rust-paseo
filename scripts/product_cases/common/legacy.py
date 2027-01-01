@@ -13,7 +13,7 @@ from regressions import attach_history
 import obligations
 from oracle import CATALOG, LEGACY_VERSION, verify_sources
 
-LEGACY_SHA256 = 'f01cbf631ff367faaa46c3deb44948c5406fa4014c66d26cd101ccca9d0fd05c'
+LEGACY_SHA256 = '3b8bc908ebc6d8c2ec6f38e34b4ac78875c9d768bd82c432d87b9f89e7a9c764'
 
 
 def verify_legacy_snapshot(raw):

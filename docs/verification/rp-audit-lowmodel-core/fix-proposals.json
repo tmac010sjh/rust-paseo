@@ -1,0 +1,209 @@
+{
+  "audit_id": "rp-audit-lowmodel-core",
+  "round": 17,
+  "base_commit": "c0942d978263b19a1ebac9f44313443216cfbc46",
+  "scope": "只读核验功能契约、测试有效性和报告生成。P1 均为测试工具问题，未评定生产安全性。",
+  "review_owner": "ops-dispatch-guardian",
+  "findings": [
+    {
+      "id": "LMC-01",
+      "severity": "P1",
+      "project_id": "rp-5k-chaos-soak-harness",
+      "title": "混沌测试漏计工作线程创建的直接子进程",
+      "source": [
+        "scripts/chaos/harness.py:90-96",
+        "scripts/chaos/harness.py:475-485",
+        "crates/paseo-cli/src/main.rs:70-83"
+      ],
+      "repro_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/recheck.py child --require-worker-count",
+      "minimal_case": "同一进程分别由主线程和仍存活的一个工作线程创建阻塞在 stdin 的子进程，核对内核给出的 PPid、创建线程 children、子进程存活状态和计数差，关闭管道并 wait。",
+      "observed": "五次独立重复均为主线程 +1、工作线程 +0，内核确认该工作线程有 1 个直接子进程。严格检查退出 1。",
+      "expected": "两次增量均为 1，回收后都回到基线。",
+      "impact": "直接子进程增长可被记录为零，创建取消阶段可能漏报。未观察到生产 daemon 泄漏。",
+      "task_id": "fix-chaos-worker-child-count"
+    },
+    {
+      "id": "LMC-02",
+      "severity": "P1",
+      "project_id": "rp-5k-chaos-soak-harness",
+      "title": "原版混沌检查点在计划执行完之前就声明可验收",
+      "source": [
+        "scripts/chaos/harness.py:555-568",
+        "scripts/chaos/harness.py:571-584",
+        "scripts/chaos/harness.py:599-606",
+        "scripts/soak_audit/audit.py:66-82",
+        "scripts/soak_audit/audit.py:162-178",
+        "scripts/soak_audit/audit.py:181-208"
+      ],
+      "repro_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/recheck.py checkpoint --require-complete",
+      "minimal_case": "请求两轮并在第一次回调落盘。与只请求一轮的同一份实测 FD 记录逐字段比较。另将仓库六阶段格式夹具的一轮数据按计划两轮汇总，使用真实离线 CLI 分别默认读取和要求两轮。 再以一轮、最低时长 500 毫秒运行原始计时循环，按单调时钟记录每次写盘后的时刻，并检查真正完成的正例。",
+      "observed": "首轮 iterations=1、passed=true、acceptance_eligible=true，与仅计划一轮的摘要相同。六阶段夹具默认审查通过，显式要求两轮时拒绝。严格检查退出 1。 三次计时对照各有两份在 500 毫秒前持久化的可验收检查点。完整两轮格式样本通过默认及显式要求两轮的 CLI 检查。",
+      "expected": "中间检查点可以显示已执行阶段的状态。轮数和时长均达标且无失败或跳过，最终结果才可验收。",
+      "impact": "意外中断后保留下来的成功前缀可能被当成完整压测结果。独立的 chaos_resume 发布流程另有完成检查。",
+      "task_id": "fix-chaos-checkpoint-completion",
+      "duration_repro_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/duration_check.py --require-complete"
+    },
+    {
+      "id": "LMC-03",
+      "severity": "P2",
+      "project_id": "rp-5k-chaos-soak-harness",
+      "title": "原版时间线恢复判据无法排除坏行或历史丢失",
+      "source": [
+        "scripts/chaos/harness.py:209-228",
+        "crates/paseo-storage/src/timeline.rs:240-293",
+        "scripts/chaos_resume/run.py:37-65",
+        "crates/paseo-storage/tests/timeline_tail_cuts.rs:81-115"
+      ],
+      "repro_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/recheck.py tail",
+      "minimal_case": "对照源码 AST，在临时文件中保留原有完整行、残缺末行并只追加换行。另测空文件、未改动的残尾、保留原行并正确追加的文件。",
+      "observed": "仅补换行及空文件均满足第 224 行的谓词，逐行解析或前缀检查失败。",
+      "expected": "完整前缀保留，追加行可解析、顺序正确且有实际增长。",
+      "impact": "限于旧脚本的单个判据。未证明真实存储会写出反例，恢复版另有独立检查。",
+      "recommendation": "复用已有离线写入同步机制，核对完整前缀、逐行内容与真实新增行。保留未完成、错误后缀和空文件反例。"
+    },
+    {
+      "id": "LMC-04",
+      "severity": "P1",
+      "project_id": "rp-4f-daemon-rss",
+      "title": "RSS 分析器拒绝本仓采样器实际写出的五个持久追加计数",
+      "source": [
+        "crates/paseo-daemon/src/lifecycle/timeline_metrics.rs:26-45",
+        "crates/paseo-daemon/src/transport_http.rs:121-124",
+        "scripts/benchlib/rss_live.py:66-85",
+        "scripts/benchlib/rss_live.py:121-135",
+        "scripts/benchlib/rss.py:15-18",
+        "scripts/benchlib/rss.py:71-81",
+        "scripts/benchlib/rss.py:192-195",
+        "scripts/bench_daemon_rss.py:143-150",
+        "scripts/bench_high_concurrency.py:185-202",
+        "scripts/tests/test_bench_daemon_rss.py:43-87"
+      ],
+      "repro_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/rss_contract.py --require-compatible",
+      "evidence_commit": "51e35d5a",
+      "minimal_case": "独立临时 --home 和 127.0.0.1:0 启动现有共享调试版 paseo-daemon。调用原 RssSeriesWriter 采一条真实 idle 记录并读回，运行 analyze_series 及默认 analyze CLI。对照只移除五项 timeline_durable_append_*，再分别单项加回。未启用 --require-complete。",
+      "observed": "三次均为原始样本 invalid_rss_sample、CLI 报 rss_analysis_failed 并退出 1。对照退出 0 且 complete=false。五个字段各自单独加回均触发拒绝。独立 read_phases 能解析原始行，守护进程正常退出。",
+      "expected": "原始行和旧格式均可读，保留已知计数及其含义。单行仍不完整且不能用于验收，未知字段继续被拒绝。",
+      "impact": "只要采到任一该类计数，Rust --rss-series 的分析步骤会失败，无法生成正常验收报告。没有测量生产内存、执行长稳负载或判定服务泄漏。",
+      "task_id": "fix-rss-durable-append-schema"
+    }
+  ],
+  "fix_tasks": [
+    {
+      "id": "fix-chaos-worker-child-count",
+      "severity": "P1",
+      "finding_ids": [
+        "LMC-01"
+      ],
+      "name": "修正混沌测试中多线程进程的直接子进程计数",
+      "short_name": "混沌子进程计数",
+      "goal": "在 scripts/chaos/harness.py 按目标进程的所有存活线程采集直接子进程并去重。无法可靠采样时保留未知状态。覆盖主线程、存活工作线程、回收及不可读样本。",
+      "verify_cmd": "python3 -B scripts/tests/test_chaos_harness.py IsolationTests.test_child_process_count_tracks_worker_children && python3 -B -m unittest discover -s scripts/tests -p 'test_chaos*.py' -v",
+      "extra_instructions": "仅调整该计数和相应测试。用真实本地阻塞子进程和管道同步新增指定用例，确保线程在采样期间存活，使用 finally 回收。不能枚举无关进程。复审时在修复版上重跑 LMC-01，两个增量都应为 1。"
+    },
+    {
+      "id": "fix-chaos-checkpoint-completion",
+      "severity": "P1",
+      "finding_ids": [
+        "LMC-02"
+      ],
+      "name": "区分混沌测试的中间检查点与完成报告",
+      "short_name": "检查点完成条件",
+      "goal": "在原版报告保留计划轮数，结合轮数与时长标识是否完成。未完成结果不能声明可验收。同步核对离线报告读取逻辑和旧格式兼容性。",
+      "verify_cmd": "python3 -B scripts/tests/test_chaos_harness.py IsolationTests.test_incomplete_campaign_is_not_eligible && python3 -B -m unittest discover -s scripts/tests -p 'test_chaos*.py' -v && python3 -B scripts/soak_audit/verify.py",
+      "extra_instructions": "在回调时即时写入并读回第 1/2 轮，另核对成功终轮、时长尚未完成、失败和跳过。新增指定用例，使用真实报告写入器和离线 CLI，不启动真实模型。保留旧格式历史数据的可读性。与另一项提案均涉及 harness.py，建议串行整合，复审时重跑 LMC-02。"
+    },
+    {
+      "id": "fix-rss-durable-append-schema",
+      "severity": "P1",
+      "finding_ids": [
+        "LMC-04"
+      ],
+      "name": "统一 RSS 采样器与分析器的持久追加计数字段",
+      "short_name": "RSS 采样读回",
+      "goal": "让 scripts/benchlib/rss.py 的校验和 observations 支持 rss_live.py 写入的五个 timeline_durable_append_* 计数。与 scripts/rss_evidence/series.py 对照字段集，保留未知字段拒绝、旧记录兼容和短样本不可验收规则。",
+      "verify_cmd": "python3 -B scripts/tests/test_bench_daemon_rss.py RssEvidenceTests.test_durable_append_counters_roundtrip && python3 -B -m unittest discover -s scripts/tests -p 'test_bench_daemon_rss.py' -v",
+      "extra_instructions": "新增指定回归，覆盖五项一起及单项、缺省、非零增量、未知字段和无效值。用真实采样器、临时 --home、随机回环端口、禁用中继的本地 daemon 做写盘和分析 CLI 回读，不依赖真实模型。不要剥掉计数、放宽全部字段或调整阈值。复审时在修复工作树运行审计提交 51e35d5a 中的 rss_contract.py --require-compatible，连同 local_daemon.py 放在相同相对路径。"
+    }
+  ],
+  "current_fix": {
+    "finding_ids": [
+      "LMC-01",
+      "LMC-02",
+      "LMC-04"
+    ],
+    "status": "integrated_verified",
+    "branch": "patrol/ops-dispatch-guardian-1298",
+    "commit": "74550811b51ae252f20759bd48806eb68a8de0dc",
+    "parent": "19d86637ef2c5d5743443f2bd986451895bac469",
+    "integration_ref": "pi-dev/merge-integration-main",
+    "integration_merge_commit": "b05054e20a54166b7257d6f199a7ae35929242e7",
+    "integration_commit_at_review": "27a361fac87914c548e10b51f168fc610e9c4c63",
+    "verify_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/verify_patrol.py --compare",
+    "post_merge_cmd": "python3 -B docs/verification/rp-audit-lowmodel-core/verify_patrol.py --compare --ref pi-dev/merge-integration-main",
+    "results": {
+      "LMC-01": {
+        "source": [
+          "scripts/chaos/harness.py:93-109",
+          "scripts/chaos/harness.py:508-518",
+          "scripts/tests/test_chaos_harness.py:21-47"
+        ],
+        "parent_worker_delta": 0,
+        "worker_delta": 1,
+        "leader_delta": 1,
+        "reaped": 2
+      },
+      "LMC-02": {
+        "source": [
+          "scripts/chaos/harness.py:589-605",
+          "scripts/chaos/harness.py:608-624",
+          "scripts/soak_audit/audit.py:55-61",
+          "scripts/soak_audit/audit.py:73-90",
+          "scripts/soak_audit/audit.py:157-163",
+          "scripts/soak_audit/audit.py:176-196",
+          "scripts/tests/test_chaos_harness.py:49-79"
+        ],
+        "parent_first_eligible": true,
+        "first_eligible": false,
+        "final_eligible": true,
+        "minimum_ms": 500,
+        "parent_eligible_before_deadline": 2,
+        "eligible_before_deadline": 0,
+        "before_deadline": 2,
+        "legacy_v1": {
+          "default_exit": 0,
+          "expect_two_exit": 1,
+          "missing_rounds_when_two_expected": 1,
+          "campaign_complete": null
+        }
+      },
+      "LMC-04": {
+        "source": [
+          "scripts/benchlib/rss_live.py:72-76",
+          "scripts/benchlib/rss.py:15-23",
+          "scripts/benchlib/rss.py:76-103",
+          "scripts/benchlib/rss.py:234-240",
+          "scripts/tests/test_bench_daemon_rss.py:147-171"
+        ],
+        "parent_cli_exit": 1,
+        "cli_exit": 0,
+        "control_exit": 0,
+        "single_counters_readable": 5,
+        "unknown_rejected": true,
+        "short_sample_eligible": false,
+        "reaped": true
+      }
+    },
+    "regressions": {
+      "post_merge_exit": 0,
+      "parent_checks_failed_as_expected": 4,
+      "strict_checks_passed": 4,
+      "snapshot_tests_passed": 2,
+      "chaos_tests_passed": 12,
+      "rss_tests_passed": 43,
+      "soak_writer_calls": 24,
+      "soak_cli_calls": 12,
+      "soak_ok": true
+    }
+  },
+  "remaining": []
+}

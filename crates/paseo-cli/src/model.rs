@@ -274,6 +274,10 @@ pub fn send_no_wait_summary(agent_id: &str, receipt: &Value) -> Value {
     result
 }
 
+pub fn short_id(agent_id: &str) -> String {
+    agent_id.chars().take(7).collect()
+}
+
 pub fn workspace_summary(value: &Value) -> Value {
     let mut result = Map::new();
     for (output, input) in [

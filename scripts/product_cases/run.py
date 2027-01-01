@@ -10,6 +10,10 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / 'common'))
+# Keep the unqualified common modules first while allowing the extensions
+# package to be imported when this file is executed as a script.
+if str(HERE.parents[1]) not in sys.path:
+    sys.path.insert(1, str(HERE.parents[1]))
 from candidate import candidate
 from catalog import DOMAINS, SNAPSHOT_SHA256, VERSION, digest, load
 from legacy import LEGACY_SHA256, LEGACY_VERSION, load_legacy
@@ -157,7 +161,12 @@ def main():
     try:
         if args.out and args.binary and args.out.resolve() == args.binary.resolve():
             raise ValueError('output must not replace the candidate')
-        oracle, plan = load_legacy() if args.legacy else load()
+        loader = load_legacy if args.legacy else load
+        if args.suite == 'extensions':
+            from scripts.product_cases.extensions.node_batch import load_in_batch
+            oracle, plan = load_in_batch(loader)
+        else:
+            oracle, plan = loader()
         selected = select(plan, 'all' if args.suite == 'extensions' else args.suite)
         with candidate(args.binary) as (binary, identity):
             reverse = not args.legacy and args.suite in ('all', 'extensions')

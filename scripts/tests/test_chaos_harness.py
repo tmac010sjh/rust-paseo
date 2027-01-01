@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -159,6 +160,59 @@ class IsolationTests(unittest.TestCase):
             if child.poll() is None:
                 child.terminate()
                 child.wait(timeout=5)
+
+    def test_child_process_count_tracks_worker_children(self):
+        """Count children created by both the leader and a live worker thread."""
+        parent_pid = os.getpid()
+        baseline = harness.child_process_count(parent_pid)
+        self.assertIsNotNone(baseline)
+        child_code = "import sys; sys.stdin.read()"
+        leader_child = subprocess.Popen(
+            [sys.executable, "-c", child_code], stdin=subprocess.PIPE,
+        )
+        ready = threading.Event()
+        release = threading.Event()
+        worker_child = []
+        worker_tid = []
+
+        def spawn_from_worker():
+            worker_tid.append(threading.get_native_id())
+            worker_child.append(subprocess.Popen(
+                [sys.executable, "-c", child_code], stdin=subprocess.PIPE,
+            ))
+            ready.set()
+            release.wait(timeout=5)
+
+        worker = threading.Thread(target=spawn_from_worker)
+        worker.start()
+        try:
+            self.assertTrue(ready.wait(timeout=5))
+            deadline = time.monotonic() + 2
+            observed = None
+            worker_children = []
+            while time.monotonic() < deadline:
+                observed = harness.child_process_count(parent_pid)
+                if worker_tid and worker_child:
+                    try:
+                        worker_children = (Path(
+                            f"/proc/{parent_pid}/task/{worker_tid[0]}/children"
+                        ).read_text().split())
+                    except OSError:
+                        worker_children = []
+                if (observed is not None and observed - baseline == 2
+                        and str(worker_child[0].pid) in worker_children):
+                    break
+                time.sleep(0.01)
+            self.assertEqual(observed, baseline + 2)
+            self.assertIn(str(worker_child[0].pid), worker_children)
+        finally:
+            release.set()
+            for child in (leader_child, *(worker_child or [])):
+                if child.stdin is not None:
+                    child.stdin.close()
+                child.wait(timeout=5)
+            worker.join(timeout=5)
+            self.assertFalse(worker.is_alive())
 
     def test_campaign_schema_records_scenarios_and_never_counts_skips_as_passes(self):
         class FakeRunner:

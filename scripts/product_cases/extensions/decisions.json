@@ -1,0 +1,266 @@
+{
+  "allow": [],
+  "candidates": {
+    "doctor": {
+      "reason": "检查离线安装与连接状态",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "doctor [--offline]",
+      "default": "根帮助可见，默认联网检查",
+      "impact": "影响根帮助与解析错误",
+      "compatibility": "root",
+      "regression": "rp13b.extensions.cli.doctor.offline.r1",
+      "decision": "pending"
+    },
+    "daemon-serve": {
+      "reason": "单文件后台进程",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "daemon-serve",
+      "default": "隐藏，显式调用",
+      "impact": "隐藏命令可被显式解析",
+      "compatibility": "root",
+      "regression": "rp13b.extensions.cli.daemon-serve.worker-default-listen.r1",
+      "decision": "pending"
+    },
+    "tui": {
+      "reason": "终端回放",
+      "owner": "extensions",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "--example paseo_tui",
+      "default": "独立示例",
+      "impact": "需确认产物未新增入口",
+      "compatibility": "root",
+      "regression": "rp13l.extensions.tui.replay.r1",
+      "decision": "pending"
+    },
+    "mcp-listen": {
+      "reason": "独立监听器",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "paseo-daemon --mcp-listen",
+      "default": "None",
+      "impact": "监听地址与认证边界",
+      "compatibility": "config",
+      "regression": "mcp.off",
+      "decision": "pending"
+    },
+    "mcp-injection": {
+      "reason": "区分配置与 Provider 注入",
+      "owner": "agents",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "daemon.mcp.injectIntoAgents",
+      "default": "Rust 固定 false",
+      "impact": "固定响应不能证明开关生效",
+      "compatibility": "config",
+      "regression": "pending:provider-injection",
+      "decision": "pending"
+    },
+    "mcp-tools": {
+      "reason": "工具目录",
+      "owner": "services",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "tools/list",
+      "default": "需显式网关",
+      "impact": "同名工具尚需参数与执行对拍",
+      "compatibility": "config",
+      "regression": "mcp.on",
+      "decision": "pending"
+    },
+    "force": {
+      "reason": "卡死时回收工作进程",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "daemon restart --force",
+      "default": "false",
+      "impact": "进程退出行为",
+      "compatibility": "daemon.restart",
+      "regression": "rp13b.extensions.cli.daemon.restart.local-forced.r1",
+      "decision": "pending"
+    },
+    "kill-timeout": {
+      "reason": "限制回收时长",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "daemon restart --kill-timeout",
+      "default": "3 s",
+      "impact": "超时边界与错误",
+      "compatibility": "daemon.restart",
+      "regression": "rp13b.extensions.cli.daemon.restart.local-overflow.r1",
+      "decision": "pending"
+    },
+    "format-cli": {
+      "reason": "兼容表格输出拼写",
+      "owner": "extensions",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "--format cli",
+      "default": "table",
+      "impact": "额外接受取值",
+      "compatibility": "root",
+      "regression": "rp13b.extensions.cli.root.format-alias-cli.r1",
+      "decision": "pending"
+    },
+    "version-V": {
+      "reason": "短版本选项",
+      "owner": "extensions",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "-V",
+      "default": "不启用",
+      "impact": "额外版本输出",
+      "compatibility": "root",
+      "regression": "rp13b.extensions.cli.root.version-alias.r1",
+      "decision": "pending"
+    },
+    "allowed-hosts": {
+      "reason": "兼容主机名参数",
+      "owner": "daemon",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "onboard --allowed-hosts",
+      "default": "不启用",
+      "impact": "可改变写入配置",
+      "compatibility": "onboard",
+      "regression": "allowed-hosts",
+      "decision": "pending"
+    },
+    "name": {
+      "reason": "标题别名",
+      "owner": "agents",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "run --name",
+      "default": "不启用",
+      "impact": "与 --title 冲突及覆盖",
+      "compatibility": "run",
+      "regression": "name",
+      "decision": "pending"
+    },
+    "background": {
+      "reason": "不等待返回",
+      "owner": "agents",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "run --background",
+      "default": "不启用",
+      "impact": "可能改变前台行为",
+      "compatibility": "run",
+      "regression": "background",
+      "decision": "pending"
+    },
+    "detach": {
+      "reason": "不等待返回",
+      "owner": "agents",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "run --detach",
+      "default": "不启用",
+      "impact": "可能改变退出码与输出",
+      "compatibility": "run",
+      "regression": "detach",
+      "decision": "pending"
+    },
+    "antigravity": {
+      "reason": "既有 Provider",
+      "owner": "agents",
+      "versions": [
+        "0.21.0",
+        "0.18.2"
+      ],
+      "switch": "--provider antigravity",
+      "default": "内置目录宣告",
+      "impact": "需复核目录差异和可用性",
+      "compatibility": "providers",
+      "regression": "pending:antigravity-offline",
+      "decision": "pending"
+    }
+  },
+  "cuts": {
+    "speech": {
+      "node": "bootstrap.js#createSpeechService({",
+      "rust": "paseo-cli/src/onboard.rs#voiceMode",
+      "question": "语音模型列表与语音合成是否分别保留",
+      "witness": "speech",
+      "decision": "pending"
+    },
+    "dictation": {
+      "node": "session.js#dictation_stream_chunk",
+      "rust": "paseo-cli/src/onboard.rs#dictation",
+      "question": "配置写入、片段错误和运行服务应分别裁定",
+      "witness": "signals-services",
+      "decision": "pending"
+    },
+    "browser-tools": {
+      "node": "bootstrap.js#new BrowserToolsBroker",
+      "rust": "paseo-protocol/src/generated.rs#browserTools",
+      "question": "注册、反向请求与自动化动作分别确认",
+      "witness": "browser-host",
+      "decision": "pending"
+    },
+    "plugins": {
+      "node": "bootstrap.js#new PluginService",
+      "rust": "paseo-daemon/src/dispatch.rs#agent.timeline.append.request",
+      "question": "保留管理命令与运行时的边界及事件合同",
+      "witness": "plugins",
+      "decision": "pending"
+    },
+    "web-ui": {
+      "node": "web-ui.js#createWebUiMiddleware",
+      "rust": "paseo-daemon/src/transport_http.rs#/health",
+      "question": "默认根页、显式开启和回退如何处理",
+      "witness": "pages",
+      "decision": "pending"
+    },
+    "omp": {
+      "node": "agent/provider-registry.js#new OmpAgentClient",
+      "rust": "paseo-daemon/src/provider_catalog.rs#const PROVIDERS",
+      "question": "是否保留工厂、配置和离线发现，测试目录不代表工厂可用",
+      "witness": "providers",
+      "decision": "pending"
+    },
+    "opencode": {
+      "node": "agent/provider-registry.js#new OpenCodeRuntimeClient",
+      "rust": "paseo-daemon/src/provider_catalog.rs#const PROVIDERS",
+      "question": "目录、桥接和启动边界需分别确认",
+      "witness": "providers",
+      "decision": "pending"
+    }
+  }
+}

@@ -321,6 +321,27 @@ class RssEvidenceTests(unittest.TestCase):
         self.assertEqual(observed['last'], 3)
         self.assertEqual(observed['delta'], -14)
 
+    def test_durable_append_counters_roundtrip(self):
+        rows, policy = fixture()
+        fields = (
+            'timeline_durable_append_inflight',
+            'timeline_durable_append_committed',
+            'timeline_durable_append_failures',
+            'timeline_durable_append_wait_ms_total',
+            'timeline_durable_append_wait_ms_max',
+        )
+        for index, row in enumerate(rows):
+            for offset, field in enumerate(fields):
+                row[field] = index + offset
+        report = analyze_series(rows, policy)
+        for field in fields:
+            with self.subTest(field=field):
+                observed = report['observations']['load'][field]
+                load_rows = [row for row in rows if row['phase'] == 'load']
+                self.assertEqual(observed['first'], load_rows[0][field])
+                self.assertEqual(observed['last'], load_rows[-1][field])
+                self.assertEqual(observed['delta'], len(load_rows) - 1)
+
     def test_working_set_rows_report_a_plateau_and_flags_folded_rows(self):
         rows, policy = fixture()
         for index, row in enumerate(rows):

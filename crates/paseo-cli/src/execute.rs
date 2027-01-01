@@ -556,7 +556,11 @@ pub async fn execute(
             };
             data_output(
                 data,
-                vec![display_id.to_owned()],
+                vec![if a.no_wait {
+                    display_id.to_owned()
+                } else {
+                    model::short_id(&agent.id)
+                }],
                 &[
                     ("AGENT ID", "agentId"),
                     ("STATUS", "status"),
@@ -875,7 +879,7 @@ pub fn send_wait_summary(id: &str, response: &Value) -> Value {
         ),
         _ => ("completed", "Agent completed processing the message"),
     };
-    json!({"agentId":id,"status":status,"message":message})
+    json!({"agentId":model::short_id(id),"status":status,"message":message})
 }
 
 async fn run(

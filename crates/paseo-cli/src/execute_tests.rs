@@ -431,6 +431,13 @@ fn image_and_output_helpers_preserve_error_contracts() {
         json!({"agentId":"final","status":"error","message":"oops"})
     );
     assert_eq!(
+        send_wait_summary(
+            "abcdeff0-0000-4000-8000-000000000001",
+            &json!({"status":"idle"})
+        )["agentId"],
+        "abcdeff"
+    );
+    assert_eq!(
         send_wait_summary("fallback", &json!({"status":"idle"}))["status"],
         "completed"
     );

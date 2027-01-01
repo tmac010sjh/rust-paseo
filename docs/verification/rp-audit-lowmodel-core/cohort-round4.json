@@ -1,0 +1,23 @@
+{
+  "status_updated_at": "2026-12-28T05:19:34+00:00",
+  "subprojects": 347,
+  "done": 330,
+  "done_ids_sha256": "dde23edcb0d91270c33a2dc741dbc23f64accd1fcf14c2c27501f351130ff121",
+  "added_done": [
+    "rp-12g-cov-state",
+    "rp-12h-cov-tools",
+    "rp-14a-host-operator-rpc"
+  ],
+  "done_both": 202,
+  "done_active_only": 29,
+  "done_no_model": 99,
+  "rounds": 1825,
+  "rounds_with_model_key": 0,
+  "selected": 39,
+  "groups": {
+    "primary": 30,
+    "active_only_done": 7,
+    "active_only_conflict": 2
+  },
+  "frozen_matches": true
+}

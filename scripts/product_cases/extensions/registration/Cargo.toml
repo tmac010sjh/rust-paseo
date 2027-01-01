@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "rp13l-registration"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "rp13l-registration"
+path = "registration.rs"
+test = false
+
+[dependencies]
+clap = { version = "=4.5.49", features = ["derive"] }
+serde_json = "=1.0.157"
+quote = "=1.0.47"
+syn = { version = "=2.0.119", features = ["full"] }
