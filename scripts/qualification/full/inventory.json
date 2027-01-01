@@ -503,7 +503,6 @@
       "docs/verification/rp-audit-lowmodel-core/recheck.py": "Historical patrol and RSS reproducer for two specific builds.",
       "docs/verification/rp-audit-lowmodel-core/rss_contract.py": "Before/after RSS compatibility probe on recorded patrol revisions.",
       "docs/verification/rp-audit-lowmodel-core/terminal_contract.py": "Historical terminal lifecycle reproduction against the patrol daemon.",
-      "docs/verification/rp-audit-lowmodel-core/test_verify_patrol.py": "Verifies private integration merge parents and source blobs absent from the public history.",
       "docs/verification/rp-audit-lowmodel-core/verify_patrol.py": "Rebuilds historical snapshots from the private integration branch.",
       "scripts/bench_audit_stream_integrity.py": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/bench_cli_requests.py": "Performance driver or benchmark evidence, separate from functional regression",
@@ -541,7 +540,6 @@
       "scripts/lifecycle_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/live_approval.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/live_browser_e2e.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
-      "scripts/product_cases/extensions/test_draft.py": "Requires an unpublished audit draft and an independently supplied draft digest.",
       "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
@@ -635,6 +633,10 @@
       ]
     },
     "python": {
+      "docs/verification/rp-audit-lowmodel-core/test_verify_patrol.py": [
+        2,
+        "8010f1e6c4618de1065908ad02792be39cde64dd218748b386582ee038afd9a6"
+      ],
       "scripts/abort_drain/test_stall.py": [
         1,
         "9e69bccbd70797dc44d426df4ecf12239e9c3dba8e507b318d8a0aea9695f7f3"
@@ -746,6 +748,10 @@
       "scripts/product_cases/extensions/test_diagnostics.py": [
         2,
         "1200bc4d956513d8eb18fa27415f4a83b88920f1f92117b475358270fb87390c"
+      ],
+      "scripts/product_cases/extensions/test_draft.py": [
+        1,
+        "b37e37a95f7c4f397bfcc6e68626834b1531d5a3512242ce16c1ef4a73c6ed59"
       ],
       "scripts/product_cases/extensions/test_draft_products.py": [
         5,
@@ -3220,13 +3226,6 @@
     "tests/web-project-folders.mjs": "12c3d242f6f4932c729778d888ab5a893cb91cab60bbe525b31bfcc4dcbe7395"
   },
   "manual_python": {
-    "docs/verification/rp-audit-lowmodel-core/test_verify_patrol.py": [
-      "PatrolSnapshotTests.test_integrated_harness_loads_from_snapshot",
-      "PatrolSnapshotTests.test_recorded_merge_contains_patrol_fix"
-    ],
-    "scripts/product_cases/extensions/test_draft.py": [
-      "Draft.test_rebuild_before_pin"
-    ],
     "scripts/restart_perf/test_profile_reads.py": [
       "ReadCounters.test_offsets_lengths_and_thread_scope",
       "ReadCounters.test_pinned_projected_tail"
