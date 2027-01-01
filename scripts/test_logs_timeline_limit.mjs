@@ -165,7 +165,10 @@ async function verify() {
     assert.equal(lines.length,expectedTail.length);
     expectedTail.forEach((item,index) => {
       if (typeof item.text === 'string') assert.equal(lines[index],item.text);
-      else assert.deepEqual(JSON.parse(lines[index]),item);
+      else if (item.type === 'tool_call' && item.detail?.type === 'shell') {
+        // Plain logs label shell activity. The snapshot above checks all JSON fields.
+        assert.equal(lines[index], `[Shell] ${item.detail.command}`);
+      } else assert.deepEqual(JSON.parse(lines[index]),item);
     });
   } else {
     assert.match(result.stderr,/Timeline returned more entries than requested/);

@@ -22,7 +22,8 @@ VALID = {"ok": True, "count": 2}
 FAILED = "OUTPUT_SCHEMA_FAILED"
 MISMATCH = "Agent response did not match the required output schema"
 EMPTY = "Agent finished without a structured output message"
-DENIED = "[PROVIDER_PERMISSION_DENIED] Provider denied the request (HTTP 403)"
+DENIED = ("[PROVIDER_PERMISSION_DENIED] Provider denied the request (HTTP 403): "
+          "offline HTTP 403: fixture denied")
 
 
 def check(condition, reason):
