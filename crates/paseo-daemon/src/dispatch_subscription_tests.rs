@@ -83,6 +83,111 @@ async fn standalone_observers_get_a_snapshot_or_an_explicit_protocol_error() {
 }
 
 #[tokio::test]
+async fn idle_abort_is_silent_and_missing_agent_permission_replies_stay_correlated() {
+    let home = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let (out, mut rx) = SessionOutput::channel(8);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    let mut updates = d.timeline_for_test().permission_events();
+    let abort = |name| (name, json!({"type":"abort_request"}), None);
+    let permission = |name, agent: &str, id: &str, response: &Value, message: &str| {
+        let request = json!({"type":"agent_permission_response","agentId":agent,
+            "requestId":id,"response":response});
+        let reply = error(&request, "handler_error", message);
+        (name, request, Some(reply))
+    };
+    let id = "rp13b-permission";
+    let missing = "00000000-0000-4000-8000-000000000018";
+    let unknown = format!("Request failed: Unknown agent '{missing}'");
+    let invalid = "Request failed: requireAgent: agentId must be a UUID";
+    let deny = json!({"behavior":"deny","message":"拒绝","interrupt":false});
+    let allow = json!({"behavior":"allow","updatedInput":{}});
+    let steps = [
+        abort("abort-idle"),
+        abort("abort-idle-retry"),
+        permission(
+            "permission-invalid-id",
+            "rp13b-absent",
+            id,
+            &json!({"behavior":"deny"}),
+            invalid,
+        ),
+        permission("permission-missing-deny", missing, id, &deny, &unknown),
+        permission("permission-missing-allow", missing, id, &allow, &unknown),
+        permission("permission-missing-retry", missing, id, &deny, &unknown),
+        // Both SDK profiles reuse one permission ID. Switch IDs on the same
+        // session to expose stale replies, then retry the original request.
+        abort("abort-between-permissions"),
+        permission("permission-new-id", missing, "second", &deny, &unknown),
+        permission("permission-original-id", missing, id, &deny, &unknown),
+    ];
+    for (step, (name, request, expected)) in steps.into_iter().enumerate() {
+        assert_eq!(d.dispatch_session(request, &ctx).await, expected, "{name}");
+        assert!(
+            d.storage().agents.list_all().is_empty(),
+            "unexpected agent created by {name}"
+        );
+
+        // The SDK bounds each signal with a distinct ping, including retries.
+        let barrier = format!("rp13b-after-{name}");
+        let ping = json!({"type":"ping","requestId":barrier,"clientSentAt":step});
+        let pong = d.dispatch_session(ping, &ctx).await.unwrap();
+        assert_eq!(pong["type"], "pong", "{name}");
+        assert_eq!(pong["payload"]["requestId"], barrier, "{name}");
+        assert_eq!(pong["payload"]["clientSentAt"], step, "{name}");
+        assert!(
+            matches!(
+                rx.try_recv(),
+                Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+            ),
+            "unexpected queued message after {name}"
+        );
+        assert!(
+            matches!(
+                updates.try_recv(),
+                Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+            ),
+            "unexpected permission broadcast after {name}"
+        );
+    }
+    ctx.shutdown();
+    d.shutdown().await;
+}
+
+#[tokio::test]
+async fn permission_retry_distinguishes_a_missing_agent_from_an_idle_one() {
+    let home = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let id = Uuid::new_v4().to_string();
+    let request = json!({"type":"agent_permission_response","agentId":id,
+        "requestId":"retry","response":{"behavior":"deny"}});
+    assert_eq!(
+        d.dispatch(request.clone()).await,
+        error(
+            &request,
+            "handler_error",
+            &format!("Request failed: Unknown agent '{id}'")
+        )
+    );
+    assert!(d.storage().agents.get(&id).is_none());
+
+    let created = d
+        .dispatch(json!({"type":"agent.create.request","agentId":id,
+        "requestId":"create","config":{"provider":"pi","cwd":home.path()}}))
+        .await;
+    assert_eq!(created["payload"]["agent"]["id"], id);
+    assert_eq!(
+        d.dispatch(request.clone()).await,
+        error(
+            &request,
+            "NOT_FOUND",
+            "No active run waiting for permission"
+        )
+    );
+    d.shutdown().await;
+}
+
+#[tokio::test]
 async fn one_way_presence_and_interleaved_owners_never_duplicate_a_release_ack() {
     let home = tempfile::tempdir().unwrap();
     let d = SessionDispatcher::open(home.path()).await.unwrap();

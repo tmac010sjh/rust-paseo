@@ -691,6 +691,9 @@ impl SessionDispatcher {
         }
         let parsed = serde_json::from_value::<ClientSessionMessage>(request);
         let result = match parsed {
+            // Voice abort is a one-way signal. With no voice request in flight,
+            // even a repeated abort is silent and must not cancel an agent run.
+            Ok(ClientSessionMessage::AbortRequest(_)) => return None,
             Ok(parsed) => match serde_json::to_value(parsed) {
                 Ok(mut request) => {
                     if request["type"] == "client_heartbeat" && context.is_some() {
@@ -1664,11 +1667,19 @@ impl SessionDispatcher {
             "agent_permission_response" => {
                 let agent_id = text(request, "agentId")?;
                 let perm_request_id = text(request, "requestId")?;
-                let response = request["response"].clone();
                 let _guard = self.agent_locks.lock(agent_id.to_owned()).await;
+                // Distinguish a missing agent from a late reply to a known agent.
+                if self.storage().agents.get(agent_id).is_none() {
+                    let message = if paseo_protocol::host_operator::is_full_agent_id(agent_id) {
+                        format!("Request failed: Unknown agent '{agent_id}'")
+                    } else {
+                        "Request failed: requireAgent: agentId must be a UUID".to_owned()
+                    };
+                    return Err(DispatchError::coded("handler_error", message));
+                }
                 let resolution = self
                     .providers
-                    .reply_permission(agent_id, perm_request_id, response)
+                    .reply_permission(agent_id, perm_request_id, request["response"].clone())
                     .await?;
                 Ok(reply(
                     "agent_permission_resolved",
