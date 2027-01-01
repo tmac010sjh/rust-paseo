@@ -407,7 +407,7 @@ class NativePackageTests(unittest.TestCase):
                 ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012'),
                 ('d342045f', '53051352672'), ('d9b5fc60', '53069153125'),
                 ('e45bd8f8', '53079539054'), ('39be3848', '53088378782'), ('d8ed2b2c', '53093432753'),
-                ('3914376d', '53096973718')]:
+                ('3914376d', '53096973718'), ('c7a11272', '53099504157')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
@@ -420,7 +420,28 @@ class NativePackageTests(unittest.TestCase):
                 self.assertNotIn(package['archive_sha256'], measured_binaries())
                 self.assertIsNone(package['formal_load_report'])
                 load = package['load']
-                if source in ('d9b5fc60', 'e45bd8f8', '39be3848', 'd8ed2b2c', '3914376d'):
+                if source == 'c7a11272':
+                    self.assertNotIn('load_artifact', package)
+                    self.assertEqual((load['total'], load['skipped'], load['exit_code']), (33, 0, 1))
+                    self.assertEqual((load['persistent_succeeded'], load['cli_succeeded']), (15000, 6000))
+                    self.assertEqual(load['stream_errors'], 0)
+                    for op, elapsed in load['ws_success_p99_ms'].items():
+                        self.assertAlmostEqual(load['ws_p99_before_dispatch_ms'][op] +
+                                               load['ws_p99_after_dispatch_ms'][op], elapsed, places=2)
+                    if target == 'aarch64-unknown-linux-gnu':
+                        self.assertEqual((load['passed'], load['failed']), (32, 1))
+                        self.assertEqual(load['reported_labels'], ['rss_stable'])
+                        self.assertEqual(load['rss_medians_kib'], [47016, 47016, 47224])
+                        self.assertLess(max(load['ws_success_p99_ms'].values()), 50)
+                    else:
+                        self.assertEqual((load['passed'], load['failed']), (29, 4))
+                        self.assertEqual(load['reported_labels'], [
+                            'acceptance_passed', 'benchmark_exit_zero', 'measured_thresholds',
+                            'threshold:persistent_each_operation_p99_lt_50ms'])
+                        self.assertEqual({key for key, ms in load['ws_success_p99_ms'].items() if ms >= 50},
+                                         {'workspace_ls'})
+                        self.assertEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'], 111.999)
+                elif source in ('d9b5fc60', 'e45bd8f8', '39be3848', 'd8ed2b2c', '3914376d'):
                     self.assertEqual((load['total'], load['skipped']), (33, 0))
                     self.assertEqual(load['failed'], len(load['reported_labels']))
                     passed_target = ('x86_64-unknown-linux-gnu' if source in ('d9b5fc60', '39be3848')

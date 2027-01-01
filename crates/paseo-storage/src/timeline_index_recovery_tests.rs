@@ -97,7 +97,11 @@ fn validate_offsets_order_and_append_preconditions() {
         assert!(!validate_batch(&source, &bad, None).unwrap(), "{bad:?}");
     }
     let len = index.indexed_len();
-    let append = |i: &TimelineIndex, n| update_known_append(&path, &source, i, n);
+    let append = |i: &TimelineIndex, n| {
+        let mut candidate = i.clone();
+        update_known_append(&path, &source, &mut candidate, n)?;
+        Ok::<_, StorageError>(candidate)
+    };
     assert_eq!(append(&index, len).unwrap().rows(), 2);
     let before = fs::read(index_path(&path)).unwrap();
     let rejected = |i: &TimelineIndex, n| {

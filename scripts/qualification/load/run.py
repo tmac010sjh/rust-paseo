@@ -88,6 +88,11 @@ CI_FAILED_BINARIES = {
         ("3914376da035b5a477d1ecd142616436bc67b839", "aarch64-unknown-linux-gnu"),
     "125400a4e237ee2c85d43098fdbbb3dfbd1edcb0716f7fdbda66fad1dd41b685":
         ("3914376da035b5a477d1ecd142616436bc67b839", "x86_64-unknown-linux-gnu"),
+    # ARM64 missed RSS stability and x86_64 missed workspace listing latency.
+    "37cf2b50a5275c4cc95546961887e7d8c1be1e350c8a01880e78f67981a45d7f":
+        ("c7a11272dfc3d76b6d0a21507b84fe2aa1d46304", "aarch64-unknown-linux-gnu"),
+    "bb2302874a28c3841069c204d243b5032434d094bad8fff3e294243b1afb68ae":
+        ("c7a11272dfc3d76b6d0a21507b84fe2aa1d46304", "x86_64-unknown-linux-gnu"),
 }
 
 

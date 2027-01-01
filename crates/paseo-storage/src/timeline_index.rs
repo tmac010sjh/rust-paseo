@@ -503,9 +503,9 @@ fn rebuild(path: &Path, source: &File) -> Result<TimelineIndex> {
 pub(crate) fn update_known_append(
     path: &Path,
     source: &File,
-    index: &TimelineIndex,
+    index: &mut TimelineIndex,
     previous_len: u64,
-) -> Result<TimelineIndex> {
+) -> Result<()> {
     let stamp = source_identity(source)?;
     if (stamp.dev, stamp.ino) != (index.dev, index.ino)
         || index.stamp.len != previous_len
@@ -517,33 +517,37 @@ pub(crate) fn update_known_append(
         ));
     }
     if stamp.len == previous_len {
-        return Ok(index.clone());
+        return Ok(());
     }
     let retained = index
         .batches
         .last()
         .filter(|batch| batch.rows < BATCH_ROWS)
         .map_or(index.batches.len(), |_| index.batches.len() - 1);
-    // Stage changes privately. Neither a bad suffix nor a failed index write
-    // may advance the cached head. Still rewrite the entire open *record*.
-    let mut updated = index.clone();
-    if !index.tail_scanned {
-        updated.batches.truncate(retained);
-    }
-    scan_into(source, updated.indexed_len(), &mut updated.batches)?;
-    if updated.indexed_len() != stamp.len {
+    // Stage only the tail. Seed the scan with one closed batch so its last
+    // sequence still guards the boundary, even when rechecking a cold tail.
+    // That guard is never written to disk or copied back into the index.
+    let guard = usize::from(retained != 0);
+    let through = if index.tail_scanned {
+        index.batches.len()
+    } else {
+        retained
+    };
+    let mut tail = Vec::with_capacity(3);
+    tail.extend_from_slice(&index.batches[retained - guard..through]);
+    let start = tail.last().map_or(0, |batch| batch.end_offset);
+    scan_into(source, start, &mut tail)?;
+    if tail.last().map_or(0, |batch| batch.end_offset) != stamp.len {
         return Err(StorageError::Invalid("incomplete timeline index append"));
     }
-    updated.synced_sidecar = Some(append_batches(
-        path,
-        retained,
-        &updated.batches[retained..],
-        stamp,
-        index.synced_sidecar,
-    )?);
-    updated.stamp = stamp;
-    updated.tail_scanned = true;
-    Ok(updated)
+    let sidecar = append_batches(path, retained, &tail[guard..], stamp, index.synced_sidecar)?;
+    // No speculative mutation before the sidecar and directory have synced.
+    index.batches.truncate(retained);
+    index.batches.extend(tail.into_iter().skip(guard));
+    index.synced_sidecar = Some(sidecar);
+    index.stamp = stamp;
+    index.tail_scanned = true;
+    Ok(())
 }
 
 /// Ensure the sidecar covers the complete source. The caller holds txn.lock and
@@ -773,7 +777,8 @@ mod tests {
         let previous_len = source.metadata().unwrap().len();
 
         append_rows(&mut source, 256, 260);
-        let after = update_known_append(&source_path, &source, &before, previous_len).unwrap();
+        let mut after = before;
+        update_known_append(&source_path, &source, &mut after, previous_len).unwrap();
         assert_eq!(after.rows(), 260);
         assert_eq!(after.indexed_len(), source.metadata().unwrap().len());
         assert_eq!(after.batches.len(), 3);
@@ -794,7 +799,8 @@ mod tests {
             let previous = index.rows();
             append_rows(&mut source, previous + 1, end);
             DECODED_ROWS.set(0);
-            index = update_known_append(&path, &source, &index, index.indexed_len()).unwrap();
+            let len = index.indexed_len();
+            update_known_append(&path, &source, &mut index, len).unwrap();
             assert_eq!(DECODED_ROWS.get(), end - previous);
             assert_eq!(index.rows(), end);
             assert_eq!(index.batches.len() as u64, end.div_ceil(128));
@@ -807,6 +813,33 @@ mod tests {
             rows.iter().map(|r| r.seq).collect::<Vec<_>>(),
             [127, 128, 129, 130]
         );
+    }
+
+    #[test]
+    fn append_reuses_closed_batches_and_keeps_cache_unchanged_on_failed_publication() {
+        let home = tempfile::tempdir().unwrap();
+        let path = home.path().join("agent.jsonl");
+        let mut source = crate::timeline::open_history(&path).unwrap();
+        append_rows(&mut source, 1, 1023);
+        let mut index = rebuild(&path, &source).unwrap();
+        index.batches.reserve(2);
+        let prefix = index.batches.as_ptr();
+        let len = index.indexed_len();
+        append_rows(&mut source, 1024, 1025);
+        update_known_append(&path, &source, &mut index, len).unwrap();
+        assert_eq!(index.batches.as_ptr(), prefix);
+        let confirmed = encode_index(&index);
+        assert_eq!(confirmed, encode_index(&rebuild(&path, &source).unwrap()));
+        let len = index.indexed_len();
+        let synced = index.synced_sidecar;
+        append_rows(&mut source, 1026, 1026);
+        let sidecar = index_path(&path);
+        fs::remove_file(&sidecar).unwrap();
+        fs::create_dir(&sidecar).unwrap();
+        assert!(update_known_append(&path, &source, &mut index, len).is_err());
+        assert_eq!(index.batches.as_ptr(), prefix);
+        assert_eq!(encode_index(&index), confirmed);
+        assert_eq!(index.synced_sidecar, synced);
     }
 
     #[test]
@@ -833,7 +866,8 @@ mod tests {
                 fs::write(&sidecar, encode_index(&index)).unwrap();
             }
             append_rows(&mut source, seq, seq);
-            index = update_known_append(&path, &source, &index, index.indexed_len()).unwrap();
+            let len = index.indexed_len();
+            update_known_append(&path, &source, &mut index, len).unwrap();
             let file = File::open(&sidecar).unwrap();
             assert_eq!(
                 file.metadata().unwrap().permissions().mode() & 0o7777,
@@ -861,13 +895,17 @@ mod tests {
         assert!(!stats.rebuilt);
         append_rows(&mut source, 132, 132);
         DECODED_ROWS.set(0);
-        let hot = update_known_append(&path, &source, &cold, cold.indexed_len()).unwrap();
+        let len = cold.indexed_len();
+        let mut hot = cold;
+        update_known_append(&path, &source, &mut hot, len).unwrap();
         assert_eq!(DECODED_ROWS.get(), 4);
         assert_eq!(hot.rows(), 132);
         // A retired logical range can leave a legal gap in the physical rows.
         append_rows(&mut source, 140, 141);
         DECODED_ROWS.set(0);
-        let after = update_known_append(&path, &source, &hot, hot.indexed_len()).unwrap();
+        let len = hot.indexed_len();
+        let mut after = hot;
+        update_known_append(&path, &source, &mut after, len).unwrap();
         assert_eq!(DECODED_ROWS.get(), 2);
         assert_eq!(after.rows(), 134);
         assert_eq!(
@@ -883,7 +921,7 @@ mod tests {
             let path = home.path().join("agent.jsonl");
             let mut source = crate::timeline::open_history(&path).unwrap();
             append_rows(&mut source, 1, end);
-            let old = rebuild(&path, &source).unwrap();
+            let mut old = rebuild(&path, &source).unwrap();
             let len = old.indexed_len();
             let sidecar = fs::read(index_path(&path)).unwrap();
             for suffix in [
@@ -895,15 +933,16 @@ mod tests {
                 source.seek(SeekFrom::Start(len)).unwrap();
                 source.write_all(&suffix).unwrap();
                 source.sync_data().unwrap();
-                assert!(update_known_append(&path, &source, &old, len).is_err());
+                assert!(update_known_append(&path, &source, &mut old, len).is_err());
+                assert_eq!(encode_index(&old), sidecar);
                 assert_eq!(fs::read(index_path(&path)).unwrap(), sidecar);
             }
             source.set_len(len - 1).unwrap();
-            assert!(update_known_append(&path, &source, &old, len).is_err());
+            assert!(update_known_append(&path, &source, &mut old, len).is_err());
             fs::rename(&path, home.path().join("old.jsonl")).unwrap();
             let mut replacement = crate::timeline::open_history(&path).unwrap();
             append_rows(&mut replacement, 1, end + 1);
-            assert!(update_known_append(&path, &replacement, &old, len).is_err());
+            assert!(update_known_append(&path, &replacement, &mut old, len).is_err());
             assert_eq!(fs::read(index_path(&path)).unwrap(), sidecar);
             assert!(ensure(&path, &replacement).unwrap().1.rebuilt);
         }

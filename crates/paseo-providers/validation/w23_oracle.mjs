@@ -11,7 +11,7 @@ const turns = Number(count);
 assert(Number.isSafeInteger(turns) && turns > 0);
 assert(['stream', 'done_only'].includes(shape));
 const started = performance.now();
-const child = spawn(binary, ['--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'auto'], {
+const child = spawn(binary, ['--print=', '--input-format', 'stream-json', '--output-format', 'stream-json', '--mode', 'auto'], {
     cwd: home, env: { HOME: home, TMPDIR: home, XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_CACHE_HOME: home,
         FAKE_AGY_SHAPE: shape, PYTHONDONTWRITEBYTECODE: '1' }, stdio: ['pipe', 'pipe', 'pipe'], detached: true,
 });

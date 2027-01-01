@@ -94,7 +94,7 @@ if (provider === 'claude') {
     try {
         await client.request('initialize', { clientInfo: { name: 'rust-paseo-oracle', version: '0.1.0' }, capabilities: { experimentalApi: true } }, 5000);
         client.notify('initialized', {});
-        const thread = await client.request('thread/start', { cwd: home, approvalPolicy: 'on-request', sandbox: 'workspace-write' }, 5000);
+        const thread = await client.request('thread/start', { cwd: home, approvalPolicy: 'on-request', approvalsReviewer: 'user', sandbox: 'workspace-write' }, 5000);
         assert.equal(thread.thread.id, 'codex-native');
         readyMs = performance.now() - started;
         for (let ordinal = 0; ordinal < turns; ordinal++) {
@@ -104,7 +104,7 @@ if (provider === 'claude') {
             const terminal = new Promise((resolve, reject) => { settle = resolve; rejectTurn = reject; });
             const sent = performance.now();
             await client.request('turn/start', { threadId: thread.thread.id, cwd: home,
-                input: [{ type: 'text', text: 'offline prompt', text_elements: [] }], approvalPolicy: 'on-request',
+                input: [{ type: 'text', text: 'offline prompt', text_elements: [] }], approvalPolicy: 'on-request', approvalsReviewer: 'user',
                 sandboxPolicy: { type: 'workspaceWrite', networkAccess: false, writableRoots: [], excludeSlashTmp: false, excludeTmpdirEnvVar: false } }, 5000);
             await terminal;
             latencies.push(performance.now() - sent);

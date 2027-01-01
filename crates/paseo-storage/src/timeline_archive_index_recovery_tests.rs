@@ -77,7 +77,17 @@ async fn rehashed_cold_offsets_must_still_be_monotone_and_fit_the_sealed_source(
     republish().unwrap();
     let mut bad = bytes.clone();
     bad[HEADER + 16] ^= 1;
+    let prior = tag(&original.metadata().unwrap());
     fs::write(&original, &bad).unwrap();
+    // Equal-length writes can share one filesystem timestamp tick. Exercise
+    // invalidation with an explicit version change, and independently verify
+    // that a fresh reader rejects these bytes regardless of metadata.
+    assert!(ArchiveCache::default().load(&report, &cold).is_none());
+    File::open(&original)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH)
+        .unwrap();
+    assert_ne!(tag(&original.metadata().unwrap()), prior);
     assert!(cache.load(&report, &cold).is_none());
     assert!(matches!(
         republish(),

@@ -385,10 +385,10 @@ impl WriterFiles {
         storage_write!("append.write", file, &bytes)?;
         storage_io!("append.sync", file.sync_data())?;
         crate::timeline::mark_history_verified(path, &cached.file)?;
-        cached.index = crate::timeline_index::update_known_append(
+        crate::timeline_index::update_known_append(
             path,
             &cached.file,
-            &cached.index,
+            &mut cached.index,
             previous_len,
         )?;
         #[cfg(test)]

@@ -32,65 +32,15 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     spec.handshake_timeout = Duration::from_secs(10);
     let started = Instant::now();
     let mut session = ProviderRegistry::new().spawn(spec).await?;
-    loop {
-        match timeout(Duration::from_secs(10), session.events.recv())
-            .await?
-            .ok_or("closed before ready")?
-        {
-            ProviderEvent::Ready => break,
-            ProviderEvent::PersistenceUpdated(_) => {}
-            e => return Err(format!("initialization: {e:?}").into()),
-        }
-    }
-    let ready_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let mut latencies = Vec::new();
-    let mut summaries = Vec::new();
-    for ordinal in 0..turns {
-        let sent = Instant::now();
-        let id = format!("local-{ordinal}");
-        session
-            .send(Command::Send {
-                turn_id: id,
-                text: "offline prompt".into(),
-            })
-            .await?;
-        let (mut text, mut thinking, mut tools, mut permissions) =
-            (String::new(), String::new(), 0, 0);
-        loop {
-            match timeout(Duration::from_secs(10), session.events.recv())
-                .await?
-                .ok_or("closed during turn")?
-            {
-                ProviderEvent::PersistenceUpdated(_) => {}
-                ProviderEvent::TextDelta { text: delta, .. } => text.push_str(&delta),
-                ProviderEvent::ThinkingDelta { text, .. } => thinking.push_str(&text),
-                ProviderEvent::ToolCall { .. } => tools += 1,
-                ProviderEvent::PermissionRequest { request_id, .. } => {
-                    permissions += 1;
-                    session
-                        .send(Command::ReplyPermission {
-                            request_id,
-                            decision: PermissionDecision::Allow {
-                                updated_input: if provider == ProviderKind::Claude {
-                                    Some(json!({"command":"echo allowed"}))
-                                } else {
-                                    None
-                                },
-                            },
-                        })
-                        .await?;
-                }
-                ProviderEvent::TurnFinished {
-                    outcome: TurnOutcome::Completed,
-                    ..
-                } => break,
-                e => return Err(format!("turn: {e:?}").into()),
-            }
-        }
-        latencies.push(sent.elapsed().as_secs_f64() * 1000.0);
-        summaries.push(json!({"text":text,"thinking":thinking,"tools":tools,"permissions":permissions,"outcome":"completed"}));
-    }
-    let report = session.close().await?;
+    // Always reap the peer before propagating unexpected events and timeouts.
+    let observed = observe(&mut session, provider, turns, started).await;
+    let closed = session.close().await;
+    let Observation {
+        ready_ms,
+        mut latencies,
+        summaries,
+    } = observed?;
+    let report = closed?;
     if report.pending_count != 0 || report.error.is_some() {
         return Err(format!("exit: {report:?}").into());
     }
@@ -114,4 +64,105 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "hwm_kib":hwm_kib,"pending_count":report.pending_count})
     );
     Ok(())
+}
+
+struct Observation {
+    ready_ms: f64,
+    latencies: Vec<f64>,
+    summaries: Vec<serde_json::Value>,
+}
+
+async fn observe(
+    session: &mut paseo_providers::SessionHandle,
+    provider: ProviderKind,
+    turns: usize,
+    started: Instant,
+) -> std::result::Result<Observation, Box<dyn std::error::Error>> {
+    loop {
+        match timeout(Duration::from_secs(10), session.events.recv())
+            .await?
+            .ok_or("closed before ready")?
+        {
+            ProviderEvent::Ready => break,
+            ProviderEvent::PersistenceUpdated(_) => {}
+            e => return Err(format!("initialization: {e:?}").into()),
+        }
+    }
+    let ready_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let mut latencies = Vec::new();
+    let mut summaries = Vec::new();
+    for ordinal in 0..turns {
+        let sent = Instant::now();
+        let id = format!("local-{ordinal}");
+        session
+            .send(Command::Send {
+                turn_id: id.clone(),
+                text: "offline prompt".into(),
+            })
+            .await?;
+        let (mut text, mut thinking, mut tools, mut permissions) =
+            (String::new(), String::new(), 0, 0);
+        let mut declared_child = false;
+        loop {
+            match timeout(Duration::from_secs(10), session.events.recv())
+                .await?
+                .ok_or("closed during turn")?
+            {
+                ProviderEvent::PersistenceUpdated(_) => {}
+                ProviderEvent::ProviderSubagent { turn_id, event }
+                    if provider == ProviderKind::Claude
+                        && turn_id == id
+                        && !declared_child
+                        && event
+                            == json!({"type":"upsert","id":"child-tool","title":"Claude subagent",
+                        "description":null,"status":"running","toolCallId":"child-tool"}) =>
+                {
+                    declared_child = true;
+                }
+                ProviderEvent::TextDelta {
+                    turn_id,
+                    text: delta,
+                    ..
+                } if turn_id == id => text.push_str(&delta),
+                ProviderEvent::ThinkingDelta { turn_id, text, .. } if turn_id == id => {
+                    thinking.push_str(&text)
+                }
+                ProviderEvent::ToolCall { turn_id, .. } if turn_id == id => tools += 1,
+                ProviderEvent::PermissionRequest {
+                    turn_id,
+                    request_id,
+                    ..
+                } if turn_id.as_ref() == Some(&id) => {
+                    permissions += 1;
+                    session
+                        .send(Command::ReplyPermission {
+                            request_id,
+                            decision: PermissionDecision::Allow {
+                                updated_input: if provider == ProviderKind::Claude {
+                                    Some(json!({"command":"echo allowed"}))
+                                } else {
+                                    None
+                                },
+                            },
+                        })
+                        .await?;
+                }
+                ProviderEvent::TurnFinished {
+                    outcome: TurnOutcome::Completed,
+                    turn_id,
+                } if turn_id == id => break,
+                e => return Err(format!("turn: {e:?}").into()),
+            }
+        }
+        if provider == ProviderKind::Claude && ordinal == 0 && !declared_child {
+            return Err("missing Claude child declaration".into());
+        }
+        latencies.push(sent.elapsed().as_secs_f64() * 1000.0);
+        summaries.push(json!({"text":text,"thinking":thinking,"tools":tools,"permissions":permissions,"outcome":"completed"}));
+    }
+    Ok(Observation {
+        ready_ms,
+        latencies,
+        summaries,
+    })
 }
