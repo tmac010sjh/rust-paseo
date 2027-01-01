@@ -11,6 +11,7 @@ from scripts.product_cases.extensions import test_host_list_handshake as handsha
 from scripts.product_cases.extensions.test_host_list_public import check_public_list
 import extension_actions
 import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 def check_hosts(version, rows):
@@ -22,7 +23,7 @@ def check_hosts(version, rows):
     # Each journey starts in its own empty home. The same two denials precede
     # the first RPC, so only reuse the list baselines after verifying them.
     baseline = {row['step']: row for row in listing}
-    _, args, calls, _, _ = next(c for c in extension_actions.host_contracts() if c[0] == 'host.add')
+    _, args, calls, _, _ = next(c for c in render_history.host_contracts() if c[0] == 'host.add')
     (request, (kind, fields)), = calls
     query = dict(request, requestId='$request-1')
     host = regression.host_summary(fields['host'])
@@ -118,7 +119,7 @@ def check_list(tag, rows):
         raise ValueError('missing dual host list receipts')
     flags = {**table, 'no-headers': ['--no-headers'], 'quiet': ['--quiet']}
     status = handshake.greetings(tag)['hello-retry']
-    request, kind, fields, _ = extension_lists.fixture('host')
+    request, kind, fields, _ = render_history.fixture('host')
     query = dict(request, requestId='$request-1')
     config = dict(sha256=directory.output(action_peer.initial('$listen')), hostnames='$absent')
     empty = action_peer.fingerprint(b'')
@@ -365,11 +366,11 @@ class HostActions(unittest.TestCase):
         # The diagnostic must leave the two public positive probes intact.
         for control in controls:
             source = control['source']
-            case, = [c for c in extension_lists.cases() if c[0]['case_id'] == source]
+            case, = [c for c in render_history.list_cases() if c[0]['case_id'] == source]
             with self.subTest(source=source), self.assertRaises(RuntimeError) as caught:
-                extension_lists.probe(binary, *case)
+                render_history.probe(binary, *case)
             self.assertEqual(str(caught.exception), 'Rust render exchange failed: ' + source)
-        cases = [case for case in (*extension_actions.cases(), *extension_lists.cases())
+        cases = [case for case in (*render_history.action_cases(), *render_history.list_cases())
                  if case[0]['args'][0] == 'host']
         self.assertEqual(len(cases), 7 * len(extension_lists.STEPS))
         rows = []

@@ -1,8 +1,8 @@
 """Run the RP-13B peers privately with the reviewed Rust greeting."""
 import re
-from types import FunctionType
 
-from . import action_peer, host_actions, host_peer
+from . import action_peer, host_actions, host_peer, render_history
+from .render_history import bind as _bind
 from .profiles import VERSION, catalog
 import extension_actions
 import extension_doctor
@@ -55,17 +55,6 @@ def read_hello(stream, conn, pid):
     check_hello(extension_doctor.receive(stream), pid)
 
 
-def _bind(fn, name, original, replacement):
-    # These public drivers import their peer by name. Give each function its
-    # own globals so concurrent public calls still use the original contract.
-    if name not in fn.__code__.co_names or fn.__globals__.get(name) is not original:
-        raise ValueError('changed public peer dependency')
-    private = FunctionType(fn.__code__, {**fn.__globals__, name: replacement},
-                           fn.__name__, fn.__defaults__, fn.__closure__)
-    private.__kwdefaults__ = fn.__kwdefaults__
-    return private
-
-
 _doctor = _bind(extension_doctor.exchange, 'read_cli_hello', extension_doctor.read_cli_hello, read_hello)
 probe = _bind(extension_doctor.probe, 'exchange', extension_doctor.exchange, _doctor)
 probe_remote = _bind(extension_remote.probe_remote, 'exchange', extension_doctor.exchange, _doctor)
@@ -75,7 +64,7 @@ def _host_reply(conn, kind, **fields):
     extension_lists.reply(conn, kind, **host_peer.render_payload(kind, fields))
 
 
-_plain = _bind(extension_lists.exchange, 'read_cli_hello', extension_doctor.read_cli_hello, read_hello)
+_plain = _bind(render_history.exchange, 'read_cli_hello', extension_doctor.read_cli_hello, read_hello)
 _hosts = _bind(_plain, 'reply', extension_lists.reply, _host_reply)
 
 
@@ -133,7 +122,7 @@ def exchange(listener, pid, calls, cwd):
     return peer(listener, pid, calls, cwd)
 
 
-render = _bind(extension_lists.probe, 'exchange', extension_lists.exchange, exchange)
+render = _bind(render_history.probe, 'exchange', render_history.exchange, exchange)
 
 
 def check_host_rejection(row):
@@ -149,7 +138,7 @@ def check_host_rejection(row):
 def public_host_rejection(binary):
     # With only the CLI hello corrected, keep the public server_info unchanged.
     # No RPC is allowed. This is separate from the successful render journey.
-    meta, calls, outputs = next(case for case in extension_actions.cases()
+    meta, calls, outputs = next(case for case in render_history.action_cases()
                                 if case[0]['case_id'] == 'rp13b.extensions.cli.host.add.action-json.r1')
     if (meta['args'] != ['host', 'add', host_peer.TARGET, '--label', '本机', '--meta', 'keep=1',
                          '--meta', 'remove=x', '-o', 'json'] or calls[0][0]['type'] != host_peer.ADD):
@@ -164,7 +153,7 @@ def public_host_rejection(binary):
 
 
 def _list_cases():
-    cases = [case for case in extension_lists.cases()
+    cases = [case for case in render_history.list_cases()
              if case[0]['behavior_id'] == 'rust:cli:host.ls' and case[0]['scenario'] in ('default', 'json')]
     # Bind both positive contracts, including the original calls, rows and output hashes.
     if catalog.digest(cases) != 'b5e9a08ee1707220d5530014b3546cbdd151c97e943902aeb05bfed208311285':
@@ -197,8 +186,8 @@ def public_list_rejections(binary):
         extension_lists.reply(conn, kind, **fields)
         sent.append(catalog.digest(dict(type=kind, payload=fields)))
 
-    exchange = _bind(extension_lists.exchange, 'reply', extension_lists.reply, record)
-    observe = _bind(extension_lists.probe, 'exchange', extension_lists.exchange, exchange)
+    exchange = _bind(render_history.exchange, 'reply', extension_lists.reply, record)
+    observe = _bind(render_history.probe, 'exchange', render_history.exchange, exchange)
     rows = []
     for meta, _, outputs in _list_cases():
         sent.clear()
@@ -227,7 +216,7 @@ def check_send_rejection(row):
 
 def public_send_rejection(binary):
     # Keep the original status. The lookup may complete, but a send must never follow.
-    meta, calls, outputs = next(case for case in extension_actions.cases()
+    meta, calls, outputs = next(case for case in render_history.action_cases()
                                if case[0]['case_id'] == 'rp13b.extensions.cli.agent.send.action-json.r1')
     if not is_queue(calls):
         raise ValueError('missing public queue action')

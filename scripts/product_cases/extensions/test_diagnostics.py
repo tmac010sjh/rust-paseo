@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.product_cases.extensions import audit, ledger, profiles, regression
-import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
@@ -16,9 +16,9 @@ class Diagnostics(unittest.TestCase):
     def test_wrapped_public_rejection_keeps_locations_only(self):
         log = StringIO()
         cid = 'rp13b.extensions.cli.host.ls.render-default.r1'
-        case, = [c for c in extension_lists.cases() if c[0]['case_id'] == cid]
+        case, = [c for c in render_history.list_cases() if c[0]['case_id'] == cid]
         try:
-            extension_lists.probe(os.environ['RP13L_TEST_CLI'], *case)
+            render_history.probe(os.environ['RP13L_TEST_CLI'], *case)
         except RuntimeError as exc:
             self.assertEqual(str(exc), 'Rust render exchange failed: ' + cid)
             self.assertIs(type(exc.__context__), ValueError)

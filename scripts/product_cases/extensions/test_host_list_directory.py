@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.product_cases.extensions import action_peer, evidence, host_actions, host_peer, profiles, regression
-import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 STEPS = (
@@ -72,7 +72,7 @@ def check_directory(tag, rows, baseline):
     refusals = {step: output(dict(error=dict(code=code, message=message)))
                 for code, message, steps in errors for step in steps}
     empty = hashlib.sha256(b'').hexdigest()
-    _, kind, fields, _ = extension_lists.fixture('host')
+    _, kind, fields, _ = render_history.fixture('host')
     directories = expected_directories(fields['directory']['hosts'])
     for step, case, row in zip(STEPS, plan(tag), rows, strict=True):
         directory = directories[step]
@@ -140,7 +140,7 @@ def mutations(rows):
     # A new digest for both peers does not authorize a numeric flag on the wire.
     altered = deepcopy(rows)
     future, = [r for r in altered if r['step'] == 'dir-future-field']
-    _, kind, fields, _ = extension_lists.fixture('host')
+    _, kind, fields, _ = render_history.fixture('host')
     directory = host_peer.list_directory(fields['directory']['hosts'], 'dir-future-field')
     directory['hosts'][0]['future_extension']['preserved'] = 1
     frame = dict(type=kind, payload=dict(requestId='$request-1', directory=directory))
@@ -185,7 +185,7 @@ class HostListDirectory(unittest.TestCase):
             check_peer_swaps(self, version, host_rows(version))
 
     def test_directory_sequence_in_both_profiles(self):
-        _, _, fields, _ = extension_lists.fixture('host')
+        _, _, fields, _ = render_history.fixture('host')
         self.assertEqual(tuple(expected_directories(fields['directory']['hosts'])), STEPS)
         for version, tag in (('0.21.0', 'v021'), ('0.18.2', 'v0182')):
             with self.subTest(version=version):
@@ -193,7 +193,7 @@ class HostListDirectory(unittest.TestCase):
                 self.assertEqual(cases, plan(tag))
 
     def test_unknown_field_is_on_the_wire_and_only_in_node_json(self):
-        _, kind, fields, _ = extension_lists.fixture('host')
+        _, kind, fields, _ = render_history.fixture('host')
         plain = host_peer.directory(fields['directory']['hosts'])
         changed = deepcopy(plain)
         changed['hosts'][0]['future_extension'] = dict(preserved=True)
@@ -224,7 +224,7 @@ class HostListDirectory(unittest.TestCase):
                 check_directory(tag, directory, rows['json'])
 
     def test_owner_and_summary_are_independent_of_the_public_greeting(self):
-        _, _, public, _ = extension_lists.fixture('host')
+        _, _, public, _ = render_history.fixture('host')
         original = deepcopy(public)
 
         def directory(step):

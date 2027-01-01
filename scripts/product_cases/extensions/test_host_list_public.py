@@ -5,6 +5,7 @@ import unittest
 
 from scripts.product_cases.extensions import cli_peer, profiles
 import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 def expected_rejections():
@@ -56,7 +57,7 @@ def check_list_renderings(controls, results, actions):
     """Relate the two public probes to separately checked 0.21.0 host actions."""
     check_public_list(controls)
     sources = [r['source'] for r in controls]
-    cases = [c for c in extension_lists.cases() if c[0]['case_id'] in sources]
+    cases = [c for c in render_history.list_cases() if c[0]['case_id'] in sources]
     rows = [r for r in results if r['case_id'] in sources]
     if [c[0]['case_id'] for c in cases] != sources or [r['case_id'] for r in rows] != sources:
         raise ValueError('incomplete public host list renderings')
@@ -75,7 +76,7 @@ def check_list_renderings(controls, results, actions):
 
     # Node prints the public five-field rows even after adding directory.self.
     # A complete directory changes the JSON, while Rust's five table columns stay the same.
-    _, _, _, records = extension_lists.fixture('host')
+    _, _, _, records = render_history.fixture('host')
     frames, full_json = completed_list(records)
     short_json = cases[1][2][1]
     if any(r[side]['trace'][1:] != frames for r in (table, data) for side in ('node', 'rust')):

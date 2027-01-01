@@ -5,6 +5,7 @@ from pathlib import Path
 import stat
 import unittest
 
+from scripts.product_cases.extensions import render_history
 from scripts.product_cases.extensions import (
     audit, bindings, build, claims, ledger, placements, profiles, regression, root_probe,
 )
@@ -89,7 +90,7 @@ class Draft(unittest.TestCase):
         _, rust = audit.discover(stage / build.HELPER)
         extensions = report['extensions']
         _, inventory = regression.reverse.load_reverse(plans[VERSION]['plan'])
-        checked = regression.reverse.summarize_extensions(inventory, extensions['results'])
+        checked = render_history.summarize(regression.reverse, inventory, extensions['results'])
         ledger.verify(dict(checked, stop_stderr_sha256=extensions['stop_stderr_sha256']), extensions)
         expected = dict(schema=1, inputs=ledger.inputs(), profiles={})
         for version, frozen, source in audit.check_registrations(plans, rust, lambda *_: None):

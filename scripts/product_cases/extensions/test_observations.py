@@ -4,8 +4,7 @@ import os
 import unittest
 
 from scripts.product_cases.extensions import audit, cli_peer, ledger, profiles, regression, review
-import extension_actions
-import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 def expected_failures():
@@ -22,9 +21,27 @@ def expected_failures():
 
 class Observations(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
+    def test_current_and_historical_controls_are_independent(self):
+        import extension_actions
+        import extension_lists
+
+        binary = os.environ['RP13L_TEST_CLI']
+        cases = [case for case in (*extension_lists.cases(), *extension_actions.cases())
+                 if case[0]['args'][0] == 'host' or case[0]['case_id'] == regression.STOP
+                 or case[0]['behavior_id'] == 'rust:cli:agent.send']
+        self.assertEqual(len(cases), 97)
+        before = ledger.digest(cases)
+        self.assertEqual(len(regression.expected_failures()), 59)
+        render_history.check_current()
+        rows = [extension_lists.probe(binary, *case) for case in cases]
+        extension_lists.check_rendering(rows, cases)
+        self.assertEqual([r['case_id'] for r in rows if r['assertion_ok'] is not True], [])
+        self.assertEqual(ledger.digest(cases), before)
+
+    @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
     def test_reordered_stop_with_matching_failure_list(self):
         binary = os.environ['RP13L_TEST_CLI']
-        cases = [*extension_lists.cases(), *extension_actions.cases()]
+        cases = [*render_history.list_cases(), *render_history.action_cases()]
         hosts = [cli_peer.render(binary, *case) for case in cases if case[0]['args'][0] == 'host']
         stop, = [case for case in cases if case[0]['case_id'] == regression.STOP]
         refusal, stderr = regression.stop(binary, *stop)
@@ -47,7 +64,7 @@ class Observations(unittest.TestCase):
         # Rebuild the public host contracts without treating them as live receipts.
         displays = regression.host_displays()
         different = []
-        for meta, calls, outputs in (*extension_lists.cases(), *extension_actions.cases()):
+        for meta, calls, outputs in (*render_history.list_cases(), *render_history.action_cases()):
             if meta['args'][0] != 'host':
                 continue
             code, out, err = outputs

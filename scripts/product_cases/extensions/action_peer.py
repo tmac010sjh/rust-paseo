@@ -14,7 +14,8 @@ from .profiles import catalog, unique
 from cli_config import encode, fingerprint
 from cli_list import classify, file_state, transition
 from extension_actions import SNAPSHOT
-from extension_lists import fixture, read_terminal, terminal
+from extension_lists import read_terminal, terminal
+from .render_history import fixture
 from oracle import isolated_env
 from prompt_file import UUID, greeting, receive, reply, upgrade
 

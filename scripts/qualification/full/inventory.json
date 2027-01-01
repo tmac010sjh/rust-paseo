@@ -303,6 +303,7 @@
       "scripts/product_cases/extensions/profiles.py",
       "scripts/product_cases/extensions/reference.mjs",
       "scripts/product_cases/extensions/regression.py",
+      "scripts/product_cases/extensions/render_history.py",
       "scripts/product_cases/extensions/reverse.py",
       "scripts/product_cases/extensions/review.py",
       "scripts/product_cases/extensions/rust_status.mjs",
@@ -870,8 +871,8 @@
         "54e4c3f49f99404af9ecdd28b43860b86a966dfeea7a0d096593703bd8889a36"
       ],
       "scripts/product_cases/extensions/test_observations.py": [
-        6,
-        "585d45e73ec6e41ee289a56f5592398b5f7dd5d44b6d397f0a700a2866ed9177"
+        7,
+        "4015c541886475fece74192597c9880a571fd2f5f87c49b50941073e0eeefdf7"
       ],
       "scripts/product_cases/extensions/test_pending.py": [
         1,

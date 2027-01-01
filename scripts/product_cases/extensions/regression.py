@@ -7,7 +7,7 @@ import socket
 import subprocess
 import tempfile
 
-from . import cli_peer
+from . import cli_peer, render_history
 from .profiles import catalog
 from extensions import PROBES, digest, doctor_output, identity, sha
 from oracle import isolated_env
@@ -89,11 +89,12 @@ def host_summary(row):
 @cache
 def _host_contract():
     """Exact Rust displays for the private, complete HostSummary fixture."""
-    cases = [case for case in (*extension_lists.cases(), *extension_actions.cases()) if case[0]['args'][0] == 'host']
+    render_history.check_current()
+    cases = [case for case in (*render_history.list_cases(), *render_history.action_cases()) if case[0]['args'][0] == 'host']
     if catalog.digest(cases) != HOST_PLAN:
         raise ValueError('unreviewed host rendering plan')
-    summaries = {path: (host_summary(row), quiet) for path, _, _, row, quiet in extension_actions.host_contracts()}
-    directory = [host_summary(row) for row in extension_lists.fixture('host')[-1]]
+    summaries = {path: (host_summary(row), quiet) for path, _, _, row, quiet in render_history.host_contracts()}
+    directory = [host_summary(row) for row in render_history.fixture('host')[-1]]
     formats = {step: fmt for step, _, fmt in extension_lists.STEPS}
     records, failed = {}, []
     for meta, calls, public in cases:
@@ -182,9 +183,9 @@ def execute(plan, binary):
     rows.extend(reverse.run_worker(binary, version))
     rows.extend(cli_peer.probe(binary, name) for name in reverse.NAMES)
     rows.extend(cli_peer.probe_remote(binary, name) for name in reverse.REMOTE)
-    rows.extend(cli_peer.render(binary, *case) for case in extension_lists.cases())
+    rows.extend(cli_peer.render(binary, *case) for case in render_history.list_cases())
     stopped = None
-    for case in extension_actions.cases():
+    for case in render_history.action_cases():
         if case[0]['case_id'] == STOP:
             row, stopped = stop(binary, *case)
         else:
@@ -194,7 +195,7 @@ def execute(plan, binary):
     rows.extend(reverse.extension_restart.run(binary))
     if not stopped:
         raise ValueError('missing stop refusal')
-    result = reverse.summarize_extensions(summary, rows)
+    result = render_history.summarize(reverse, summary, rows)
     result['stop_stderr_sha256'] = stopped
     return result
 

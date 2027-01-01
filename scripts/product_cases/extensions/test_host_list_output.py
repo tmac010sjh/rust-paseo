@@ -6,7 +6,7 @@ from unittest.mock import patch
 from scripts.product_cases.extensions import evidence, host_actions, host_peer, review
 from scripts.product_cases.extensions.test_host_actions import check_hosts, permission_mutations
 from scripts.product_cases.extensions.test_ledger import host_rows
-import extension_lists
+from scripts.product_cases.extensions import render_history
 
 
 def mutations(rows):
@@ -72,7 +72,7 @@ class HostListOutput(unittest.TestCase):
                             verify(version, rows)
 
     def test_permission_cases_change_only_the_array_before_recovery(self):
-        _, _, fields, _ = extension_lists.fixture('host')
+        _, _, fields, _ = render_history.fixture('host')
         hosts = fields['directory']['hosts']
         live = host_peer.list_directory(hosts, 'fields-live')
         variants = {
