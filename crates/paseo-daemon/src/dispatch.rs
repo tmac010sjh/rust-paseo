@@ -123,6 +123,8 @@ impl From<StorageError> for DispatchError {
 
 #[path = "attention_routes.rs"]
 mod attention_routes;
+#[path = "daemon_config.rs"]
+mod daemon_config;
 #[path = "folder_routes.rs"]
 pub(crate) mod folder_routes;
 #[path = "pairing_rpc.rs"]
@@ -170,6 +172,7 @@ pub struct SessionDispatcher {
     password_store: std::sync::OnceLock<crate::daemon_password::DaemonPasswordStore>,
     control_log: std::sync::OnceLock<crate::lifecycle::log_worker::LogHandle>,
     pub(crate) startup_config: Value,
+    daemon_config: tokio::sync::Mutex<daemon_config::DaemonConfig>,
     pub(crate) pairing_runtime:
         std::sync::OnceLock<Option<crate::dispatch::pairing_rpc::PairingRuntime>>,
 }
@@ -275,6 +278,7 @@ impl SessionDispatcher {
             .read_config()
             .await?
             .unwrap_or_else(|| json!({}));
+        let daemon_config = daemon_config::DaemonConfig::new(&startup_config, storage.home.path())?;
         let manager = Arc::new(AgentManager::default());
         let timeline = Arc::new(
             crate::durable_timeline::DurableTimeline::with_owner_and_log(
@@ -385,6 +389,7 @@ impl SessionDispatcher {
                 password_store: std::sync::OnceLock::new(),
                 control_log: std::sync::OnceLock::new(),
                 startup_config,
+                daemon_config: tokio::sync::Mutex::new(daemon_config),
                 pairing_runtime: std::sync::OnceLock::new(),
             }),
             recovered,
@@ -497,6 +502,7 @@ impl SessionDispatcher {
                 "projectAdd":true, "projectList":true, "projectRemove":true, "stableProjectIdentity":true,
                 "selectiveAgentTimeline":true,"timelineFreshnessCheck":true,"wholeTurnTimeline":true}
         }});
+        info["payload"]["features"]["daemonConfigReload"] = json!(true);
         info["payload"]["features"]["workspacePinning"] = json!(true);
         info["payload"]["features"]["workspaceRecovery"] = json!(true);
         info["payload"]["features"]["connectedHosts"] = json!(true);
@@ -871,6 +877,13 @@ impl SessionDispatcher {
                         Some("session.events.set_subscription.request")
                     ) && let Some(context) = context
                     {
+                        if request["events"].as_array().is_some_and(|events| {
+                            events
+                                .iter()
+                                .any(|event| event == "status.daemon_config_changed")
+                        }) {
+                            self.daemon_config.lock().await.observe(context);
+                        }
                         match context.checkout_events.control(
                             &self.checkout_pipeline,
                             &context.outbound,
@@ -1199,15 +1212,9 @@ impl SessionDispatcher {
                 }
                 Ok(reply("pong", payload))
             }
-            // The core profile has no MCP injection, project icons,
-            // authenticated forge integration or provider slash-command catalog.
-            // Return the corresponding empty views without exposing config.json.
-            "get_daemon_config_request" => Ok(reply(
-                "get_daemon_config_response",
-                json!({
-                    "requestId":id, "config":{"mcp":{"enabled":false,"injectIntoAgents":false}}
-                }),
-            )),
+            "get_daemon_config_request" => Ok(self.daemon_config.lock().await.read(id)),
+            "set_daemon_config_request" => self.set_daemon_config(id, &request["config"]).await,
+            // Return empty views for unsupported project and provider features.
             "read_project_config_request" => Ok(reply(
                 "read_project_config_response",
                 json!({

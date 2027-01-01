@@ -1,9 +1,6 @@
 use crate::{
     dispatch::{DispatchError, Result, SessionDispatcher},
-    pairing::{
-        DEFAULT_APP_BASE_URL, PairingConfig, PairingError, offer_payload, pairing_offer,
-        parse_config,
-    },
+    pairing::{DEFAULT_APP_BASE_URL, PairingConfig, offer_payload, pairing_offer, parse_config},
     relay_bridge::ResolvedRelayConfig,
 };
 use serde_json::{Value, json};
@@ -57,10 +54,18 @@ impl SessionDispatcher {
 
     pub(super) async fn daemon_config_reload(&self, request: &Value) -> Result<Value> {
         let request_id = super::text(request, "requestId")?;
-        let home = self.storage().home.clone();
-        let current = tokio::task::spawn_blocking(move || load_pairing_config(&home))
+        // Serialize reload with SDK writes and validate one consistent disk snapshot.
+        let mut config = self.daemon_config.lock().await;
+        let current_document = self
+            .storage()
+            .home
+            .read_config()
             .await
-            .map_err(|_| DispatchError::internal("Config reload task failed"))?
+            .map_err(|_| DispatchError::invalid("Invalid daemon configuration"))?
+            .unwrap_or_else(|| json!({}));
+        let enabled =
+            super::daemon_config::read_flag(&current_document, self.storage().home.path())?;
+        let current = parse_config(&current_document)
             .map_err(|_| DispatchError::invalid("Invalid daemon configuration"))?;
         let startup = parse_config(&self.startup_config)
             .map_err(|_| DispatchError::invalid("Invalid daemon configuration"))?;
@@ -79,44 +84,24 @@ impl SessionDispatcher {
         if current.app_base_url != startup.app_base_url {
             restart_required_paths.push("app.baseUrl".to_owned());
         }
-        let current_document = self
-            .storage()
-            .home
-            .read_config()
-            .await
-            .map_err(|_| DispatchError::invalid("Invalid daemon configuration"))?
-            .unwrap_or_else(|| json!({}));
         if current_document["daemon"]["listen"] != self.startup_config["daemon"]["listen"] {
             restart_required_paths.push("daemon.listen".to_owned());
         }
+        let applied_paths = if config.apply(enabled) {
+            vec!["daemon.autoArchiveAfterMerge"]
+        } else {
+            vec![]
+        };
         Ok(super::reply(
             "daemon.config.reload.response",
             json!({
                 "requestId": request_id,
-                "appliedPaths": Vec::<String>::new(),
+                "appliedPaths": applied_paths,
                 "restartRequiredPaths": restart_required_paths,
                 "overrideControlledPaths": Vec::<String>::new(),
             }),
         ))
     }
-}
-
-fn load_pairing_config(
-    home: &paseo_storage::HomeStorage,
-) -> std::result::Result<PairingConfig, PairingError> {
-    let path = home.path().join("config.json");
-    let bytes = match std::fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // A missing config file is the empty document, not a null config:
-            // `parse_config` rejects every non-object document.
-            return parse_config(&json!({}));
-        }
-        Err(_) => return Err(PairingError),
-    };
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let document: Value = serde_json::from_slice(bytes).map_err(|_| PairingError)?;
-    parse_config(&document)
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ use tokio::sync::watch;
 struct Owner {
     wanted: bool,
     server_info: bool,
+    daemon_config: bool,
     children: bool,
     projects: bool,
     providers: bool,
@@ -315,6 +316,9 @@ impl CheckoutEvents {
                     wanted: events.iter().any(|event| event == "checkout_status_update"),
                     scripts: events.iter().any(|event| event == "script_status_update"),
                     server_info: events.iter().any(|event| event == "status.server_info"),
+                    daemon_config: events
+                        .iter()
+                        .any(|event| event == "status.daemon_config_changed"),
                     children: events
                         .iter()
                         .any(|event| event == "agent.provider_subagents.update"),
@@ -350,6 +354,22 @@ impl CheckoutEvents {
             return Ok(());
         }
         emit_tagged(&owners, output, &message, |owner| owner.server_info)
+    }
+
+    pub fn emit_daemon_config(&self, output: &SessionOutput, message: &Value) -> Result<()> {
+        let owners = self.owners.lock().unwrap();
+        // Legacy emit_tagged sends unconditionally. A released or replaced
+        // registration must silence it too. Owned delivery filters each ID.
+        if owners.closed
+            || (owners.legacy
+                && !owners
+                    .subscriptions
+                    .values()
+                    .any(|owner| owner.daemon_config))
+        {
+            return Ok(());
+        }
+        emit_tagged(&owners, output, message, |owner| owner.daemon_config)
     }
 
     pub fn shutdown(&self) {

@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn core_read_requests_return_only_the_supported_public_fields() {
+async fn core_config_and_read_requests_return_only_the_supported_public_fields() {
     let home = tempfile::tempdir().unwrap();
     let d = SessionDispatcher::open(home.path()).await.unwrap();
     let cwd = home.path();
@@ -10,9 +10,24 @@ async fn core_read_requests_return_only_the_supported_public_fields() {
             "get_daemon_config_request",
             json!({}),
             "get_daemon_config_response",
-            json!({"config":{"mcp":{"enabled":false,"injectIntoAgents":false},
+            json!({"config":{
+                "relay":{"enabled":false,"requireProtectedSecurity":true},
+                "mcp":{"enabled":false,"injectIntoAgents":false},
+                "tools":{"enabled":false,"groups":{
+                    "orchestration":true,"schedules":true,"changeRequests":true,"browser":false
+                }},
+                "hostnames":[], "cors":{"allowedOrigins":[]}, "trustedProxies":["loopback"],
+                "git":{"maxProcessesPerSecond":64,"maxProcessConcurrency":8},
+                "app":{"baseUrl":"https://app.paseo.sh"}, "usage":{"enabled":true},
                 "browserTools":{"enabled":false},"providers":{},"metadataGeneration":{"providers":[]},
-                "autoArchiveAfterMerge":false,"enableTerminalAgentHooks":false,"appendSystemPrompt":""}}),
+                "autoArchiveAfterMerge":false,"enableTerminalAgentHooks":false,"appendSystemPrompt":"",
+                "idleRuntimeCleanup":true,"resumeOnStartup":false,"resumePrompt":"Resume working.",
+                "skills":{},"pluginsEnabled":false,"plugins":{},"envOverrides":{},
+                "features":{
+                    "dictation":{"enabled":true,"stt":{"provider":"local"}},
+                    "voiceMode":{"enabled":false,"stt":{"provider":"local"},"tts":{"provider":"local"}}
+                }
+            }}),
         ),
         (
             "read_project_config_request",
