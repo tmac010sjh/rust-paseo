@@ -120,6 +120,11 @@ impl SessionDispatcher {
         let guard = timeout_at(deadline, self.agent_locks.lock(id.to_owned()))
             .await
             .map_err(|_| trace.timeout())?;
+        // timeout_at polls the lock first when both it and the timer are ready.
+        // Don't let an expired stop start cleanup and hold up a queued send.
+        if Instant::now() >= deadline {
+            return Err(trace.timeout());
+        }
         // Mark admission before spawning: even if scheduling/signal delivery is
         // delayed, a timeout must not claim that this accepted stop was withdrawn.
         trace.enter(1);

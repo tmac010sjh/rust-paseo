@@ -67,6 +67,20 @@ impl Fixture {
     }
 
     async fn with_limits(limit: usize, handshake: &str, idle_timeout: Duration) -> Self {
+        Self::with_provider(
+            "claude",
+            handshake,
+            ProviderLaunchConfig {
+                max_processes: limit,
+                worker_idle_timeout: idle_timeout,
+                startup_timeout: Duration::from_secs(5),
+                ..ProviderLaunchConfig::default()
+            },
+        )
+        .await
+    }
+
+    async fn with_provider(provider: &str, handshake: &str, config: ProviderLaunchConfig) -> Self {
         let home = tempfile::tempdir().unwrap();
         let cwd = tempfile::tempdir().unwrap();
         // Reuse the normal integration peer, adding faults only before the
@@ -96,9 +110,6 @@ impl Fixture {
             pi: home.path().join("pi-peer"),
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
-            max_processes: limit,
-            worker_idle_timeout: idle_timeout,
-            startup_timeout: Duration::from_secs(5),
             shutdown_timeout: Duration::from_millis(100),
             env: [(
                 "DAEMON_PEER_LOG".into(),
@@ -108,7 +119,7 @@ impl Fixture {
                     .into_owned(),
             )]
             .into(),
-            ..ProviderLaunchConfig::default()
+            ..config
         };
         if let Some(provider) = handshake.strip_prefix("turn-") {
             config
@@ -126,7 +137,7 @@ impl Fixture {
         let created = dispatcher
             .dispatch(
                 json!({"type":"agent.create.request","requestId":"create","agentId":agent,
-            "config":{"provider":"claude","cwd":cwd.path()}}),
+            "config":{"provider":provider,"cwd":cwd.path()}}),
             )
             .await;
         assert_eq!(created["type"], "agent.create.response", "{created}");

@@ -23,7 +23,7 @@ async fn control_log(f: &Fixture) -> LogWorker {
     logs
 }
 
-async fn send_events<const N: usize>(f: &Fixture, logs: LogWorker) -> [Value; N] {
+async fn logged_events<const N: usize>(f: &Fixture, logs: LogWorker) -> [Value; N] {
     logs.shutdown().await.unwrap();
     let raw = std::fs::read_to_string(f.home.path().join("daemon.log")).unwrap();
     assert!(!raw.contains("untrusted/request"));
@@ -33,11 +33,16 @@ async fn send_events<const N: usize>(f: &Fixture, logs: LogWorker) -> [Value; N]
         .map(|line| serde_json::from_str::<Value>(line).unwrap());
     let events = std::array::from_fn(|_| rows.next().unwrap());
     assert!(rows.next().is_none());
+    events
+}
+
+async fn send_events<const N: usize>(f: &Fixture, logs: LogWorker) -> [Value; N] {
+    let events = logged_events(f, logs).await;
     assert_eq!(events[0]["event"], "agent_send_ack");
     assert_eq!(events[N - 1]["event"], "agent_send_finished");
     for event in &events {
-        assert_eq!(event["request_id"], "<redacted>");
         assert_eq!(event["agent_id"], f.agent);
+        assert_eq!(event["request_id"], "<redacted>");
     }
     events
 }
@@ -73,6 +78,115 @@ async fn expired_lock_waiter_never_sends_even_if_the_lock_is_ready_at_the_deadli
     assert_eq!(rx.len(), 0);
     assert_eq!(runs.admission_snapshot()["total_admitted"], 0);
     f.assert_source_unchanged(&before).await;
+    f.dispatcher.shutdown().await;
+}
+
+#[tokio::test]
+async fn expired_stop_at_lock_handoff_does_not_block_the_next_no_wait_send() {
+    let f = Fixture::new("").await;
+    let runs = f.dispatcher.provider_runs();
+    let started = f
+        .dispatcher
+        .dispatch(json!({
+            "type":"send_agent_message_request", "agentId":f.agent, "requestId":"start",
+            "messageId":"running", "text":"hang"
+        }))
+        .await;
+    assert_eq!(started["payload"]["accepted"], true);
+
+    let held = runs.inner.agent_locks.lock(f.agent.clone()).await;
+    let mut stop = Box::pin(f.dispatcher.dispatch(json!({
+        "type":"cancel_agent_request", "agentId":f.agent, "requestId":"stop"
+    })));
+    let (out, rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    let mut request = message(&f.agent);
+    request["activeTurnBehavior"] = json!("queue");
+    let mut send = Box::pin(f.dispatcher.dispatch_session(request, &session));
+
+    // Queue stop first, then make both its timer and the lock ready in one poll.
+    tokio::time::pause();
+    assert!(poll!(&mut stop).is_pending());
+    assert!(poll!(&mut send).is_pending());
+    tokio::time::advance(Duration::from_secs(8)).await;
+    drop(held);
+    let stopped = stop.await;
+    tokio::time::resume();
+
+    let receipt = timeout(Duration::from_secs(5), send)
+        .await
+        .unwrap()
+        .unwrap();
+    let queued = runs.queue().list(&f.agent).await.unwrap();
+    f.dispatcher.shutdown().await;
+    f.reaped().await;
+    assert_eq!(stopped["payload"]["code"], "STOP_TIMEOUT");
+    assert!(
+        stopped["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("agent_lock"),
+        "{stopped}"
+    );
+    assert_eq!(receipt["payload"]["deliveryStatus"], "queued");
+    assert_eq!(receipt["payload"]["messageId"], "once");
+    assert_eq!(rx.len(), 0);
+    assert_eq!(queued.len(), 1);
+    assert_eq!(queued[0].id, "once");
+    assert_eq!(f.logs("prompt").await.len(), 1);
+}
+
+#[tokio::test]
+async fn no_wait_send_expires_while_an_admitted_stop_still_owns_cleanup() {
+    let f = Fixture::new("").await;
+    let runs = f.dispatcher.provider_runs();
+    let gate = runs.queue().stall_for_test(&f.agent).await.unwrap();
+    let mut stop = Box::pin(f.dispatcher.dispatch(json!({
+        "type":"cancel_agent_request", "agentId":f.agent, "requestId":"stop"
+    })));
+    let (out, rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    let mut send = Box::pin(f.dispatcher.dispatch_session(message(&f.agent), &session));
+
+    tokio::time::pause();
+    assert!(poll!(&mut stop).is_pending());
+    assert!(poll!(&mut send).is_pending());
+    tokio::time::advance(Duration::from_secs(8)).await;
+    let stopped = stop.await;
+    assert!(poll!(&mut send).is_pending());
+    let response = timeout(Duration::from_secs(13), send)
+        .await
+        .expect("send exceeded the 20s acknowledgement budget")
+        .unwrap();
+    tokio::time::resume();
+
+    assert_eq!(stopped["payload"]["code"], "STOP_TIMEOUT");
+    assert!(
+        stopped["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("queue_hold")
+    );
+    assert_eq!(response["payload"]["code"], "SEND_ADMISSION_TIMEOUT");
+    assert!(
+        response["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("agent_lock")
+    );
+    drop(gate);
+    // Wait for the detached cleanup to finish before checking for late delivery.
+    drop(
+        timeout(
+            Duration::from_secs(5),
+            runs.inner.agent_locks.lock(f.agent.clone()),
+        )
+        .await
+        .unwrap(),
+    );
+    assert!(runs.queue().list(&f.agent).await.unwrap().is_empty());
+    assert_eq!(runs.admission_snapshot()["total_admitted"], 0);
+    assert_eq!(rx.len(), 0);
     f.dispatcher.shutdown().await;
 }
 
@@ -416,7 +530,7 @@ async fn pi_fixture(fault: &str) -> Fixture {
     f
 }
 
-async fn assert_pi_receipt(f: &Fixture, receipt: &Value) {
+async fn assert_durable_receipt(f: &Fixture, receipt: &Value) {
     assert_eq!(receipt["payload"]["accepted"], true);
     assert_eq!(receipt["payload"]["startupPending"], true);
     assert_eq!(receipt["payload"]["messageId"], "once");
@@ -437,6 +551,145 @@ async fn assert_pi_receipt(f: &Fixture, receipt: &Value) {
         receipt["payload"]["messageId"]
     );
     assert!(messages.next().is_none());
+}
+
+#[tokio::test]
+async fn no_wait_send_acknowledges_before_a_followup_stop_times_out_in_codex_handshake() {
+    let f = Fixture::with_provider("codex", "hang", ProviderLaunchConfig::default()).await;
+    let logs = control_log(&f).await;
+    f.dispatcher.set_provider_log(logs.handle());
+    let (out, mut rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    let mut request = message(&f.agent);
+    request["requestId"] = json!("cli-101-1");
+    let mut send = Box::pin(f.dispatcher.dispatch_session(request.clone(), &session));
+    timeout(Duration::from_secs(5), async {
+        while f.logs("descendant").await.is_empty() {
+            assert!(poll!(&mut send).is_pending());
+            sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("offline Codex peer did not reach the handshake");
+
+    // The 20s receipt must precede the caller's 30s watchdog, even though
+    // the send still owns the agent lock for the 45s handshake.
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(20)).await;
+    assert!(poll!(&mut send).is_pending());
+    tokio::time::resume();
+    let SessionFrame::Json(receipt) = rx.try_recv().unwrap() else {
+        panic!("missing handshake receipt");
+    };
+    assert_eq!(receipt["payload"]["requestId"], "cli-101-1");
+    assert_durable_receipt(&f, &receipt).await;
+    session.shutdown();
+
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(10)).await;
+    assert!(poll!(&mut send).is_pending());
+    let stop = f.dispatcher.dispatch(json!({
+        "type":"cancel_agent_request", "agentId":f.agent, "requestId":"cli-102-1"
+    }));
+    let stopped = tokio::select! {
+        _ = &mut send => panic!("handshake finished before the stop deadline"),
+        result = timeout(Duration::from_secs(9), stop) => result.unwrap(),
+    };
+    assert_eq!(stopped["payload"]["code"], "STOP_TIMEOUT");
+    assert!(
+        stopped["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("agent_lock")
+    );
+    tokio::time::advance(Duration::from_secs(8)).await;
+    tokio::time::resume();
+    assert_eq!(timeout(Duration::from_secs(5), send).await.unwrap(), None);
+    assert_eq!(rx.len(), 0);
+
+    // A new session must be able to reacquire the lock and replay the durable
+    // receipt after the handshake fails, without starting another provider.
+    let (out, retry_rx) = SessionOutput::channel(2);
+    let retry_session = SessionContext::new(out, false);
+    request["requestId"] = json!("cli-103-1");
+    let replay = timeout(
+        Duration::from_secs(5),
+        f.dispatcher.dispatch_session(request, &retry_session),
+    )
+    .await
+    .expect("retry stalled after handshake cleanup")
+    .unwrap();
+    assert_eq!(replay["payload"]["requestId"], "cli-103-1");
+    assert_eq!(replay["payload"]["accepted"], true);
+    assert_eq!(
+        replay["payload"]["messageId"],
+        receipt["payload"]["messageId"]
+    );
+    assert!(replay["payload"].get("startupPending").is_none());
+    assert_eq!(retry_rx.len(), 0);
+    let history = f
+        .dispatcher
+        .storage()
+        .timelines
+        .tail(&f.agent, 10)
+        .await
+        .unwrap();
+    f.dispatcher.shutdown().await;
+    f.reaped().await;
+    assert_eq!(f.logs("spawn").await.len(), 1);
+    assert!(f.logs("prompt").await.is_empty());
+
+    let [ack, pending, started, timed_out, failed, startup, finished] =
+        logged_events(&f, logs).await;
+    assert_eq!(ack["event"], "agent_send_ack");
+    assert_eq!(ack["outcome"], "admitted");
+    assert!((20_000..30_000).contains(&ack["elapsed_ms"].as_u64().unwrap()));
+    assert_eq!(pending["event"], "agent_send_pending");
+    assert!(pending["elapsed_ms"].as_u64().unwrap() >= 30_000);
+    assert!(timed_out["phase_ms"].as_u64().unwrap() >= 8_000);
+    for (event, outcome) in [
+        (started, "started"),
+        (timed_out, "timeout"),
+        (failed, "failed"),
+    ] {
+        assert_eq!(event["event"], "agent_stop");
+        assert_eq!(event["agent_id"], f.agent);
+        assert_eq!(event["request_id"], "cli-102-1");
+        assert_eq!(event["phase"], "agent_lock");
+        assert_eq!(event["outcome"], outcome);
+    }
+    assert_eq!(finished["event"], "agent_send_finished");
+    assert_eq!(finished["outcome"], "failed");
+    assert!(finished["phase_ms"].as_u64().unwrap() >= 45_000);
+    for event in [ack, pending, finished] {
+        assert_eq!(event["agent_id"], f.agent);
+        assert_eq!(event["request_id"], receipt["payload"]["requestId"]);
+        assert_eq!(event["phase"], "provider_handshake");
+    }
+
+    // The startup log has no agent ID. Link it to the admitted message via
+    // the persisted turn and its failure diagnostic after the CLI disconnects.
+    assert_eq!(startup["event"], "provider_startup_failed");
+    assert_eq!(startup["provider"], "codex");
+    assert_eq!(startup["stage"], "handshake");
+    assert_eq!(startup["category"], "timeout");
+    let correlation = startup["correlation_id"].as_str().unwrap();
+    let [admitted, failure] = history.rows.as_slice() else {
+        panic!("expected one admitted message and its startup failure");
+    };
+    assert_eq!(
+        admitted.entry.item["clientMessageId"],
+        receipt["payload"]["messageId"]
+    );
+    assert_eq!(
+        failure.entry.extra["turnId"],
+        admitted.entry.extra["turnId"]
+    );
+    assert_eq!(failure.entry.item["type"], "error");
+    assert_eq!(
+        failure.entry.item["message"],
+        format!("Provider startup failed [timeout; correlation_id={correlation}]")
+    );
 }
 
 #[tokio::test]
@@ -461,7 +714,7 @@ async fn no_wait_send_acknowledges_pi_in_the_startup_queue_before_spawn() {
     let SessionFrame::Json(receipt) = frame else {
         panic!("missing startup queue receipt");
     };
-    assert_pi_receipt(&f, &receipt).await;
+    assert_durable_receipt(&f, &receipt).await;
     assert!(f.logs("spawn").await.is_empty());
     assert_eq!(runs.admission_snapshot()["inflight"], 1);
     session.shutdown();
@@ -637,7 +890,7 @@ async fn check_pending_pi(f: Fixture, prompt: String, phase: &str) {
     let SessionFrame::Json(receipt) = rx.try_recv().unwrap() else {
         panic!("missing durable receipt during {phase}");
     };
-    assert_pi_receipt(&f, &receipt).await;
+    assert_durable_receipt(&f, &receipt).await;
     assert_eq!(
         f.logs("prompt").await.len(),
         usize::from(phase == "first_turn")
