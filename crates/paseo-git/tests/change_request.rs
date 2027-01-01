@@ -1,4 +1,7 @@
 //! Real Git, local bare remotes, isolated HOME; never a forge API.
+#[cfg(target_os = "linux")]
+mod common;
+
 use paseo_git::{
     ChangeRequestCheckout, ChangeRequestForge, GitError, GitService, GitServiceOptions,
 };
@@ -268,6 +271,10 @@ async fn invalid_inputs_missing_refs_and_conflicts_publish_nothing() {
 
 #[tokio::test]
 async fn forge_mismatch_fails_before_network_and_fetch_errors_are_redacted() {
+    #[cfg(target_os = "linux")]
+    if !common::in_subreaper("forge_mismatch_fails_before_network_and_fetch_errors_are_redacted") {
+        return;
+    }
     let f = Fixture::new();
     let service = GitService::default();
     // Local insteadOf keeps even an accidental fetch offline.
@@ -323,12 +330,27 @@ async fn forge_mismatch_fails_before_network_and_fetch_errors_are_redacted() {
             "/missing/local/secret-token-123.git",
         ],
     );
+    // Git may exit without waiting for the local transport on fetch failure.
+    // Record its PID before exec, retaining the real failing upload-pack.
+    #[cfg(target_os = "linux")]
+    git(
+        &f.repo,
+        &[
+            "config",
+            "remote.origin.uploadpack",
+            r#"printf '%s' "$$" >.git/upload.pid; exec git-upload-pack"#,
+        ],
+    );
     let error = service
         .create_change_request_worktree(&f.repo, f.dest("bad"), f.request(None, true))
         .await
         .unwrap_err();
     assert_eq!(error, GitError::FetchFailed);
     assert!(!format!("{error:?}").contains("secret-token"));
+    #[cfg(target_os = "linux")]
+    if let Some(status) = common::wait_for_helper(&f.repo.join(".git/upload.pid")).await {
+        assert_eq!(status.code(), Some(128));
+    }
     f.assert_no_staging();
 }
 

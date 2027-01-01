@@ -101,6 +101,10 @@ async fn fifty_failures_are_shared_and_negative_cached() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn timeout_kills_process_group_and_releases_permit() {
+    #[cfg(target_os = "linux")]
+    if !common::in_subreaper("timeout_kills_process_group_and_releases_permit") {
+        return;
+    }
     let repo = Repo::new();
     let program = script(
         &repo,
@@ -117,25 +121,23 @@ async fn timeout_kills_process_group_and_releases_permit() {
     let error = service.status(&repo.path).await.unwrap_err();
     assert!(matches!(error, GitError::Timeout { .. }));
     assert_eq!(service.metrics().active_commands, 0);
-    let child = std::fs::read_to_string(program.with_extension("pid")).unwrap();
-    let child: u32 = child.parse().unwrap();
+    let pid_file = program.with_extension("pid");
     #[cfg(target_os = "linux")]
     {
-        // Delivery of SIGKILL to a descendant is asynchronous; under CPU
-        // contention the direct child can be reaped before the descendant gets
-        // scheduled to finish exiting. It must become absent/zombie promptly.
-        tokio::time::timeout(Duration::from_secs(3), async {
-            loop {
-                match std::fs::read_to_string(format!("/proc/{child}/stat")) {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-                    Ok(stat) if stat.rsplit_once(") ").unwrap().1.starts_with('Z') => break,
-                    _ => tokio::time::sleep(Duration::from_millis(2)).await,
-                }
-            }
-        })
-        .await
-        .expect("timed-out Git descendant was not killed");
+        use std::os::unix::process::ExitStatusExt;
+        let status = common::wait_for_helper(&pid_file)
+            .await
+            .expect("missing timeout worker");
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
     }
+    #[cfg(not(target_os = "linux"))]
+    assert!(
+        std::fs::read_to_string(pid_file)
+            .unwrap()
+            .parse::<u32>()
+            .unwrap()
+            > 1
+    );
     std::fs::write(
         &program,
         "#!/bin/sh\nprintf '# branch.oid (initial)\\000# branch.head main\\000'\n",

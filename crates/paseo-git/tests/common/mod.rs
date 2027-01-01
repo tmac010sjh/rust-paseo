@@ -109,3 +109,58 @@ pub fn script(repo: &Repo, name: &str, body: &str) -> PathBuf {
 pub fn os(values: &[&str]) -> Vec<OsString> {
     values.iter().map(OsString::from).collect()
 }
+
+// Subreaper state is process-wide. Run only this fixture in a fresh copy of
+// the test binary so parallel tests keep their own child ownership.
+#[cfg(target_os = "linux")]
+pub fn in_subreaper(name: &str) -> bool {
+    const MARKER: &str = "PASEO_GIT_TEST_SUBREAPER";
+    if std::env::var(MARKER).as_deref() == Ok(name) {
+        assert_eq!(
+            unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) },
+            0
+        );
+        return true;
+    }
+    let run = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--test-threads=1"])
+        .env(MARKER, name)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success() && text.contains("test result: ok. 1 passed;"),
+        "{name}: {text}"
+    );
+    false
+}
+
+#[cfg(target_os = "linux")]
+pub async fn wait_for_helper(pid_file: &Path) -> Option<std::process::ExitStatus> {
+    use std::{os::unix::process::ExitStatusExt, time::Duration};
+    let pid: i32 = std::fs::read_to_string(pid_file).unwrap().parse().unwrap();
+    assert!(pid > 1);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            let mut status = 0;
+            match unsafe { libc::waitpid(pid, &mut status, libc::WNOHANG) } {
+                0 => tokio::time::sleep(Duration::from_millis(2)).await,
+                -1 => {
+                    let error = std::io::Error::last_os_error();
+                    if error.kind() == std::io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    assert_eq!(error.raw_os_error(), Some(libc::ECHILD));
+                    assert!(!Path::new(&format!("/proc/{pid}")).try_exists().unwrap());
+                    return None;
+                }
+                reaped => {
+                    assert_eq!(reaped, pid);
+                    return Some(std::process::ExitStatus::from_raw(status));
+                }
+            }
+        }
+    })
+    .await
+    .expect("Git helper survived the fixture")
+}
