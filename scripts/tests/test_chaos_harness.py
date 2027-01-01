@@ -19,7 +19,7 @@ from soak_audit import verify  # noqa: E402
 
 class IsolationTests(unittest.TestCase):
     @unittest.skipUnless(Path("/proc/self/task").is_dir(), "Linux procfs required")
-    def test_child_process_count_tracks_worker_children(self):
+    def test_child_process_count_tracks_simultaneous_leader_and_worker_children(self):
         def spawn():
             child = subprocess.Popen([sys.executable, "-I", "-B", "-c",
                                       "import sys; sys.stdin.buffer.read(1)"], stdin=subprocess.PIPE)

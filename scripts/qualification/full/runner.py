@@ -42,6 +42,12 @@ def python_leaf(tree, path):
                 extra['RUSTUP_TOOLCHAIN'] = pinned
         elif str(path) == 'scripts/tests/test_workspace_artifacts.py':
             extra = tree.rust_env()
+        if str(path).startswith('scripts/product_cases/extensions/'):
+            # These suites only enable their live checks when the caller
+            # supplies the candidate and its sibling Cargo fixtures.
+            extra.update(RP13L_TEST_CLI=str(tree.binary), RP13L_ORDER_CLI=str(tree.binary),
+                         RP13L_CONTROL_DIR=str(tree.debug), RP13L_PLACEMENT_DIR=str(tree.debug),
+                         RP13L_STATUS_DIR=str(tree.debug))
         if str(path).startswith('scripts/restart_perf/'):
             extra.update(RESTART_TEST_CLI=str(tree.binary), RESTART_TEST_SHA256=bundle.sha256(tree.binary))
         cwd = tree.root

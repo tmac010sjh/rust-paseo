@@ -1739,6 +1739,16 @@ def fixture_controls(tree):
     jobs = dict(fixture_jobs(tree, queue))
     check(list(jobs) == ['fixtures:workspace'] and
           jobs['fixtures:workspace'].args[2] == {'paseo-daemon': tree.daemon}, 'wrong_queue_fixtures')
+    prefix = 'python:scripts/product_cases/extensions/'
+    for file, job in [('test_sdk_status.py', 'fixtures:sdk'),
+                      ('test_live_mutations.py', 'fixtures:registration'),
+                      ('test_alias_actions.py', 'fixtures:registration'),
+                      ('test_placements.py', 'fixtures:registration'),
+                      ('test_sdk_repeat.py', 'fixtures:registration'),
+                      ('test_bindings.py', None)]:
+        jobs = dict(fixture_jobs(tree, Ledger(prefix + file + '#case')))
+        check(list(jobs) == ([job] if job else []), 'wrong_extension_fixture')
+    check('fixtures:registration' in dict(fixture_jobs(tree, Ledger())), 'registration_missing')
     for selector, probe, sdk in [(None, True, True), (PROGRESS_SHARD + '#default', True, False),
                                  ('sdk:paseo-client:test:daemon', False, True),
                                  ('rust:paseo-relay:lib:paseo_relay', False, False)]:

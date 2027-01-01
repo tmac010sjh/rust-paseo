@@ -20,10 +20,9 @@ impl Default for GitServiceOptions {
     fn default() -> Self {
         Self {
             max_concurrency: 4,
-            // Background checkout observations use event-driven invalidation
-            // and a 5s minimum poll interval. Keep successful snapshots warm
-            // across that interval while preserving prompt explicit refreshes.
-            cache_ttl: Duration::from_secs(5),
+            // Checkout hints coalesce for 600 ms before reading status.
+            // A poll-length TTL would serve pre-edit state on that wakeup.
+            cache_ttl: Duration::from_millis(500),
             error_ttl: Duration::from_millis(100),
             max_cache_entries: 512,
             command_timeout: Duration::from_secs(30),

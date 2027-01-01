@@ -254,7 +254,23 @@ def sdk_example(tree):
     build(tree, ['--manifest-path', SDK, '--example', 'status'], {'status': tree.debug / 'status'})
 
 
+def extension_fixtures(tree, selector):
+    directory = 'scripts/product_cases/extensions/'
+    selected = selector.partition('#')[0] if selector else ''
+    if selected == 'python:' + directory + 'test_sdk_status.py':
+        yield 'fixtures:sdk', partial(sdk_example, tree)
+    if not selected or selected in {'python:' + directory + name for name in (
+            'test_live_mutations.py', 'test_alias_actions.py', 'test_placements.py', 'test_sdk_repeat.py')}:
+        helper = 'rp13l-registration'
+        args = ['--manifest-path', directory + 'registration/Cargo.toml', '--bin', helper]
+        yield 'fixtures:registration', partial(build, tree, args, {helper: tree.debug / helper})
+
+
 def fixture_jobs(tree, ledger):
+    if ledger.selector is None or ledger.selector.startswith('python:'):
+        yield from extension_fixtures(tree, ledger.selector)
+        if ledger.selector:
+            return
     # A failed historical probe must not prevent building the independent SDK
     # example. A targeted replay should not prepare unrelated probe libraries.
     if ledger.selector and (ledger.want(line_cases.QUEUE_SHARD) or

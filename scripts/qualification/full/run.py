@@ -140,7 +140,7 @@ def register(tree, plan, ledger, progress):
         register_products(tree, ledger)
     if kind in (None, 'python', 'node'):
         register_units(ledger, tree, plan['units'])
-    if kind in (None, 'rust', 'sdk', 'scenario') and not offline_matrix_replay(selected):
+    if kind in (None, 'rust', 'sdk', 'scenario', 'python') and not offline_matrix_replay(selected):
         for name, build in fixture_jobs(tree, ledger):
             progress('fixtures', name)
             try:

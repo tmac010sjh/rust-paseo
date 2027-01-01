@@ -7,6 +7,10 @@
       "scripts/integration_gate.py": "workspace tests and Python modules. No nested build gates.",
       "scripts/product_cases/catalog/export_plan.py": "product discovery for both versions",
       "scripts/product_cases/catalog/verify_report.py": "product post-run integrity for both versions",
+      "scripts/product_cases/extensions/__main__.py": "Public extension product entry point. Covered by the product extension plan.",
+      "scripts/product_cases/extensions/audit.py": "Reverse audit collector and draft publisher. Registration, controls and mutations run as unit modules.",
+      "scripts/product_cases/extensions/root_probe.py": "CLI root probe. Covered by test_root_probe.py and the reverse inventory.",
+      "scripts/product_cases/extensions/send_render.py": "Dual send rendering probe. Covered by the send contract and rendering cases.",
       "scripts/product_cases/host_operator/verify.py": "Workspace tests, delivery oracle and 10 default offline probes. Exclude partial diagnostics and optional older Git build.",
       "scripts/product_cases/run.py": "product:0.21.0 + product:0.18.2",
       "scripts/qualification/gate/verify.py": "Gate wiring and candidate source closure. All gate test modules run independently.",
@@ -88,6 +92,7 @@
       "crates/paseo-pty/tests/compat_cancel_matrix/tree.sh",
       "crates/paseo-relay/tests/node_interop.mjs",
       "crates/paseo-storage/tests/node_oracle.mjs",
+      "docs/verification/rp-audit-lowmodel-core/local_daemon.py",
       "scripts/abort_drain/raw_pipe.py",
       "scripts/artifact_pin/pin.py",
       "scripts/benchlib/__init__.py",
@@ -267,6 +272,51 @@
       "scripts/product_cases/common/workspace-watch.mjs",
       "scripts/product_cases/common/workspace_title.py",
       "scripts/product_cases/common/workspace_watch.py",
+      "scripts/product_cases/extensions/action_peer.py",
+      "scripts/product_cases/extensions/alias_actions.py",
+      "scripts/product_cases/extensions/aliases.py",
+      "scripts/product_cases/extensions/bindings.py",
+      "scripts/product_cases/extensions/build.py",
+      "scripts/product_cases/extensions/claim_actions.py",
+      "scripts/product_cases/extensions/claims.py",
+      "scripts/product_cases/extensions/cli_peer.py",
+      "scripts/product_cases/extensions/companions.py",
+      "scripts/product_cases/extensions/evidence.py",
+      "scripts/product_cases/extensions/exercise.py",
+      "scripts/product_cases/extensions/host_actions.py",
+      "scripts/product_cases/extensions/host_history.py",
+      "scripts/product_cases/extensions/host_peer.py",
+      "scripts/product_cases/extensions/host_routes.mjs",
+      "scripts/product_cases/extensions/host_routes.py",
+      "scripts/product_cases/extensions/inventory.py",
+      "scripts/product_cases/extensions/journey.py",
+      "scripts/product_cases/extensions/ledger.py",
+      "scripts/product_cases/extensions/mcp.mjs",
+      "scripts/product_cases/extensions/message_peer.py",
+      "scripts/product_cases/extensions/messages.mjs",
+      "scripts/product_cases/extensions/messages.py",
+      "scripts/product_cases/extensions/node_batch.py",
+      "scripts/product_cases/extensions/observe.mjs",
+      "scripts/product_cases/extensions/payloads.mjs",
+      "scripts/product_cases/extensions/pins.py",
+      "scripts/product_cases/extensions/placements.py",
+      "scripts/product_cases/extensions/profiles.py",
+      "scripts/product_cases/extensions/reference.mjs",
+      "scripts/product_cases/extensions/regression.py",
+      "scripts/product_cases/extensions/reverse.py",
+      "scripts/product_cases/extensions/review.py",
+      "scripts/product_cases/extensions/rust_status.mjs",
+      "scripts/product_cases/extensions/rust_status.py",
+      "scripts/product_cases/extensions/schedule_probe.mjs",
+      "scripts/product_cases/extensions/scope.py",
+      "scripts/product_cases/extensions/sdk_events.py",
+      "scripts/product_cases/extensions/sdk_repeat.py",
+      "scripts/product_cases/extensions/send_contract.py",
+      "scripts/product_cases/extensions/send_history.py",
+      "scripts/product_cases/extensions/test_inspect_history.py",
+      "scripts/product_cases/extensions/test_message_recount.py",
+      "scripts/product_cases/extensions/test_queue_replies.mjs",
+      "scripts/product_cases/extensions/timestamp.mjs",
       "scripts/product_cases/host_operator/behaviors.mjs",
       "scripts/product_cases/host_operator/lookup.mjs",
       "scripts/product_cases/host_operator/ownership.mjs",
@@ -447,6 +497,14 @@
       "crates/paseo-protocol/tools/export-oracle.mjs": "Golden generation only. Golden comparisons run in Rust.",
       "crates/paseo-providers/tools/compare_pi_tools.py": "Performance driver or benchmark evidence, separate from functional regression",
       "crates/paseo-providers/tools/pi_tool_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "docs/verification/rp-audit-lowmodel-core/check_cohort.py": "Historical audit cohort checker. Needs the reviewed development branch graph.",
+      "docs/verification/rp-audit-lowmodel-core/doctor_cycle_check.py": "Historical doctor lifecycle replay against the separately built patrol daemon.",
+      "docs/verification/rp-audit-lowmodel-core/duration_check.py": "Manual before/after timing comparison of archived chaos fixtures.",
+      "docs/verification/rp-audit-lowmodel-core/recheck.py": "Historical patrol and RSS reproducer for two specific builds.",
+      "docs/verification/rp-audit-lowmodel-core/rss_contract.py": "Before/after RSS compatibility probe on recorded patrol revisions.",
+      "docs/verification/rp-audit-lowmodel-core/terminal_contract.py": "Historical terminal lifecycle reproduction against the patrol daemon.",
+      "docs/verification/rp-audit-lowmodel-core/test_verify_patrol.py": "Verifies private integration merge parents and source blobs absent from the public history.",
+      "docs/verification/rp-audit-lowmodel-core/verify_patrol.py": "Rebuilds historical snapshots from the private integration branch.",
       "scripts/bench_audit_stream_integrity.py": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/bench_cli_requests.py": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/bench_cli_startup.py": "Performance driver or benchmark evidence, separate from functional regression",
@@ -483,6 +541,7 @@
       "scripts/lifecycle_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/live_approval.py": "Production cutover, hosted site, live evidence or credentialed provider",
       "scripts/live_browser_e2e.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
+      "scripts/product_cases/extensions/test_draft.py": "Requires an unpublished audit draft and an independently supplied draft digest.",
       "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
@@ -506,6 +565,10 @@
       "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
     },
     "node": {
+      "scripts/product_cases/extensions/test_timestamp.mjs": [
+        2,
+        "21fa0e4108d4c504eb857fbf13a198df0439687beff8892bb4daf547a8d3656f"
+      ],
       "scripts/sdk_branches/report.test.mjs": [
         6,
         "1d850f9f259b0712570733904d8e39760ef6497b3d9df470f69ef89d4e2aa7a7"
@@ -643,6 +706,258 @@
       "scripts/metrics_window/test_window.py": [
         7,
         "60f46aa4b10f30a42ed23b5db2b6f4487ce436a7aed2fddcde79df2c7c463f1c"
+      ],
+      "scripts/product_cases/extensions/test_alias_actions.py": [
+        7,
+        "309177511a2a08b585dd2b9da160a4e6a485a7b9d1e5d302e4430389e8e9e098"
+      ],
+      "scripts/product_cases/extensions/test_batches.py": [
+        2,
+        "6eba272761899deeffdc2e39a22890c1a112a33e77573c115b322756e0f06a53"
+      ],
+      "scripts/product_cases/extensions/test_bindings.py": [
+        10,
+        "4eb835f5db3253e5b62c61ba42c7389edeac679dbdfc3e8970f4ddb8f5a179a0"
+      ],
+      "scripts/product_cases/extensions/test_build.py": [
+        5,
+        "5176db3169122bc4978505bfe85710e8029024e1d3ae3dba743fd975088f6ce3"
+      ],
+      "scripts/product_cases/extensions/test_candidate_regressions.py": [
+        3,
+        "b944382992cf0039f365815c97a3328371e140cc074bc4839aba4f5c42b58dd1"
+      ],
+      "scripts/product_cases/extensions/test_claims.py": [
+        5,
+        "82057d2c50f1a7774aba25bd2e34cbea198628aad9e9a7888231bc424f4d5e11"
+      ],
+      "scripts/product_cases/extensions/test_cli_peer.py": [
+        5,
+        "0784d126aad271e359fd246b3c5dae59c9f740b1debeb1d9f9994facd758d96d"
+      ],
+      "scripts/product_cases/extensions/test_conditional_emits.py": [
+        3,
+        "1940bc68e7d709575fee2a283512cf0a5a08c75682fce9b836c340846fd4e973"
+      ],
+      "scripts/product_cases/extensions/test_defaults.py": [
+        5,
+        "571d241981dafd2b9b99c63c06f51425d8a1862f57159747e70aa4dd93119aa9"
+      ],
+      "scripts/product_cases/extensions/test_diagnostics.py": [
+        2,
+        "1200bc4d956513d8eb18fa27415f4a83b88920f1f92117b475358270fb87390c"
+      ],
+      "scripts/product_cases/extensions/test_draft_products.py": [
+        5,
+        "bd40f0a24eff69f5674f95d6c47a6510c4e4130ec619da0afaecb80cee678143"
+      ],
+      "scripts/product_cases/extensions/test_evidence.py": [
+        6,
+        "18fe2f2f454975acde372fb14e332cbc9e743aca6536a47da4cdcaf5d729249f"
+      ],
+      "scripts/product_cases/extensions/test_frozen.py": [
+        1,
+        "6c4fc64f474f01c81417dd7d7af389e50aceebb9035387aad355d69ec7661362"
+      ],
+      "scripts/product_cases/extensions/test_gate.py": [
+        6,
+        "2f1532e0208542998996fd52a0e64c4029908e3e013aae52afb6f3e82e4dfe35"
+      ],
+      "scripts/product_cases/extensions/test_host_actions.py": [
+        5,
+        "69ae33e0ed707b5b45d7ed49d4f7f495faa4e05daeaf2f3f0460adb4d1110c90"
+      ],
+      "scripts/product_cases/extensions/test_host_add.py": [
+        2,
+        "b38a750211b24596af60e48fc3c312a15a150df68ab161fd3d273b2c725bcf97"
+      ],
+      "scripts/product_cases/extensions/test_host_directory.py": [
+        8,
+        "f6a3e0f0b72e24ce34645b37f2d578fa4d546f3b68f769a909c8ed1acacf1b34"
+      ],
+      "scripts/product_cases/extensions/test_host_frames.py": [
+        4,
+        "c7488313e2e22b7ec1647e841d324cd32ccd9eadd36dbf5e03c3b1b2c076f547"
+      ],
+      "scripts/product_cases/extensions/test_host_history.py": [
+        2,
+        "b2f8bc88fbf275c43d504002beafb1ae9dffe3a8caf58dedc3b4e17394315f81"
+      ],
+      "scripts/product_cases/extensions/test_host_list_directory.py": [
+        5,
+        "4eeedad1dea4f2b35bb87237b95104b551c319d8d2c82899c8c87c62c80f263e"
+      ],
+      "scripts/product_cases/extensions/test_host_list_handshake.py": [
+        3,
+        "4222366c224661afb3e8ed2e5042512bcb9b183c7f59ac7c32857114e1d0ade9"
+      ],
+      "scripts/product_cases/extensions/test_host_list_output.py": [
+        3,
+        "9e1f17724cfb1b1510d17ce123746d410fbcc1281dabad99324277278e5f7e20"
+      ],
+      "scripts/product_cases/extensions/test_host_list_pair.py": [
+        4,
+        "8924800293a115e794e9c719f1249e8f3e0283a674abd30929a3ad1544adb127"
+      ],
+      "scripts/product_cases/extensions/test_host_list_public.py": [
+        1,
+        "e93ac4876ca33e29b86930822bebfa0a13d15f45bfa0d83141bb2c7283b4aa83"
+      ],
+      "scripts/product_cases/extensions/test_host_multiplexing.py": [
+        3,
+        "f75590c3e9e6279eafa085e1562b890a902b535742175bffd3db5b3915e7fb19"
+      ],
+      "scripts/product_cases/extensions/test_host_routes.py": [
+        3,
+        "b0dc8c023c49b70dc3c0119afc2857016319d63219f5d4d883e53448e4bd52f2"
+      ],
+      "scripts/product_cases/extensions/test_incidents.py": [
+        14,
+        "5a614d07aa3b347ccf5b79c5e45b9c122071c89a5b628133bf1f6f9edc3c62c3"
+      ],
+      "scripts/product_cases/extensions/test_inspect_identity.py": [
+        1,
+        "a81ce3354491115ece611a5b78e7ded3433251ba3367d886aad1ff33de5201bf"
+      ],
+      "scripts/product_cases/extensions/test_inspect_owner.py": [
+        1,
+        "7ba3ddb401b910c5f1fe7219f8a18b26c0677f12e12e498c543f737e5c2a4654"
+      ],
+      "scripts/product_cases/extensions/test_inspect_pid_recovery.py": [
+        1,
+        "70804bb68e70b6646e7c21eed260c78225336f7f48fe77e00351e158a3f9fa28"
+      ],
+      "scripts/product_cases/extensions/test_inspect_retry.py": [
+        2,
+        "1d231e1fe2005a5b2b4ed597e5c99024787b5c2d47c4beb9a1e2d8be316f49b4"
+      ],
+      "scripts/product_cases/extensions/test_inspect_rotation.py": [
+        1,
+        "9a9b9b6add1e8ca284e3cb777221ad1a736cd4573ab5f2bffab53f4b339a16c6"
+      ],
+      "scripts/product_cases/extensions/test_inspect_ticks.py": [
+        3,
+        "4d8c7f37f8948f9ac6ca47fb1ee63ab1e6e26ac708826a92143d1dce69c15474"
+      ],
+      "scripts/product_cases/extensions/test_inventory.py": [
+        21,
+        "a8f4e39d9d1e2487085c2d17fc8fe0a906c61ed4c970312c03fbb4a8b4cbdaa5"
+      ],
+      "scripts/product_cases/extensions/test_ledger.py": [
+        28,
+        "cef7887252ba7ac58c8b04b0209ef9720e87f9bd43debabd26c94e31527df1ee"
+      ],
+      "scripts/product_cases/extensions/test_live_mutations.py": [
+        3,
+        "d181585c0353d71b6dc579178cff66a85eb04a4b7ae4e4f717479d5398eaad31"
+      ],
+      "scripts/product_cases/extensions/test_live_order.py": [
+        4,
+        "bf9c8012ce61428c9b7029dd566e431fc30cfd8667ce3535cc5f141bdd5d813c"
+      ],
+      "scripts/product_cases/extensions/test_messages.py": [
+        15,
+        "868affbbb5b6caf471c6cfab3aada25033a68d59df09e2e3c99b0b4498aa1098"
+      ],
+      "scripts/product_cases/extensions/test_node_launcher.py": [
+        21,
+        "54e4c3f49f99404af9ecdd28b43860b86a966dfeea7a0d096593703bd8889a36"
+      ],
+      "scripts/product_cases/extensions/test_observations.py": [
+        6,
+        "585d45e73ec6e41ee289a56f5592398b5f7dd5d44b6d397f0a700a2866ed9177"
+      ],
+      "scripts/product_cases/extensions/test_pending.py": [
+        1,
+        "828cb3b1f04d0d3f3dd8cd68b2080af45da60273d43e7653672b32108b8332a9"
+      ],
+      "scripts/product_cases/extensions/test_ping_pair.py": [
+        4,
+        "8a71f9e63f0d01f5d5eb71759a5bf06a932c83797409cd32e2b4c89ec83fc653"
+      ],
+      "scripts/product_cases/extensions/test_placements.py": [
+        21,
+        "22640228e3beaffaa1b023794c2b0e6f58af6a9f97464580e2f33a7ea10667b9"
+      ],
+      "scripts/product_cases/extensions/test_queue_replies.py": [
+        2,
+        "d2d339c5eb8d20230d302abf6299c21c6009aee0bed2841931304385833a6856"
+      ],
+      "scripts/product_cases/extensions/test_recount.py": [
+        9,
+        "73075456b05db889b6f8cf0954d67f4ac53ad653f2802c05cf93bd9adf9e8db7"
+      ],
+      "scripts/product_cases/extensions/test_regression.py": [
+        3,
+        "04c6353ac13e7067fa175b7f17e9d25196b3bb0b792341f40fd86ff5b675b866"
+      ],
+      "scripts/product_cases/extensions/test_reverse.py": [
+        6,
+        "5e8bb06c970bd508dd36e879c25f9c26a426629f17744cfda484ec232296a0b5"
+      ],
+      "scripts/product_cases/extensions/test_root_probe.py": [
+        10,
+        "cdf9aaa391d8d1223b9a34b4653ebfe90c396fd3cf7fb68df00eb36808477b84"
+      ],
+      "scripts/product_cases/extensions/test_rust_sdk.py": [
+        3,
+        "4707e28bd8e11a3bd075b1eb2174cd07e64be841fc2bc4353e1237aef30ada48"
+      ],
+      "scripts/product_cases/extensions/test_scope.py": [
+        5,
+        "a561761d58eb8685b911e4e8b2973ee37137fba22c263c0b6c5dbd7897144fc6"
+      ],
+      "scripts/product_cases/extensions/test_scope_outcomes.py": [
+        2,
+        "8eb47a3fe2efdbc79cbd263855696198a050ce5abc4462c154de5bfe8a7044ed"
+      ],
+      "scripts/product_cases/extensions/test_sdk_events.py": [
+        11,
+        "e2a7c6750301ffcc3c791053e402e3b71c4af09374afcbb0ab4a716b142e4760"
+      ],
+      "scripts/product_cases/extensions/test_sdk_repeat.py": [
+        10,
+        "654fda300e241aa672bffae9a21e9cbf766205f209c4f182260acadef34a8e45"
+      ],
+      "scripts/product_cases/extensions/test_sdk_status.py": [
+        3,
+        "570c0f2c50adec9b852f8bc06e786b197752cd20807212fda0e935af3075ec3a"
+      ],
+      "scripts/product_cases/extensions/test_sdk_summary.py": [
+        1,
+        "5df5bd63b168f6597e7584f1e54a7558adce92bcc4b0b913fb14297c2c1108d9"
+      ],
+      "scripts/product_cases/extensions/test_send_contract.py": [
+        3,
+        "b6c99b09a25034ea0919e695af92e8d107c52a5c6297d7f9bce8ced554c6f3e5"
+      ],
+      "scripts/product_cases/extensions/test_send_history.py": [
+        3,
+        "c156a9d14c0ebb4ef4439d13f13c52e9e729a8ec968222c15acffc67ff9e9825"
+      ],
+      "scripts/product_cases/extensions/test_send_peer.py": [
+        7,
+        "b5b8797ccc336781af602ef4de6da6f5c5267508c453f71481097153cad9ef63"
+      ],
+      "scripts/product_cases/extensions/test_send_wait.py": [
+        1,
+        "b7547cee89cd4b97cd261e1317695d36760b6646021347d9841c8c99ce154a3e"
+      ],
+      "scripts/product_cases/extensions/test_stop.py": [
+        1,
+        "6f21eddc46eb09745dbf4785a284f5ba6a750c5a631290251e88e6422b4dc03c"
+      ],
+      "scripts/product_cases/extensions/test_stop_all.py": [
+        1,
+        "4250ff9410bf3a563bc962744218574d8aa850431d817d04b6467fdace2884e6"
+      ],
+      "scripts/product_cases/extensions/test_terminal_help.py": [
+        3,
+        "0c7bbeca208106287d3d36487f5bd0d2c24affb9f650eb0ff3a0403e272bc1ef"
+      ],
+      "scripts/product_cases/extensions/test_wait.py": [
+        1,
+        "1095d69bc47d8c7c7359602bea6543e111cdb2b42245c216e2936308305a6899"
       ],
       "scripts/qualification/full/test_history.py": [
         3,
@@ -845,8 +1160,8 @@
         "44d6a744fd4535118937f7b8d8a0c3ac15f22a31b9e829a808aff5eb1f0d4a87"
       ],
       "scripts/tests/test_bench_daemon_rss.py": [
-        43,
-        "6e63f6f804cf16370e54db35a1a98e58a34ba54d9876ebc0dec98c2717f871ba"
+        44,
+        "04e566fc22208456de8c2ff95a6f7cce8b403663f85166310e7253df5990b8ac"
       ],
       "scripts/tests/test_bench_formal_audit.py": [
         28,
@@ -897,8 +1212,8 @@
         "b833d6647fc287f14983b3c209de87116fdfc778171daf72862a7d0c671b8ab7"
       ],
       "scripts/tests/test_chaos_harness.py": [
-        12,
-        "dd8e7190564cf71ac32e57d92a06a7aa77b75324667267d213a049f9f6db8156"
+        13,
+        "177bde119515aa17f04ebede8509f4f5ce38bdeddbac1852bf4348a9facb71b5"
       ],
       "scripts/tests/test_generate_release_notes.py": [
         1,
@@ -2905,6 +3220,13 @@
     "tests/web-project-folders.mjs": "12c3d242f6f4932c729778d888ab5a893cb91cab60bbe525b31bfcc4dcbe7395"
   },
   "manual_python": {
+    "docs/verification/rp-audit-lowmodel-core/test_verify_patrol.py": [
+      "PatrolSnapshotTests.test_integrated_harness_loads_from_snapshot",
+      "PatrolSnapshotTests.test_recorded_merge_contains_patrol_fix"
+    ],
+    "scripts/product_cases/extensions/test_draft.py": [
+      "Draft.test_rebuild_before_pin"
+    ],
     "scripts/restart_perf/test_profile_reads.py": [
       "ReadCounters.test_offsets_lengths_and_thread_scope",
       "ReadCounters.test_pinned_projected_tail"
@@ -3046,5 +3368,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "d0c5d4b17af3333f78e1c981b3c12c6481e6647050308cfadf366447e40e5248"
+  "rust_declarations": "f6c4c81c2af3f5898b6b362b277ac2ffffd9e40146e09ed7bff20ecc448822b6"
 }

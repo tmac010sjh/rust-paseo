@@ -321,7 +321,7 @@ class RssEvidenceTests(unittest.TestCase):
         self.assertEqual(observed['last'], 3)
         self.assertEqual(observed['delta'], -14)
 
-    def test_durable_append_counters_roundtrip(self):
+    def test_durable_append_counters_load_phase_deltas(self):
         rows, policy = fixture()
         fields = (
             'timeline_durable_append_inflight',
