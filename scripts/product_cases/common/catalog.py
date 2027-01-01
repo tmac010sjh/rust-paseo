@@ -14,7 +14,7 @@ from cli_list import attach_cli_list
 from regressions import attach_history
 
 DOMAINS = ('daemon', 'agents', 'projects', 'terminal', 'transport', 'services')
-SNAPSHOT_SHA256 = '23237b076d087d9bc1e24b3700b88311f78a15c57d65ab6d3715a37f3fc1db46'
+SNAPSHOT_SHA256 = '0e2f2e5a4d4855c8c78861379b8a25d7814f5c9410b8e4c690a0219568f18034'
 
 
 def digest(value):

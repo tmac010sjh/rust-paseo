@@ -484,6 +484,9 @@ struct WriterCache {
 // Only active agents pin their writer. A draining generation stays visible
 // until the writer has handled all admitted commands and dropped its files.
 struct WriterSlot {
+    // Monotonic for this writer generation. Only Child can introduce a live
+    // child, and history replay never turns a stored child into a live one.
+    may_have_children: bool,
     pin: Option<mpsc::Sender<Command>>,
     lifetime: Option<watch::Receiver<()>>,
     stopped: watch::Receiver<()>,
@@ -595,6 +598,10 @@ impl DurableTimeline {
     }
 
     async fn cell(&self, id: &str) -> Result<mpsc::Sender<Command>> {
+        self.cell_for(id, false).await
+    }
+
+    async fn cell_for(&self, id: &str, child: bool) -> Result<mpsc::Sender<Command>> {
         let id = id.to_owned();
         loop {
             let access = self
@@ -616,6 +623,10 @@ impl DurableTimeline {
                                 .is_some_and(|(old, new)| old.same_channel(new))
                             && let Some(sender) = &slot.pin
                         {
+                            // Publish the need for a barrier before enqueueing, under the
+                            // same shard lock as discovery. A rejected send can only cause
+                            // an unnecessary barrier, never a missed child.
+                            slot.may_have_children |= child;
                             return Ok::<_, DispatchError>(Ok(sender.clone()));
                         }
                         // Never let a new reader re-pin a draining writer. Archived
@@ -643,6 +654,7 @@ impl DurableTimeline {
                     shard.insert(
                         id.clone(),
                         WriterSlot {
+                            may_have_children: child,
                             pin: active.as_ref().map(|_| tx.clone()),
                             lifetime: active.clone(),
                             stopped,
@@ -700,9 +712,12 @@ impl DurableTimeline {
         id: &str,
         make: impl FnOnce(oneshot::Sender<Result<T>>) -> Command,
     ) -> Result<T> {
-        let cell = self.cell(id).await?;
         let (tx, rx) = oneshot::channel();
-        cell.try_send(make(tx))
+        let command = make(tx);
+        let cell = self
+            .cell_for(id, matches!(command, Command::Child(..)))
+            .await?;
+        cell.try_send(command)
             .map_err(|_| DispatchError::conflict("Agent event queue is full or closed"))?;
         // The writer owns accepted commands even when this caller disconnects.
         rx.await

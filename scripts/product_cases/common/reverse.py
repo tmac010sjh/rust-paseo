@@ -75,9 +75,9 @@ def check_inherited(binary, args, help_bytes):
             raise ValueError('inherited terminal or script option drift')
 
 
-# The two released CLIs agree on all eight public host screens. Retain
+# Both released CLIs agree on these public screens. Retain
 # the independent clap inventory for the extra post-command placements.
-HOST_HELP = {
+PUBLIC_HELP = {
     'host': 'ed3af4275bc46bb9121e2030f502f5a2920250a0df51a3dd689119a9d08470ba',
     'host.ls': '33c2df171c67fddd4c71276e53f658caa8da27840c8ec9ee2b738ed2e2b82903',
     'host.add': '296a4a1237cfffb022ca77be75935bc32c6c54841dffe9154334dd40ac41ab2d',
@@ -86,6 +86,24 @@ HOST_HELP = {
     'host.enable': '11eaa951006dd9a6405993f0ec0088fff7e9c7549f683b3fd7e200c2f180e336',
     'host.disable': 'b1ebae62547b038b317e78b150d6c357cf7f40d894b6c8cee92d584417bc47a2',
     'host.rm': '12f261b051247ba15ac816357f467cef4765f175a239ee8b14299de5b452b9e7',
+    'ls': 'ef7a5d77809719097903f60f251cb673fea82d42576afbe143d30a420924329e',
+    'import': '020f85aaa9274efd4fa359f9adf0b59a9026fd7ef6d25ee7806f63e1247822ce',
+    'logs': 'dced9edea9c45593797947df9b693aa279a0bd5a5a35a7c2662c036a44145c91',
+    'stop': '6f424e976b643cc830768dbf9f3205b0d1862c0d93ba246da0818b4ad947fa0e',
+    'inspect': '37712cae8dbec63a1c7656b5f7eb14d3ffca5bbfe80636453508f905cfaf64c9',
+    'archive': '45e6a3347195f6592e8e5bf2148d24ccbe58ffedc0465c11394b3d4f4d29b0cc',
+    'status': '2b233a56589b3299b36b395c41c293ef2f1e7e819d61e894cb634cf843c6c395',
+    'agent.ls': '2b237a71d7956407e0bb47f3a8bfc1f915645d631773d9e473e00e18e516919b',
+    'agent.import': '93068bab7828aa78f6a02e5c6c7a9b493f5e9ae06996617e98c75a443e33b73f',
+    'agent.logs': '8017a59d10e616cacb96f2c84b7fc7a63579664254e8f693a0ab75bc59904c8f',
+    'agent.stop': '9215ac5455898003f7dbc82d19c2edb9bb0542988b55b04686d3cc6cc251ff99',
+    'agent.inspect': '385b6a5dc80953d4c53f0dfc4c326028deda258c8954b5268b2db28e963a3b5d',
+    'agent.archive': '770d60adef7f1f2e286406fc55d3d14323208b0ffc7630ea84aa47dca54e8dd9',
+    'daemon.status': '0bf42a6e475412353a5f36a4bf1778c8ef61b957cb659b7081069c3ae0127960',
+    'daemon.stop': '1f5915fa2ef2d557b9e9db3c9127a5d04512ef0cb91a859eac1d0fb299bfa55f',
+    'project.ls': '2dbf099c3a01e5e7748dc408e386af7fc31e8fd670ebb798b5e7a38e668a51ba',
+    'project.delete': '48291b173eea43c0606c9669b6bd41cf1d548f97b7952be86588f531ea32530d',
+    'workspace.ls': '2b4c7a32260a9425057e79662ebbc64434053cd75997ecd839b0cd43a79f70e2',
 }
 
 
@@ -95,9 +113,9 @@ def inspect_command(binary, path):
     if proc.returncode or proc.stderr:
         raise ValueError(f'candidate CLI registration not readable: {path}')
     public_digest = sha(proc.stdout)
-    if path in HOST_HELP:
-        if public_digest != HOST_HELP[path]:
-            raise ValueError(f'public host help drift at {path}')
+    if path in PUBLIC_HELP:
+        if public_digest != PUBLIC_HELP[path]:
+            raise ValueError(f'public help drift at {path}')
         proc = invoke(binary, [*args, '--help'], clap_help=True)
         if proc.returncode or proc.stderr:
             raise ValueError(f'candidate CLI registration not readable: {path}')

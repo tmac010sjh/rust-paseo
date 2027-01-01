@@ -930,3 +930,51 @@ fn public_syntax_checks_local_options_without_dispatching_actions() {
     }
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn public_leaf_help_keeps_shortcuts_distinct_from_nested_actions() {
+    let home = tempfile::tempdir().unwrap();
+    for path in "ls import logs stop inspect archive status agent.ls agent.import agent.logs agent.stop agent.inspect agent.archive daemon.status daemon.stop project.ls project.delete workspace.ls".split_whitespace() {
+        let mut words: Vec<_> = path.split('.').collect();
+        let nested = words.len() == 2;
+        let action = words.pop().unwrap();
+        let mut argv = words.clone();
+        argv.extend([action, "--help"]);
+        let out = binary(home.path(), &argv);
+        assert!(out.status.success() && out.stderr.is_empty(), "{path}");
+        let screen = std::str::from_utf8(&out.stdout).unwrap();
+        assert!(screen.starts_with(&format!("Usage: paseo {} [options]",path.replace('.', " "))));
+        assert_eq!(screen.contains("--quiet"), !nested);
+        assert_eq!(screen.contains("--json"), path != "agent.logs");
+        for suffix in [vec![action,"-h"], vec!["help",action], vec![action,"--format=json","--help"]] {
+            let mut args = vec!["--home","./home"];
+            args.extend(&words);
+            args.extend(suffix);
+            let short = binary(home.path(), &args);
+            assert!(short.status.success() && short.stderr.is_empty(), "{args:?}");
+            assert_eq!(short.stdout, out.stdout, "{args:?}");
+        }
+        let native = Process::new(env!("CARGO_BIN_EXE_rust-paseo")).args(argv)
+            .env_clear().env("HOME", home.path()).env("RUST_PASEO_HELP_STYLE", "clap")
+            .current_dir(home.path()).output().unwrap();
+        assert!(native.status.success() && native.stderr.is_empty());
+        let native = std::str::from_utf8(&native.stdout).unwrap();
+        assert!(native.contains("Usage: rust-paseo ") && native.contains("--quiet"));
+    }
+    let group = binary(home.path(), &["agent", "--help"]);
+    assert_eq!(
+        binary(home.path(), &["agent", "--help", "ls"]).stdout,
+        group.stdout
+    );
+    let bad = binary(
+        home.path(),
+        &["agent", "ls", "--host=a", "--host=b", "--help"],
+    );
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(bad.stdout.is_empty());
+    assert_eq!(
+        bad.stderr,
+        b"Error: Conflicting duplicate --host selectors.\n"
+    );
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}

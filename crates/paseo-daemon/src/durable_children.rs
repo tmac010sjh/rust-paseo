@@ -49,7 +49,18 @@ impl DurableTimeline {
 
     /// Only loaded writers' current process observations contribute; disk does not imply activity.
     pub(crate) async fn child_activity(&self) -> Result<Vec<Value>> {
-        let writers = self.cells.collect(|slot| slot.pin.clone()).await;
+        // A healthy writer that has never admitted a child has an empty
+        // projection even if an unrelated append is blocked on disk. Closed
+        // queues still go through collect_activity so failure stays visible.
+        let writers = self
+            .cells
+            .collect(|slot| {
+                slot.pin
+                    .as_ref()
+                    .filter(|tx| slot.may_have_children || tx.is_closed())
+                    .cloned()
+            })
+            .await;
         collect_activity(writers.into_iter().flatten()).await
     }
 

@@ -93,6 +93,11 @@ CI_FAILED_BINARIES = {
         ("c7a11272dfc3d76b6d0a21507b84fe2aa1d46304", "aarch64-unknown-linux-gnu"),
     "bb2302874a28c3841069c204d243b5032434d094bad8fff3e294243b1afb68ae":
         ("c7a11272dfc3d76b6d0a21507b84fe2aa1d46304", "x86_64-unknown-linux-gnu"),
+    # Both targets missed workspace list latency. x86_64 also missed log latency.
+    "59b83ddf64ede8180e59256f6e894db3693d89c0f6a918c8987177232e484fc1":
+        ("bae2c225affc3ebc0c5d0f186aa4a199d81ec09d", "aarch64-unknown-linux-gnu"),
+    "466a1d62b93f9e9358db413caac0cfb04095467960a01c4526dc8cab15c0c98f":
+        ("bae2c225affc3ebc0c5d0f186aa4a199d81ec09d", "x86_64-unknown-linux-gnu"),
 }
 
 

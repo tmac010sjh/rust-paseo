@@ -16,7 +16,15 @@ TERMINAL_PATHS = ('script', 'script.ls', 'script.start', 'script.stop', 'termina
                   'terminal.create', 'terminal.kill', 'terminal.ls', 'terminal.send-keys')
 PATHS = tuple(sorted((*ORIGINAL_PATHS, *TERMINAL_PATHS)))
 EMPTY = hashlib.sha256(b'').hexdigest()
+LEAF_HELP = frozenset((
+    'ls import logs stop inspect archive status agent.ls agent.import agent.logs agent.stop agent.inspect '
+    'agent.archive daemon.status daemon.stop project.ls project.delete workspace.ls'
+).split())
 REVIEWED = {
+    VERSION: '421b5e870e068114e8fe0d20263be69902677debb8602aae21e84d23b944c710',
+    LEGACY_VERSION: '6c6bd9f0d0158e8868bbe78cac7ba793cba94c82994cbd7bc7c9a387306bcdc5',
+}
+BEFORE_LEAF_HELP = {
     VERSION: '7ce980ae044581532220b1149c13a7de40087183297b47457c9e57a7c6d6f76e',
     LEGACY_VERSION: '61a87b5d779333705406f9a0609082eac7f465d1124d13ea0aa5c82529b5031b',
 }
@@ -135,26 +143,34 @@ def execute(version, profile, cli):
     return rows
 
 
-def replay_host_parser(version, rows, cli):
-    """Verify both historical inventories using the actual offline host help."""
+def replay_parser(version, rows, cli, paths, expected):
+    """Replay the previous public inventory using the actual offline parser."""
     historical = []
     for (cid, args), row in zip(plan(version), rows, strict=True):
         if row['case_id'] != cid or row['args'] != args:
             raise ValueError('misassigned historical placement')
-        if args[0] == 'host':
+        if '.'.join(args[:-2]) in paths:
             offline = aliases.observe_argv([cli], ['--home', './home', *args], clap_help=True)
             if args[-2] in ('--format=cli', '--format=table'):
                 public = row['rust']
                 if (not success(public) or not success(offline) or public['stdout'] == offline['stdout']
                         or dict(offline, stdout=public['stdout']) != public):
-                    raise ValueError('host help changed more than its presentation')
+                    raise ValueError('help changed more than its presentation')
+                if paths == LEAF_HELP:
+                    ledger.verify(row['node'], public)
             else:
                 ledger.verify(offline, row['rust'])
             row = dict(row, rust=offline, differences=evidence.delta(row['node'], offline))
         historical.append(row)
     check = summary(version, historical)
-    ledger.verify(BEFORE_HOST_HELP[version], check['execution']['evidence'])
+    ledger.verify(expected[version], check['execution']['evidence'])
     return historical
+
+
+def replay_host_parser(version, rows, cli):
+    previous = replay_parser(version, rows, cli, LEAF_HELP, BEFORE_LEAF_HELP)
+    hosts = {path for path in ORIGINAL_PATHS if path == 'host' or path.startswith('host.')}
+    return replay_parser(version, previous, cli, hosts, BEFORE_HOST_HELP)
 
 
 def success(item):

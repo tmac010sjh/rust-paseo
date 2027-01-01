@@ -407,7 +407,8 @@ class NativePackageTests(unittest.TestCase):
                 ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012'),
                 ('d342045f', '53051352672'), ('d9b5fc60', '53069153125'),
                 ('e45bd8f8', '53079539054'), ('39be3848', '53088378782'), ('d8ed2b2c', '53093432753'),
-                ('3914376d', '53096973718'), ('c7a11272', '53099504157')]:
+                ('3914376d', '53096973718'), ('c7a11272', '53099504157'),
+                ('bae2c225', '53103193196')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
@@ -420,7 +421,7 @@ class NativePackageTests(unittest.TestCase):
                 self.assertNotIn(package['archive_sha256'], measured_binaries())
                 self.assertIsNone(package['formal_load_report'])
                 load = package['load']
-                if source == 'c7a11272':
+                if source in ('c7a11272', 'bae2c225'):
                     self.assertNotIn('load_artifact', package)
                     self.assertEqual((load['total'], load['skipped'], load['exit_code']), (33, 0, 1))
                     self.assertEqual((load['persistent_succeeded'], load['cli_succeeded']), (15000, 6000))
@@ -428,7 +429,8 @@ class NativePackageTests(unittest.TestCase):
                     for op, elapsed in load['ws_success_p99_ms'].items():
                         self.assertAlmostEqual(load['ws_p99_before_dispatch_ms'][op] +
                                                load['ws_p99_after_dispatch_ms'][op], elapsed, places=2)
-                    if target == 'aarch64-unknown-linux-gnu':
+                    arm = target == 'aarch64-unknown-linux-gnu'
+                    if source == 'c7a11272' and arm:
                         self.assertEqual((load['passed'], load['failed']), (32, 1))
                         self.assertEqual(load['reported_labels'], ['rss_stable'])
                         self.assertEqual(load['rss_medians_kib'], [47016, 47016, 47224])
@@ -438,9 +440,17 @@ class NativePackageTests(unittest.TestCase):
                         self.assertEqual(load['reported_labels'], [
                             'acceptance_passed', 'benchmark_exit_zero', 'measured_thresholds',
                             'threshold:persistent_each_operation_p99_lt_50ms'])
-                        self.assertEqual({key for key, ms in load['ws_success_p99_ms'].items() if ms >= 50},
-                                         {'workspace_ls'})
-                        self.assertEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'], 111.999)
+                        slow = {key for key, ms in load['ws_success_p99_ms'].items() if ms >= 50}
+                        self.assertEqual(slow, {'workspace_ls', 'logs'} if source == 'bae2c225' and not arm
+                                         else {'workspace_ls'})
+                        if source == 'bae2c225':
+                            self.assertEqual(load['rss_medians_kib'], [47016, 47052, 47068] if arm
+                                             else [53968, 54048, 54056])
+                            self.assertEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'],
+                                             71.554 if arm else 122.755)
+                            self.assertEqual(load['ws_success_p99_ms']['logs'], 43.481 if arm else 57.843)
+                        else:
+                            self.assertEqual(load['ws_p99_after_dispatch_ms']['workspace_ls'], 111.999)
                 elif source in ('d9b5fc60', 'e45bd8f8', '39be3848', 'd8ed2b2c', '3914376d'):
                     self.assertEqual((load['total'], load['skipped']), (33, 0))
                     self.assertEqual(load['failed'], len(load['reported_labels']))

@@ -60,6 +60,32 @@ fn section(name: &str, rows: &[(&str, &str)], width: usize) {
     }
 }
 
+const JSON: Row = ("--json", "Output in JSON format");
+const TARGET: [Row; 2] = [
+    ("--host <host>", HOST),
+    (
+        "--home <path>",
+        "Select a local daemon home (default: ~/.paseo)",
+    ),
+];
+const VERSION: Row = ("-v, --version", "output the version number");
+const HELP: Row = ("-h, --help", "display help for command");
+
+fn format_options(options: &mut Vec<Row>, include_json: bool) {
+    options.push((
+        "-o, --format <format>",
+        r#"output format: table, json, yaml (default: "table")"#,
+    ));
+    if include_json {
+        options.push(("--json", "output in JSON format (alias for --format json)"));
+    }
+    options.extend([
+        ("-q, --quiet", "minimal output (IDs only)"),
+        ("--no-headers", "omit table headers"),
+        ("--no-color", "disable colored output"),
+    ]);
+}
+
 fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
     let mut options = vec![];
     let mut args = vec![];
@@ -134,48 +160,188 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
                 ));
             }
         }
-        options.push(("--json", "Output in JSON format"));
+        options.push(JSON);
         *item
     } else {
         commands.extend_from_slice(menu);
         commands.push(("help [command]", "display help for command"));
-        options.extend([
-            (
-                "-o, --format <format>",
-                "output format: table, json, yaml (default: \"table\")",
-            ),
-            ("--json", "output in JSON format (alias for --format json)"),
-            ("-q, --quiet", "minimal output (IDs only)"),
-            ("--no-headers", "omit table headers"),
-            ("--no-color", "disable colored output"),
-        ]);
+        format_options(&mut options, true);
         ("[options] [command]", summary)
     };
-    options.extend([
-        ("--host <host>", HOST),
-        (
-            "--home <path>",
-            "Select a local daemon home (default: ~/.paseo)",
-        ),
-    ]);
+    options.extend(TARGET);
     if action.is_none() {
-        options.push(("-v, --version", "output the version number"));
+        options.push(VERSION);
     }
-    options.push(("-h, --help", "display help for command"));
+    options.push(HELP);
+    render(
+        &format!("{group} {usage}"),
+        description,
+        &args,
+        &options,
+        &commands,
+    )
+}
+
+type Row = (&'static str, &'static str);
+
+fn render(
+    usage: &str,
+    description: &str,
+    args: &[Row],
+    options: &[Row],
+    commands: &[Row],
+) -> Option<ExitCode> {
     let width = commands
         .iter()
-        .chain(&args)
-        .chain(&options)
+        .chain(args)
+        .chain(options)
         .map(|r| r.0.len())
         .max()?;
-    println!("Usage: paseo {group} {usage}");
+    println!("Usage: paseo {usage}");
     if !description.is_empty() {
         println!("\n{description}");
     }
-    section("Arguments", &args, width);
-    section("Options", &options, width);
-    section("Commands", &commands, width);
+    section("Arguments", args, width);
+    section("Options", options, width);
+    section("Commands", commands, width);
     Some(ExitCode::SUCCESS)
+}
+
+// Top-level agent shortcuts inherit format controls, while the corresponding
+// nested actions have only their own options in the public CLI.
+fn leaf_help(group: &str, action: Option<&str>, conflict: Option<&str>) -> Option<ExitCode> {
+    let nested = matches!(group, "agent" | "daemon" | "project" | "workspace");
+    let name = if nested { action? } else { group };
+    let mut args = vec![];
+    let mut options = vec![];
+    let mut synopsis = "[options]";
+    let description = match (group, name) {
+        ("daemon" | "status", "status") => "Observe the selected daemon and its published endpoint",
+        ("daemon", "stop") => "Stop the selected daemon",
+        ("project", "ls") => "List projects",
+        ("project", "delete") => {
+            synopsis = "[options] <project-id>";
+            args.push(("project-id", "Project id"));
+            "Delete a project and its workspaces"
+        }
+        ("workspace", "ls") => {
+            options.push(("--background", "Include background workspaces"));
+            "List active workspaces"
+        }
+        ("agent" | "ls", "ls") => {
+            options.extend([
+                ("-a, --all", "Include archived and background agents"),
+                ("-g, --global", "List agents across all directories"),
+                (
+                    "--background",
+                    "Include background agents and agents in background workspaces",
+                ),
+                (
+                    "--label <key=value>",
+                    "Filter by label (can be used multiple times) (default: [])",
+                ),
+                ("--thinking <id>", "Filter by thinking option ID"),
+            ]);
+            "List agents. By default excludes archived agents."
+        }
+        ("agent" | "logs", "logs") => {
+            synopsis = "[options] <id>";
+            args.push(("id", "Agent ID (or prefix)"));
+            options.extend([
+                ("-f, --follow", "Follow log output (streaming)"),
+                ("--tail <n>", "Show last n entries"),
+                (
+                    "--filter <type>",
+                    "Filter by event type (tools, text, errors, permissions)",
+                ),
+                ("--since <time>", "Show logs since timestamp"),
+            ]);
+            "View agent activity/timeline"
+        }
+        ("agent" | "stop", "stop") => {
+            synopsis = "[options] [id]";
+            args.push((
+                "id",
+                "Agent ID (or prefix) - optional if --all or --cwd specified",
+            ));
+            options.extend([
+                ("--all", "Stop all agents"),
+                ("--cwd <path>", "Stop all agents in directory"),
+            ]);
+            "Interrupt an agent if it is running (no-op for idle agents)"
+        }
+        ("agent" | "import", "import") => {
+            synopsis = "[options] <id>";
+            args.push(("id", "Provider session/thread ID to import"));
+            options.extend([
+                ("--provider <provider>", "Agent provider id"),
+                (
+                    "--cwd <path>",
+                    "Working directory for providers that require it",
+                ),
+                (
+                    "--label <key=value>",
+                    "Add label(s) to the agent (can be used multiple times) (default: [])",
+                ),
+            ]);
+            "Import an existing provider session as a Paseo agent"
+        }
+        ("agent" | "inspect", "inspect") => {
+            synopsis = "[options] <id>";
+            args.push(("id", "Agent ID (or prefix)"));
+            "Show detailed information about an agent"
+        }
+        ("agent" | "archive", "archive") => {
+            synopsis = "[options] <id>";
+            args.push(("id", "Agent ID, prefix, or name"));
+            options.push((
+                "--force",
+                "Force archive running agent (interrupts active run first)",
+            ));
+            "Archive an agent (soft-delete)"
+        }
+        _ => return None,
+    };
+    if let Some(flag) = conflict {
+        eprintln!("Error: Conflicting duplicate {flag} selectors.");
+        return Some(ExitCode::FAILURE);
+    }
+    if name != "logs" {
+        options.push(JSON);
+    }
+    options.extend(TARGET);
+    if group == "daemon" && name == "stop" {
+        options.extend([
+            (
+                "--timeout <seconds>",
+                "Graceful exit deadline (default: 15)",
+            ),
+            ("--force", "Permit forced local process cleanup"),
+            (
+                "--keep-terminals",
+                "Leave terminals running; the next daemon started for this home takes them back",
+            ),
+            (
+                "--kill-timeout <seconds>",
+                "Forced exit deadline (default: 3)",
+            ),
+        ]);
+    }
+    let path = if nested {
+        format!("{group} {name}")
+    } else {
+        format_options(&mut options, name == "logs");
+        options.push(VERSION);
+        name.to_owned()
+    };
+    options.push(HELP);
+    render(
+        &format!("{path} {synopsis}"),
+        description,
+        &args,
+        &options,
+        &[],
+    )
 }
 
 // Commander parses root selectors and selectors following the group in
@@ -242,22 +408,24 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
         words.next();
     }
     let group = words.next()?;
-    // Host actions keep the typed parser's version and error diagnostics.
-    match group {
-        "terminal" | "script" => {}
-        "host" if error.kind() == ErrorKind::DisplayHelp => {}
-        _ => return None,
-    }
     let root = &args[..args.len() - words.len() - 1];
     let rest: Vec<_> = words.take_while(|s| *s != "--").collect();
-    let (action, conflict) = diagnostic_args(&rest);
-    match error.kind() {
+    if error.kind() == ErrorKind::DisplayHelp {
         // Offline generators need the complete inherited option schema.
-        ErrorKind::DisplayHelp
-            if std::env::var("RUST_PASEO_HELP_STYLE").as_deref() == Ok("clap") =>
-        {
+        if std::env::var("RUST_PASEO_HELP_STYLE").as_deref() == Ok("clap") {
             return None;
         }
+        if !matches!(group, "host" | "terminal" | "script") {
+            // Later words cannot redirect an already requested group help.
+            let before_help = rest.split(|w| matches!(*w, "--help" | "-h")).next()?;
+            let (action, conflict) = diagnostic_args(before_help);
+            return leaf_help(group, action, diagnostic_args(root).1.or(conflict));
+        }
+    } else if !matches!(group, "terminal" | "script") {
+        return None;
+    }
+    let (action, conflict) = diagnostic_args(&rest);
+    match error.kind() {
         ErrorKind::DisplayHelp | ErrorKind::DisplayVersion
             if let Some(flag) = diagnostic_args(root).1.or(conflict) =>
         {

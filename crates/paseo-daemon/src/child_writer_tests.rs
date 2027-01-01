@@ -164,7 +164,7 @@ async fn invalid_child_write_never_pushes_and_dropped_reply_still_commits() {
             .get("bad")
             .is_none()
     );
-    let cell = timeline.cell(PARENT).await.unwrap();
+    let cell = timeline.cell_for(PARENT, true).await.unwrap();
     let (tx, rx) = oneshot::channel();
     cell.send(Command::Child(
         token,
@@ -570,4 +570,69 @@ async fn child_activity_propagates_writer_failure_and_cancels_other_receivers() 
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn child_activity_skips_unrelated_backlog_but_fences_the_first_queued_child() {
+    let (_home, timeline, token) = fixture().await;
+    let id = PARENT.to_owned();
+    // Hold the queue in this task so no scheduler timing or disk latency is needed.
+    let (tx, mut queue) = mpsc::channel(4);
+    let real = timeline
+        .cells
+        .write(&id, |shard| {
+            shard.get_mut(PARENT).unwrap().pin.replace(tx).unwrap()
+        })
+        .await;
+    let (reply, _pending) = oneshot::channel();
+    let writer = timeline.cell(PARENT).await.unwrap();
+    writer.try_send(Command::Snapshot(reply)).unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(1), timeline.child_activity())
+            .await
+            .expect("unrelated timeline blocked discovery")
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(queue.len(), 1);
+    let mut publish = Box::pin(timeline.publish_child(PARENT, token, "claude", declare("queued")));
+    assert!(futures_util::poll!(&mut publish).is_pending());
+    assert_eq!(queue.len(), 2);
+    drop(publish);
+    let mut activity = Box::pin(timeline.child_activity());
+    assert!(futures_util::poll!(&mut activity).is_pending());
+    assert_eq!(queue.len(), 3);
+    // The real writer must observe the accepted event despite caller cancellation.
+    for _ in 0..3 {
+        real.send(queue.try_recv().unwrap()).await.unwrap();
+    }
+    assert_eq!(activity.await.unwrap()[0]["id"], "queued");
+    timeline
+        .cells
+        .write(&id, |shard| shard.get_mut(PARENT).unwrap().pin = Some(real))
+        .await;
+    timeline.cancel_run(PARENT).await.unwrap();
+    assert!(timeline.child_activity().await.unwrap().is_empty());
+    timeline.retire(PARENT).await;
+}
+
+#[tokio::test]
+async fn child_activity_does_not_hide_a_closed_writer_without_children() {
+    let (_home, timeline, _token) = fixture().await;
+    let (tx, rx) = mpsc::channel(1);
+    drop(rx);
+    let id = PARENT.to_owned();
+    let real = timeline
+        .cells
+        .write(&id, |shard| {
+            shard.get_mut(PARENT).unwrap().pin.replace(tx).unwrap()
+        })
+        .await;
+    assert!(timeline.child_activity().await.is_err());
+    timeline
+        .cells
+        .write(&id, |shard| shard.get_mut(PARENT).unwrap().pin = Some(real))
+        .await;
+    timeline.cancel_run(PARENT).await.unwrap();
+    timeline.retire(PARENT).await;
 }
