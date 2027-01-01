@@ -63,6 +63,11 @@ CI_FAILED_BINARIES = {
         ("d342045f4917a079c1abc239af26060f4ba2c47d", "aarch64-unknown-linux-gnu"),
     "8b45b13e23de748c28459307ef700eb7a5fbf3939facaf0edb07f70cec1a56ab":
         ("d342045f4917a079c1abc239af26060f4ba2c47d", "x86_64-unknown-linux-gnu"),
+    # Both files were measured in one rejected batch. The x86_64 load itself passed.
+    "91922b13607c9be039a83bf856b2efd6568fbc10533a8758e20aade8f91b221e":
+        ("d9b5fc6069046c7f0d3dcacdbf3e943debefdec1", "aarch64-unknown-linux-gnu"),
+    "2f25b997c463ac38b2c3c3146e8286c960f5d83f65d022d683caffdbef236d30":
+        ("d9b5fc6069046c7f0d3dcacdbf3e943debefdec1", "x86_64-unknown-linux-gnu"),
 }
 
 
@@ -79,7 +84,7 @@ class WithdrawnCandidate(ValueError):
 
 
 class PreviouslyMeasuredBinary(ValueError):
-    """The extracted executable has already completed a failed load round."""
+    """The executable has already been measured in a rejected candidate round."""
 
 
 def reject_measured_binary(digest, excluded=()):
