@@ -55,7 +55,9 @@ MANUAL_PROBES = {
         "ReadCounters.test_offsets_lengths_and_thread_scope", "ReadCounters.test_pinned_projected_tail",
     ],
 }
-FULL_TOOLS = {"@mariozechner/pi-coding-agent": "0.60.0", "playwright": "1.56.1"}
+# Pi 0.60 rewrites the v3 header on the first reply to a reserved file.
+# Keep the real CLI and both transcript readers on the same persistence contract.
+FULL_TOOLS = {"@earendil-works/pi-coding-agent": "1.10.0", "playwright": "1.56.1"}
 FULL_NODE = "scripts/qualification/full/.node-version"
 FULL_RUNTIME = "scripts/qualification/full/runtime.py"
 # tests/node_compat/oracle.mjs reads this JSON at module initialization.
