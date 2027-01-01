@@ -755,9 +755,15 @@ sys.exit(17)
 
     #[tokio::test]
     async fn shutdown_does_not_wait_forever_for_an_unresponsive_supervisor() {
+        use std::os::unix::process::ExitStatusExt;
+        use tokio::io::AsyncReadExt;
+
+        // One stubborn supervisor, without a timer subprocess orphaned by
+        // the group's final KILL. Ignored signals survive exec.
         let mut command = Command::new("sh");
         command
-            .args(["-c", "trap '' TERM; while :; do sleep 0.01; done"])
+            .args(["-c", "trap '' TERM; printf ready; exec sleep 30"])
+            .kill_on_drop(true)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -765,7 +771,13 @@ sys.exit(17)
         let mut child = command.spawn().unwrap();
         let pgid = child.id().unwrap() as i32;
         let stdin = child.stdin.take().unwrap();
-        let stdout = child.stdout.take().unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let mut ready = [0; 5];
+        timeout(Duration::from_secs(3), stdout.read_exact(&mut ready))
+            .await
+            .expect("supervisor readiness deadline")
+            .unwrap();
+        assert_eq!(&ready, b"ready");
         // Mirror the real spawn path: the bounded capture keeps draining stderr so
         // a chatty supervisor cannot block on a full pipe while shutdown is judged.
         let (stderr, stderr_drain) =
@@ -792,24 +804,22 @@ sys.exit(17)
         )
         .await;
 
-        if process.exit.is_none() {
-            assert_eq!(
-                process.group.pgid,
-                Some(pgid),
-                "a still-live leader must retain its process-group cleanup handle"
-            );
-            // The synthetic supervisor intentionally ignores group TERM. Kill this
-            // isolated test process group after the assertion window so a failing
-            // regression cannot leave its shell or descendants behind.
-            // SAFETY: pgid is the isolated process group created for this
-            // temporary regression child; it cannot target a host process group.
-            unsafe {
-                libc::kill(-pgid, libc::SIGKILL);
-            }
-            let _ = timeout(Duration::from_secs(1), process.child.wait()).await;
-        } else {
-            assert_eq!(process.group.pgid, None);
-        }
+        assert!(
+            process.exit.is_none(),
+            "supervisor exited before forced cleanup"
+        );
+        assert_eq!(
+            process.group.pgid,
+            Some(pgid),
+            "a still-live leader must retain its process-group cleanup handle"
+        );
+        // The unreaped leader pins the isolated group created above.
+        assert_eq!(unsafe { libc::kill(-pgid, libc::SIGKILL) }, 0);
+        let status = timeout(Duration::from_secs(1), process.child.wait())
+            .await
+            .expect("supervisor cleanup deadline")
+            .unwrap();
+        assert_eq!(status.signal(), Some(libc::SIGKILL));
         process.group.pgid = None;
         assert!(
             shutdown.is_ok(),
