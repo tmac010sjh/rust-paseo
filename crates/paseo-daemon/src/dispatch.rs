@@ -131,6 +131,11 @@ pub(crate) mod pairing_rpc;
 mod project_folders;
 #[path = "provider_children.rs"]
 mod provider_children;
+#[path = "schedule.rs"]
+mod schedule;
+#[cfg(test)]
+#[path = "schedule_tests.rs"]
+mod schedule_tests;
 #[path = "workspace_labels.rs"]
 mod workspace_labels;
 #[path = "workspace_registry.rs"]
@@ -157,6 +162,7 @@ pub struct SessionDispatcher {
     terminals: Arc<TerminalService>,
     pub(crate) scripts: Arc<crate::workspace_scripts::Scripts>,
     agent_locks: Arc<ResourceLocks>,
+    schedule_locks: ResourceLocks,
     server_id: String,
     started_at: String,
     pub(crate) connected_clients: Arc<crate::connected_clients::ConnectedClients>,
@@ -169,7 +175,10 @@ pub struct SessionDispatcher {
 }
 
 fn is_storage_backed_rpc(kind: &str) -> bool {
-    if kind == "open_project_request" {
+    if kind == "open_project_request"
+        || kind == "schedule/list"
+        || schedule::is_history_request(kind)
+    {
         return true;
     }
     kind.ends_with(".request")
@@ -368,6 +377,7 @@ impl SessionDispatcher {
                 providers,
                 provider_catalog,
                 agent_locks,
+                schedule_locks: ResourceLocks::default(),
                 server_id,
                 started_at,
                 connected_clients,
@@ -684,6 +694,13 @@ impl SessionDispatcher {
         };
         if let Err(error) = self.check_sender(&request, path) {
             return Some(rpc_error(&request_id, &request_type, error));
+        }
+        // The generated core session enums include only schedule/list.
+        if schedule::is_history_request(&request_type) {
+            let result = schedule::history(self, request).await;
+            return Some(
+                result.unwrap_or_else(|error| rpc_error(&request_id, &request_type, error)),
+            );
         }
         let untracked_attention =
             request_type == "clear_agent_attention" && request.get("requestId").is_none();
@@ -1215,12 +1232,7 @@ impl SessionDispatcher {
                     "requestId":id,"agentId":request["agentId"],"commands":[],"error":null
                 }),
             )),
-            "schedule/list" => Ok(reply(
-                "schedule/list/response",
-                json!({
-                    "requestId":id,"schedules":[],"error":null
-                }),
-            )),
+            "schedule/list" => schedule::list(self.storage().home.path(), id).await,
             "project.list.request" => {
                 let projects: Vec<_> = self
                     .storage()
