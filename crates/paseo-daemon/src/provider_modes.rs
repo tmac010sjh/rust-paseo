@@ -20,6 +20,7 @@ fn choices(provider: &str) -> &'static [Choice] {
             ("auto", "Auto mode", AutoReview),
             ("bypassPermissions", "Bypass", Bypass),
         ],
+        "opencode" => &[("build", "Build", Default), ("plan", "Plan", Plan)],
         "antigravity" | "agy" => &[
             ("default", "Default", Default),
             ("acceptEdits", "Accept edits", AcceptEdits),
@@ -33,6 +34,11 @@ fn choices(provider: &str) -> &'static [Choice] {
 pub(crate) fn parse_permission_mode(provider: &str, id: &str) -> Result<PermissionMode> {
     if let Some(choice) = choices(provider).iter().find(|c| c.0 == id) {
         return Ok(choice.2);
+    }
+    if provider == "opencode" {
+        return Err(DispatchError::invalid(
+            "OpenCode mode must be build or plan",
+        ));
     }
     // Preserve existing CLI and stored aliases, not other providers' new IDs.
     match id {

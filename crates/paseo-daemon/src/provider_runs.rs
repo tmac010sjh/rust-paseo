@@ -291,6 +291,7 @@ pub struct ProviderLaunchConfig {
     pub claude: PathBuf,
     pub codex: PathBuf,
     pub antigravity: PathBuf,
+    pub opencode: PathBuf,
     /// Executable supporting the internal guardian entry point; host setting only.
     pub supervisor_binary: Option<PathBuf>,
     pub env: BTreeMap<String, String>,
@@ -310,6 +311,7 @@ impl Default for ProviderLaunchConfig {
             claude: "claude".into(),
             codex: "codex".into(),
             antigravity: "agy".into(),
+            opencode: "opencode".into(),
             supervisor_binary: None,
             env: BTreeMap::new(),
             // High-concurrency default (>= 32). Upstream LLM account concurrency is governed
@@ -873,6 +875,7 @@ impl ProviderRuns {
                 ("claude", cfg.claude.as_path()),
                 ("codex", cfg.codex.as_path()),
                 ("antigravity", cfg.antigravity.as_path()),
+                ("opencode", cfg.opencode.as_path()),
             ]
             .into_iter()
             .map(|(provider, bin)| {
@@ -1980,6 +1983,7 @@ impl ProviderRuns {
             ProviderKind::Claude => &self.inner.config.claude,
             ProviderKind::Codex => &self.inner.config.codex,
             ProviderKind::Antigravity => &self.inner.config.antigravity,
+            ProviderKind::OpenCode => &self.inner.config.opencode,
         };
         let mut spec = SessionSpec::new(kind, binary, &record.cwd);
         spec.supervisor = self.inner.supervisor.clone();
@@ -1998,6 +2002,9 @@ impl ProviderRuns {
             };
             spec.env
                 .insert(key.into(), path.to_string_lossy().into_owned());
+        }
+        if kind == ProviderKind::OpenCode {
+            paseo_providers::opencode::isolate_home(&mut spec, &provider_home);
         }
         if let Some(mode_id) = record.extra.get("modeId").and_then(Value::as_str) {
             spec.permission_mode = parse_permission_mode(&record.provider, mode_id)?;

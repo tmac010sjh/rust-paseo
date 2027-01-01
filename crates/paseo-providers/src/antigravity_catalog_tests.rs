@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 use std::{fs, os::unix::fs::PermissionsExt};
 
 #[test]

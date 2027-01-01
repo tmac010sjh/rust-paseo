@@ -48,6 +48,51 @@ async fn import_validation_reports_business_errors_without_allocating_an_agent()
 }
 
 #[tokio::test]
+async fn opencode_resume_validates_overrides_before_creating_or_updating_a_session() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let resume = |mut overrides: Value| {
+        overrides["cwd"] = json!(cwd.path());
+        json!({
+            "type":"resume_agent_request", "requestId":"resume",
+            "handle":{"provider":"opencode","sessionId":"native-one"},
+            "overrides":overrides
+        })
+    };
+    let invalid = [
+        resume(json!({"modeId":"bypassPermissions","model":"local/other"})),
+        resume(json!({"modeId":123,"model":"local/other"})),
+        resume(json!({"modeId":"build","model":"unqualified"})),
+        resume(json!({"modeId":"build","model":"local/other","thinkingOptionId":"high"})),
+    ];
+    for request in &invalid {
+        let error = d.dispatch(request.clone()).await;
+        assert_eq!(error["payload"]["code"], "INVALID_REQUEST");
+    }
+    assert!(d.storage().agents.list_all().is_empty());
+    let created = d
+        .dispatch(resume(json!({"modeId":"plan","model":"local/owner/model"})))
+        .await;
+    assert_eq!(created["payload"]["status"], "agent_resumed");
+    let agent = &created["payload"]["agent"];
+    assert_eq!(agent["currentModeId"], "plan");
+    assert_eq!(agent["model"], "local/owner/model");
+    assert_eq!(agent["persistence"]["sessionId"], "native-one");
+    let id = created["payload"]["agentId"].as_str().unwrap();
+    let before = d.storage().agents.get(id).unwrap();
+    for request in invalid {
+        let error = d.dispatch(request).await;
+        assert_eq!(error["payload"]["code"], "INVALID_REQUEST");
+        let after = d.storage().agents.get(id).unwrap();
+        assert_eq!(after.extra, before.extra);
+        assert_eq!(after.updated_at, before.updated_at);
+    }
+    assert_eq!(d.storage().agents.list_all().len(), 1);
+    d.shutdown().await;
+}
+
+#[tokio::test]
 async fn resume_uses_the_native_identity_and_archived_mutations_are_atomic() {
     let home = tempfile::tempdir().unwrap();
     let cwd = tempfile::tempdir().unwrap();

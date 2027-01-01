@@ -33,6 +33,7 @@ impl Peer {
                 ProviderKind::Claude => "claude",
                 ProviderKind::Codex => "codex",
                 ProviderKind::Antigravity => "antigravity",
+                ProviderKind::OpenCode => "opencode",
             }
             .into(),
         );

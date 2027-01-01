@@ -111,6 +111,7 @@ async fn open_with_probe_peers(home: &Path) -> Arc<SessionDispatcher> {
         claude: home.join("claude-peer"),
         codex: home.join("missing-codex"),
         antigravity: home.join("missing-agy"),
+        opencode: home.join("missing-opencode"),
         env: [(
             "DAEMON_PEER_LOG".into(),
             home.join("peer.jsonl").to_string_lossy().into_owned(),
@@ -155,7 +156,7 @@ async fn daemon_get_status_and_server_info_advertise_rpc() {
     assert_eq!(res["payload"]["listen"], "127.0.0.1:49152");
     assert_eq!(res["payload"]["relay"]["endpoint"], "relay.example.com:443");
     let providers = res["payload"]["providers"].as_array().unwrap();
-    assert_eq!(providers.len(), 4);
+    assert_eq!(providers.len(), 5);
     assert!(
         providers
             .iter()

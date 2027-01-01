@@ -9,11 +9,13 @@ pub enum ProviderKind {
     Claude,
     Codex,
     Antigravity,
+    OpenCode,
 }
 impl std::str::FromStr for ProviderKind {
     type Err = ProviderError;
     fn from_str(value: &str) -> Result<Self> {
         match value {
+            "opencode" => Ok(Self::OpenCode),
             "claude" => Ok(Self::Claude),
             "codex" => Ok(Self::Codex),
             "antigravity" | "agy" => Ok(Self::Antigravity),
@@ -94,7 +96,9 @@ impl SessionSpec {
             fresh_session_id: None,
             queue_capacity: 64,
             max_frame_bytes: match provider {
-                ProviderKind::Claude | ProviderKind::Antigravity => 4 * 1024 * 1024,
+                ProviderKind::Claude | ProviderKind::Antigravity | ProviderKind::OpenCode => {
+                    4 * 1024 * 1024
+                }
                 ProviderKind::Codex => 128 * 1024 * 1024,
             },
             handshake_timeout: Duration::from_secs(2),

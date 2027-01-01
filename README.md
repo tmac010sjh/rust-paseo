@@ -124,6 +124,7 @@ Measured across **3 × 300-second serial formal comparison rounds** on a 4-core 
 | **Claude Code** (`claude`) | `claude` | Bidirectional `stream-json`, permission modes, thinking events |
 | **Codex** (`codex`) | `codex` | JSON event stream adapter & session resume |
 | **Google Antigravity** (`antigravity` / `agy`) | `agy` | Native NDJSON `stream-json`, `--effort`/`--mode`, session resume & singleflight `agy models` cache |
+| **OpenCode** (`opencode`) | `opencode` | ACP streaming, tool approvals, session resume, `build` / `plan` and model discovery |
 
 > **Intentional Scope Boundaries**: Voice/STT/TTS, browser automation tools, and third-party plugin marketplaces are intentionally excluded so the core daemon stays lean, predictable, and easy to audit.
 
@@ -156,6 +157,7 @@ flowchart LR
         CLAUDE["Claude Code"]
         CODEX["Codex"]
         AGY["Antigravity (agy)"]
+        OC["OpenCode (ACP)"]
     end
 
     UI --> RELAY & DIRECT
@@ -164,7 +166,7 @@ flowchart LR
     RELAY --> MGR
     DIRECT --> MGR
     MGR --> GIT & STORE & PTY
-    MGR --> PI & CLAUDE & CODEX & AGY
+    MGR --> PI & CLAUDE & CODEX & AGY & OC
 ```
 
 `rust-paseo` is structured as an 8-crate Cargo workspace:
@@ -176,7 +178,7 @@ flowchart LR
 | [`crates/paseo-storage`](crates/paseo-storage) | `~/.paseo`-compatible atomic persistence, sharded in-memory index, tail timeline reader & `creations/` TTL GC |
 | [`crates/paseo-git`](crates/paseo-git) | Bounded async Git / Worktree / Diff service with TTL cache and singleflight coalescing |
 | [`crates/paseo-pty`](crates/paseo-pty) | Native Rust PTY manager, multi-subscriber broadcast, bounded ring replay & process-group cleanup |
-| [`crates/paseo-providers`](crates/paseo-providers) | Unified `AgentProvider` trait & adapters for `pi`, `claude`, `codex`, and `antigravity` (`agy`) |
+| [`crates/paseo-providers`](crates/paseo-providers) | Unified `AgentProvider` trait & adapters for `pi`, `claude`, `codex`, `antigravity` (`agy`), and `opencode` |
 | [`crates/paseo-daemon`](crates/paseo-daemon) | Multi-threaded Tokio WS/UDS server, sharded `AgentManager`, relay bridge & lifecycle supervisor |
 | [`crates/paseo-cli`](crates/paseo-cli) | Single-binary `rust-paseo` CLI & daemon entrypoint |
 
@@ -260,7 +262,7 @@ rust-paseo --home /tmp/paseo-dev doctor
 ### 3. Register a Project & Drive an Agent
 
 ```bash
-# Register a repository and launch a detached agent (providers: pi, claude, codex, antigravity/agy)
+# Register a repository and launch a detached agent (providers: pi, claude, codex, antigravity/agy, opencode)
 rust-paseo --home /tmp/paseo-dev project create /path/to/your/repo
 AGENT_ID=$(rust-paseo --home /tmp/paseo-dev run "Summarize this repository structure" \
   --provider pi \

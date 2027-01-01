@@ -124,6 +124,7 @@
 | **Claude Code** (`claude`) | `claude` | 双向 `stream-json` 协议、权限模式与思考事件流 |
 | **Codex** (`codex`) | `codex` | JSON 事件流适配与会话恢复 |
 | **Google Antigravity** (`antigravity` / `agy`) | `agy` | 原生 NDJSON `stream-json`、`--effort`/`--mode`、会话恢复与 `agy models` Singleflight 缓存 |
+| **OpenCode** (`opencode`) | `opencode` | ACP 流式对话、工具权限、会话恢复、`build` / `plan` 与模型发现 |
 
 > **主动收敛的能力边界**：为保持核心守护进程极致轻量与可审计，语音（STT/TTS）、浏览器自动化工具及第三方插件市场不在本项目范围之内。
 
@@ -156,6 +157,7 @@ flowchart LR
         CLAUDE["Claude Code"]
         CODEX["Codex"]
         AGY["Antigravity (agy)"]
+        OC["OpenCode (ACP)"]
     end
 
     UI --> RELAY & DIRECT
@@ -164,7 +166,7 @@ flowchart LR
     RELAY --> MGR
     DIRECT --> MGR
     MGR --> GIT & STORE & PTY
-    MGR --> PI & CLAUDE & CODEX & AGY
+    MGR --> PI & CLAUDE & CODEX & AGY & OC
 ```
 
 工作区由 8 个职责清晰的 Rust Crate 组成：
@@ -176,7 +178,7 @@ flowchart LR
 | [`crates/paseo-storage`](crates/paseo-storage) | 兼容 `~/.paseo` 原子持久化、分片内存索引、尾部时间线读取与 `creations/` TTL 清理 |
 | [`crates/paseo-git`](crates/paseo-git) | 有界异步 Git / Worktree / Diff 服务，内置 TTL 缓存与 Singleflight 请求合并 |
 | [`crates/paseo-pty`](crates/paseo-pty) | 原生 Rust PTY 会话引擎、多订阅者广播、有界环形回放与进程组级回收 |
-| [`crates/paseo-providers`](crates/paseo-providers) | 统一 `AgentProvider` 抽象与 `pi` / `claude` / `codex` / `antigravity`（`agy`）适配器 |
+| [`crates/paseo-providers`](crates/paseo-providers) | 统一 `AgentProvider` 抽象与 `pi` / `claude` / `codex` / `antigravity`（`agy`）/ `opencode` 适配器 |
 | [`crates/paseo-daemon`](crates/paseo-daemon) | 多线程 Tokio WS/UDS 服务端、分片 `AgentManager`、中继桥接与生命周期托管 |
 | [`crates/paseo-cli`](crates/paseo-cli) | 纯 Rust 单二进制 `rust-paseo` CLI 与 Daemon 入口 |
 
@@ -259,7 +261,7 @@ rust-paseo --home /tmp/paseo-dev doctor
 ### 3. 注册项目并驱动 Agent
 
 ```bash
-# 注册代码仓库并后台启动一个 Agent（支持 pi / claude / codex / antigravity(agy)）
+# 注册代码仓库并后台启动一个 Agent（支持 pi / claude / codex / antigravity(agy) / opencode）
 rust-paseo --home /tmp/paseo-dev project create /path/to/your/repo
 AGENT_ID=$(rust-paseo --home /tmp/paseo-dev run "梳理当前仓库的目录结构与核心模块" \
   --provider pi \

@@ -80,6 +80,15 @@ async fn native_models_modes_and_snapshot_use_distinct_no_prompt_protocols() {
             .iter()
             .all(|e| e["status"] == "ready")
     );
+    let oc = snapshot["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["provider"] == "opencode")
+        .unwrap();
+    assert_eq!(oc["models"].as_array().unwrap().len(), 1);
+    assert_eq!(oc["models"][0]["id"], "local/probe");
+    assert_eq!(oc["defaultModeId"], "build");
     for row in f.logs().await {
         if row["kind"] == "spawn" {
             assert!(no_process(row["pid"].as_i64().unwrap() as i32));

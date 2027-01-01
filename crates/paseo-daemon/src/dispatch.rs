@@ -2098,7 +2098,7 @@ impl SessionDispatcher {
         let status = self.agent_status(record).await?;
         let supports_persistence = matches!(
             record.provider.as_str(),
-            "pi" | "claude" | "codex" | "antigravity" | "agy"
+            "pi" | "claude" | "codex" | "antigravity" | "agy" | "opencode"
         );
         let persistence = self.persistence_handle(record);
         let current_mode = provider_modes::current(
@@ -2211,7 +2211,7 @@ impl SessionDispatcher {
         let (Some(provider), Some(handle_id)) = (provider, handle_id) else {
             return fail("Import requires providerId and providerHandleId");
         };
-        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
+        if !["pi", "claude", "codex", "antigravity", "agy", "opencode"].contains(&provider) {
             return fail("Unsupported provider");
         }
         if handle_id.len() > 1024 || handle_id.contains('\0') {
@@ -2527,7 +2527,7 @@ impl SessionDispatcher {
             ));
         };
         let provider = text(handle, "provider")?;
-        if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
+        if !["pi", "claude", "codex", "antigravity", "agy", "opencode"].contains(&provider) {
             return Err(DispatchError::invalid("Unsupported provider"));
         }
         let session_id = text(handle, "sessionId")?;
@@ -2536,6 +2536,13 @@ impl SessionDispatcher {
             .filter(|s| !s.is_empty())
             .unwrap_or(session_id);
         let overrides = request.get("overrides").filter(|v| v.is_object());
+        let opencode_mode = if provider == "opencode"
+            && let Some(config) = overrides
+        {
+            validate_session_options(provider, config)?
+        } else {
+            None
+        };
 
         let records = self.storage().agents.list_all();
         let matched_id = records
@@ -2583,6 +2590,9 @@ impl SessionDispatcher {
                     if let Some(m) = &model_override {
                         record.extra.insert("model".into(), m.clone());
                     }
+                    if let Some(mode) = opencode_mode {
+                        record.extra.insert("modeId".into(), json!(mode));
+                    }
                     if let Some(t) = &thinking_override {
                         record.extra.insert("thinkingOptionId".into(), t.clone());
                     }
@@ -2623,6 +2633,10 @@ impl SessionDispatcher {
             let ts = now();
             let mut extra = BTreeMap::new();
             let mut config = json!({"provider": provider, "cwd": cwd});
+            if let Some(mode) = opencode_mode {
+                extra.insert("modeId".into(), json!(mode));
+                config["modeId"] = json!(mode);
+            }
             if let Some(o) = overrides {
                 for key in ["title", "model", "thinkingOptionId"] {
                     if let Some(v) = o.get(key)
@@ -2761,6 +2775,7 @@ impl SessionDispatcher {
             return Err(DispatchError::conflict("Agent is archived"));
         }
         let model_val = request["modelId"].clone();
+        validate_opencode_options(&record.provider, &model_val, &Value::Null)?;
         let ts = now();
         self.storage()
             .agents
@@ -2798,6 +2813,7 @@ impl SessionDispatcher {
             return Err(DispatchError::conflict("Agent is archived"));
         }
         let thinking_val = request["thinkingOptionId"].clone();
+        validate_opencode_options(&record.provider, &Value::Null, &thinking_val)?;
         let ts = now();
         self.storage()
             .agents
@@ -3276,22 +3292,48 @@ fn safe_id(id: &str) -> Result<()> {
     }
 }
 
+// Check the same syntax as the ACP adapter before saving a draft or override.
+// Whether a qualified model exists is decided by the native session/set_model.
+fn validate_opencode_options(provider: &str, model: &Value, thinking: &Value) -> Result<()> {
+    if provider == "opencode" {
+        if !model.is_null()
+            && !model
+                .as_str()
+                .is_some_and(paseo_providers::opencode::valid_model_id)
+        {
+            return Err(DispatchError::invalid(
+                "OpenCode model must be provider/model",
+            ));
+        }
+        if !thinking.is_null() {
+            return Err(DispatchError::invalid(
+                "OpenCode thinking options are unsupported",
+            ));
+        }
+    }
+    Ok(())
+}
+
 // Compound MCP creation must reject unsupported providers/modes before
 // allocating a workspace. Use the same checks as ordinary agent creation.
 pub(crate) fn validate_creation_config(config: &Value) -> Result<(&str, Option<String>)> {
     let provider = text(config, "provider")?;
-    if !["pi", "claude", "codex", "antigravity", "agy"].contains(&provider) {
+    if !["pi", "claude", "codex", "antigravity", "agy", "opencode"].contains(&provider) {
         return Err(DispatchError::invalid("Unsupported provider"));
     }
-    let mode_id = match config.get("modeId") {
-        Some(Value::String(m)) => {
-            let _ = parse_permission_mode(provider, m)?;
-            Some(m.clone())
+    Ok((provider, validate_session_options(provider, config)?))
+}
+
+fn validate_session_options(provider: &str, config: &Value) -> Result<Option<String>> {
+    validate_opencode_options(provider, &config["model"], &config["thinkingOptionId"])?;
+    match &config["modeId"] {
+        Value::String(mode) => {
+            parse_permission_mode(provider, mode)?;
+            Ok(Some(mode.clone()))
         }
-        Some(Value::Null) | None => None,
-        _ => return Err(DispatchError::invalid("Invalid modeId")),
-    };
-    Ok((provider, mode_id))
+        Value::Null => Ok(None),
+        _ => Err(DispatchError::invalid("Invalid modeId")),
+    }
 }
 
 const INITIAL_PROMPT_BYTES: usize = MAX_MESSAGE_TEXT_BYTES;

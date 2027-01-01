@@ -380,6 +380,7 @@ pub fn sanitize(input: &str, limit: usize) -> String {
         "claude",
         "codex",
         "antigravity",
+        "opencode",
         "rpc",
         "command",
         "rejected",

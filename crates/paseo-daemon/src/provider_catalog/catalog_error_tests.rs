@@ -85,6 +85,7 @@ async fn startup_queue_timeout_returns_one_error_and_releases_the_outer_process_
         pi: missing.clone(),
         codex: missing.clone(),
         antigravity: missing.clone(),
+        opencode: missing.clone(),
         claude: missing,
         ..Default::default()
     };

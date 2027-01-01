@@ -156,6 +156,7 @@ impl Fixture {
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
             antigravity: home.path().join("antigravity-peer"),
+            opencode: home.path().join("missing-opencode"),
             max_processes,
             max_starting_processes,
             // Present in integration-test builds: exercise the real guardian

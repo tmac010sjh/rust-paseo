@@ -94,6 +94,7 @@ impl ProviderRuns {
                 "claude" => "claude",
                 "codex" => "codex",
                 "antigravity" => "antigravity",
+                "opencode" => "opencode",
                 _ => "unknown",
             },
             active_provider_processes,
@@ -108,6 +109,10 @@ impl ProviderRuns {
         );
         if diagnostic.failure.category == StartupCategory::ResourceExhausted {
             message.push_str(FD_LIMIT_HINT);
+        }
+        if provider == "opencode" && diagnostic.failure.category == StartupCategory::SpawnFailed {
+            message
+                .push_str(": check that opencode is installed and executable on the daemon PATH");
         }
         if self
             .inner

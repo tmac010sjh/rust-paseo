@@ -303,6 +303,21 @@ Supported `--provider` values:
 - `claude` (Claude Code CLI)
 - `codex` (Codex CLI)
 - `antigravity` or `agy` (Google Antigravity CLI)
+- `opencode` (OpenCode CLI, tested with 1.19.6)
+
+Put `opencode` on the daemon's PATH. Rust Paseo stores OpenCode configuration, sign-in and sessions under `provider-home` in the selected `--home`. If needed, run `opencode auth login` in the same environment. Use a full ID from `opencode models` or omit `--model` for the default. Choose `build` (default) or `plan`. Approve individual tool requests in the Paseo client.
+
+```bash
+paseo_dir="$HOME/.paseo"
+(
+  export HOME="$paseo_dir/provider-home"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+  opencode models
+)
+rust-paseo --home "$paseo_dir" run "Review this project" --provider opencode --mode plan
+```
+
 
 You can pass `--provider <provider>` with `--model <model>`, or use the shorthand `--provider <provider>/<model>`:
 

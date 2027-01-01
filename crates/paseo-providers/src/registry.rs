@@ -21,6 +21,9 @@ impl ProviderRegistry {
         Self {
             factories: HashMap::new(),
         }
+        .with_codec(ProviderKind::OpenCode, || {
+            Box::new(crate::OpenCodeCodec::default())
+        })
         .with_codec(ProviderKind::Claude, || Box::new(ClaudeCodec::new()))
         .with_codec(ProviderKind::Codex, || Box::new(CodexCodec::new()))
         .with_codec(ProviderKind::Antigravity, || {

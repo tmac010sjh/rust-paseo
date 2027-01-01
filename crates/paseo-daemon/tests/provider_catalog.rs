@@ -42,8 +42,26 @@ impl Fixture {
                 .await
                 .unwrap();
         }
+        let opencode = root.path().join("opencode-catalog");
+        if native {
+            tokio::fs::write(
+                &opencode,
+                r#"#!/bin/sh
+set -eu
+test "$#" -eq 1 && test "$1" = models || exit 1
+test "$XDG_CONFIG_HOME" = "$RP3I_FIXTURE_ROOT/daemon/provider-home/.config"
+printf '%s\n' 'local/probe' 'local/probe'
+"#,
+            )
+            .await
+            .unwrap();
+            tokio::fs::set_permissions(&opencode, std::fs::Permissions::from_mode(0o700))
+                .await
+                .unwrap();
+        }
         let config = ProviderLaunchConfig {
             pi: root.path().join("pi-catalog"),
+            opencode,
             antigravity: root.path().join("agy-catalog"),
             claude: root.path().join(if native {
                 "claude-catalog"
@@ -326,7 +344,7 @@ async fn available_and_full_snapshot_resolve_all_entries_without_loading_placeho
     )
     .await;
     let providers = available["providers"].as_array().unwrap();
-    assert_eq!(providers.len(), 4);
+    assert_eq!(providers.len(), 5);
     assert!(
         providers
             .iter()
@@ -343,7 +361,12 @@ async fn available_and_full_snapshot_resolve_all_entries_without_loading_placeho
     )
     .await;
     let entries = snapshot["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 4);
+    assert_eq!(entries.len(), 5);
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["provider"] == "opencode" && e["status"] == "unavailable")
+    );
     assert!(entries.iter().all(|e| e["status"] != "loading"));
     assert!(
         entries

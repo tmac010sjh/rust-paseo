@@ -271,7 +271,7 @@ fn check_providers() -> Check {
         Status::Warning
     };
     let message = if missing.is_empty() {
-        "pi, claude and codex executables were found on PATH.".to_owned()
+        format!("Provider CLI(s) found on PATH: {}.", found.join(", "))
     } else {
         format!("Provider CLI(s) not found on PATH: {}.", missing.join(", "))
     };
@@ -281,7 +281,7 @@ fn check_providers() -> Check {
 fn providers_on_paths(paths: &[PathBuf]) -> (Vec<&'static str>, Vec<&'static str>) {
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for name in ["pi", "claude", "codex"] {
+    for name in ["pi", "claude", "codex", "opencode"] {
         let available = paths.iter().any(|dir| {
             let executable = dir.join(name);
             executable.is_file() && executable_accessible(&executable)

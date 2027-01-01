@@ -41,6 +41,7 @@ impl Fixture {
             claude: home.path().join("claude-peer"),
             codex: home.path().join("codex-peer"),
             antigravity: home.path().join("agy-peer"),
+            opencode: home.path().join("missing-opencode"),
             supervisor_binary: None,
             max_processes: limit,
             max_starting_processes: limit.min(4),

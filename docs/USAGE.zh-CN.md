@@ -302,6 +302,21 @@ rust-paseo project delete <project-id>
 - `claude`（Claude Code CLI）
 - `codex`（Codex CLI）
 - `antigravity` 或 `agy`（Google Antigravity CLI）
+- `opencode`（OpenCode CLI，实测 1.19.6）
+
+将 `opencode` 加入 daemon 的 PATH。Rust Paseo 在所选 `--home` 下使用 `provider-home` 存放 OpenCode 的配置、登录和会话。若需登录，在相同环境运行 `opencode auth login`。选择 `opencode models` 输出的完整模型 ID，省略 `--model` 使用默认模型。支持 `build`（默认）与 `plan`。交互授权通过 Paseo 客户端逐次确认。
+
+```bash
+paseo_dir="$HOME/.paseo"
+(
+  export HOME="$paseo_dir/provider-home"
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+  export XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+  opencode models
+)
+rust-paseo --home "$paseo_dir" run "Review this project" --provider opencode --mode plan
+```
+
 
 既可分别传 `--provider` 和 `--model`，也可使用 `<provider>/<model>` 简写：
 

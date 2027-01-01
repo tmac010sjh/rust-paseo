@@ -152,6 +152,7 @@ async fn run(kind: ProviderKind, tail: Tail, plan: &str) -> Vec<Event> {
             ProviderKind::Claude => "claude-native",
             ProviderKind::Codex => "codex-native",
             ProviderKind::Antigravity => "agy-native",
+            ProviderKind::OpenCode => unreachable!("separate ACP fixture"),
         }
     );
     let mut events = turn(&mut session, kind, 1, tail).await;

@@ -30,13 +30,13 @@ fn home_check_reports_missing_and_usable_directories_without_mutating_them() {
 #[test]
 fn provider_search_is_isolated_and_reports_only_executable_candidates() {
     let temp = tempfile::tempdir().unwrap();
-    for name in ["pi", "claude", "codex"] {
+    for name in ["pi", "claude", "codex", "opencode"] {
         std::fs::write(temp.path().join(name), "not executed").unwrap();
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        for name in ["pi", "claude"] {
+        for name in ["pi", "claude", "opencode"] {
             std::fs::set_permissions(
                 temp.path().join(name),
                 std::fs::Permissions::from_mode(0o700),
@@ -51,11 +51,11 @@ fn provider_search_is_isolated_and_reports_only_executable_candidates() {
     }
     let (found, missing) = providers_on_paths(&[temp.path().to_path_buf()]);
     #[cfg(unix)]
-    assert_eq!(found, ["pi", "claude"]);
+    assert_eq!(found, ["pi", "claude", "opencode"]);
     #[cfg(unix)]
     assert_eq!(missing, ["codex"]);
     #[cfg(not(unix))]
-    assert_eq!(found, ["pi", "claude", "codex"]);
+    assert_eq!(found, ["pi", "claude", "codex", "opencode"]);
 }
 
 #[test]

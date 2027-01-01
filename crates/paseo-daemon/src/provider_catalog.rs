@@ -24,7 +24,7 @@ use crate::{
     sharded::ShardedIndex,
 };
 
-const PROVIDERS: [&str; 4] = ["pi", "claude", "codex", "antigravity"];
+const PROVIDERS: [&str; 5] = ["pi", "claude", "codex", "antigravity", "opencode"];
 const SHARDS: usize = 16;
 const KEYS_PER_SHARD: usize = 16;
 const ERROR_TTL: Duration = Duration::from_millis(250);
@@ -245,6 +245,12 @@ impl ProviderCatalog {
                 let pi = PiProvider::new(config.pi, session, limits)?;
                 let catalog = pi.catalog().await?;
                 catalog.models.iter().map(|m| map_model(m, "pi", catalog.runtime.model.as_deref())).collect::<std::result::Result<Vec<_>, _>>()?
+            } else if provider == "opencode" {
+                let mut spec = SessionSpec::new(ProviderKind::OpenCode, config.opencode, cwd);
+                spec.clear_env = false;
+                spec.env = config.env;
+                paseo_providers::opencode::isolate_home(&mut spec, &home);
+                paseo_providers::opencode::models(&spec, &limits).await?
             } else if matches!(provider.as_str(), "claude" | "codex") {
                 let kind = if provider == "claude" { ProviderKind::Claude } else { ProviderKind::Codex };
                 let binary = if provider == "claude" { config.claude } else { config.codex };
@@ -367,15 +373,16 @@ impl ProviderCatalog {
                 ))
             }
             "list_available_providers_request" => {
-                let (pi, claude, codex, agy) = tokio::join!(
+                let (pi, claude, codex, agy, opencode) = tokio::join!(
                     self.available("pi"),
                     self.available("claude"),
                     self.available("codex"),
-                    self.available("antigravity")
+                    self.available("antigravity"),
+                    self.available("opencode")
                 );
                 Ok(reply(
                     "list_available_providers_response",
-                    json!({"providers":[pi,claude,codex,agy],"error":null,"fetchedAt":now(),"requestId":id}),
+                    json!({"providers":[pi,claude,codex,agy,opencode],"error":null,"fetchedAt":now(),"requestId":id}),
                 ))
             }
             "get_providers_snapshot_request" => {
@@ -444,7 +451,8 @@ impl ProviderCatalog {
                                 refresh("pi"),
                                 refresh("claude"),
                                 refresh("codex"),
-                                refresh("antigravity")
+                                refresh("antigravity"),
+                                refresh("opencode")
                             );
                             // Full settled entries for every changed scope. No loading placeholders,
                             // fabricated success or compact/reference capability is required.
@@ -472,13 +480,14 @@ impl ProviderCatalog {
 
     async fn snapshot(&self, cwd: &Path, scoped: bool) -> Value {
         let started = Instant::now();
-        let (pi, claude, codex, agy) = tokio::join!(
+        let (pi, claude, codex, agy, opencode) = tokio::join!(
             self.entry("pi", cwd.into()),
             self.entry("claude", cwd.into()),
             self.entry("codex", cwd.into()),
-            self.entry("antigravity", cwd.into())
+            self.entry("antigravity", cwd.into()),
+            self.entry("opencode", cwd.into())
         );
-        let mut payload = json!({"entries":[pi,claude,codex,agy],"generatedAt":now()});
+        let mut payload = json!({"entries":[pi,claude,codex,agy,opencode],"generatedAt":now()});
         if scoped {
             payload["cwd"] = json!(cwd);
         }
@@ -492,6 +501,7 @@ impl ProviderCatalog {
             "pi" => &self.config.pi,
             "claude" => &self.config.claude,
             "codex" => &self.config.codex,
+            "opencode" => &self.config.opencode,
             _ => &self.config.antigravity,
         }
         .clone();

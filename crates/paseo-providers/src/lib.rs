@@ -1,10 +1,11 @@
-//! Pi, Claude, Codex and Antigravity adapters with bounded per-session runtimes.
+//! Pi, Claude, Codex, Antigravity and OpenCode adapters with bounded per-session runtimes.
 //!
 //! Pi's event/error types live at the crate root. Other provider codecs use
 //! [`contract`], also exported as [`CodecEvent`] and [`CodecError`]. Their
 //! session contracts differ; see the core PRD §5.2/§6 for the integration boundary.
 
 mod catalog;
+mod catalog_probe;
 mod images;
 mod launch;
 mod native_catalog;
@@ -46,6 +47,7 @@ mod claude_topology;
 pub mod claude_transcript;
 pub mod codex;
 pub mod contract;
+pub mod opencode;
 pub mod registry;
 pub mod runtime;
 pub use antigravity::{AntigravityCapabilities, AntigravityCodec};
@@ -57,6 +59,7 @@ pub use contract::{
     ProviderError as CodecError, ProviderEvent as CodecEvent, ProviderKind, Result as CodecResult,
     ResumeHandle, SessionSpec, TurnOutcome,
 };
+pub use opencode::OpenCodeCodec;
 pub use registry::ProviderRegistry;
 pub use runtime::{ExitReport, SessionHandle, spawn_session};
 pub const PROVIDERS_MODULE: &str = "paseo-providers";

@@ -150,7 +150,7 @@ async fn invalid_refresh_inputs_never_launch_or_mutate_catalog_data() {
         json!(["codex", "unknown"]),
         json!([17]),
         json!(null),
-        json!(["pi", "pi", "pi", "pi", "pi"]),
+        json!(["pi", "pi", "pi", "pi", "pi", "pi"]),
     ] {
         let response = f.dispatcher.dispatch(json!({"type":"refresh_providers_snapshot_request","cwd":f.cwd,"providers":providers,"requestId":"bad"})).await;
         assert_eq!(response["type"], "rpc_error");
