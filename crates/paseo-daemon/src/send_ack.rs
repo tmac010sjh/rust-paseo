@@ -122,6 +122,10 @@ pub(crate) struct SendAck {
 }
 
 impl SendAck {
+    pub(crate) fn deadline(&self) -> Instant {
+        self.deadline
+    }
+
     pub(super) fn new(request: &Value) -> Option<Self> {
         if request["type"] != "send_agent_message_request" || !request["messageId"].is_string() {
             return None;

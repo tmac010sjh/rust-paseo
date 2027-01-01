@@ -13,10 +13,16 @@ const SEND_LAUNCH_BUDGET: Duration = Duration::from_secs(20);
 pub(super) struct LaunchState {
     stops: usize,
     deadline: Option<Instant>,
+    receipt_owned: bool,
 }
 
 impl LaunchState {
     pub(super) fn check(&self) -> Result<()> {
+        // A negotiated receipt has its own response deadline. After admission,
+        // its owner must finish even if the caller disconnects or stop waits.
+        if self.receipt_owned {
+            return Ok(());
+        }
         if self.stops != 0 {
             return Err(DispatchError::coded(
                 START_CANCELED,
@@ -53,7 +59,10 @@ impl Drop for Registration {
     fn drop(&mut self) {
         match self {
             Self::Stop(state) => state.send_modify(|s| s.stops -= 1),
-            Self::Send(state) => state.send_modify(|s| s.deadline = None),
+            Self::Send(state) => state.send_modify(|s| {
+                s.deadline = None;
+                s.receipt_owned = false;
+            }),
         }
     }
 }
@@ -78,18 +87,23 @@ impl ProviderRuns {
         ack: Option<&SendAck>,
     ) -> Result<(SendOutcome, String)> {
         let started = Instant::now();
-        let _guard = acquire_before(
-            started + SEND_LOCK_WAIT,
+        let guard = acquire_before(
+            ack.map_or(started + SEND_LOCK_WAIT, SendAck::deadline),
             self.inner.agent_locks.lock(id.to_owned()),
         )
-        .await
-        .ok_or_else(|| {
-            DispatchError::conflict(
+        .await;
+        let Some(_guard) = guard else {
+            SendAck::before(ack, SendPhase::Waiting("agent_lock"))?;
+            return Err(DispatchError::conflict(
                 "Send timed out waiting for agent_lock; message was not admitted; retry",
-            )
-        })?;
+            ));
+        };
+        SendAck::before(ack, SendPhase::Waiting("agent_lock"))?;
         let state = self.inner.launches.get(id.to_owned()).await;
-        state.send_modify(|s| s.deadline = Some(started + SEND_LAUNCH_BUDGET));
+        state.send_modify(|s| {
+            s.receipt_owned = ack.is_some();
+            s.deadline = ack.is_none().then_some(started + SEND_LAUNCH_BUDGET);
+        });
         let _registration = Registration::Send(state);
         self.send_with_receipt(request, active_turn_behaviors, ack)
             .await

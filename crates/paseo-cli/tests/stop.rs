@@ -497,18 +497,13 @@ async fn no_wait_send_after_stop_acknowledges_a_blocked_codex_resume_before_the_
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn slow_start_is_interrupted_by_stop_before_the_native_ack() {
+async fn legacy_slow_start_is_interrupted_by_stop_before_the_native_ack() {
+    // Ordinary send does not negotiate sendAckTimeoutMs. The no-wait
+    // receipt/continued-owner path is covered independently above.
     let f = Fixture::new(false).await;
     let id = f.create("pi").await;
     std::fs::write(f.cwd.path().join("prompt.txt"), "slow-start").unwrap();
-    let mut send = f.command(&[
-        "send",
-        &id,
-        "--prompt-file",
-        "prompt.txt",
-        "--no-wait",
-        "--json",
-    ]);
+    let mut send = f.command(&["send", &id, "--prompt-file", "prompt.txt", "--json"]);
     let sending = tokio::spawn(async move { send.output().await.unwrap() });
     let waiting = f.records("waiting_start", 1).await;
     let probe = timeout(
@@ -550,17 +545,19 @@ async fn slow_start_is_interrupted_by_stop_before_the_native_ack() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn slow_start_send_returns_before_the_external_deadline_without_stop() {
+async fn legacy_slow_start_send_returns_before_the_external_deadline_without_stop() {
+    // Ordinary send does not negotiate sendAckTimeoutMs. The no-wait
+    // receipt/continued-owner path is covered independently above.
     let f = Fixture::new(false).await;
     let id = f.create("pi").await;
     let started = Instant::now();
-    let mut first = f.command(&["send", &id, "slow-start", "--no-wait", "--json"]);
+    let mut first = f.command(&["send", &id, "slow-start", "--json"]);
     let output = timeout(Duration::from_secs(30), async {
         let blocked = async {
             f.records("waiting_start", 1).await;
             let second = timeout(
                 Duration::from_secs(8),
-                f.invoke(&["send", &id, "must not run", "--no-wait", "--json"]),
+                f.invoke(&["send", &id, "must not run", "--json"]),
             )
             .await
             .expect("second send stalled on the same agent lock");

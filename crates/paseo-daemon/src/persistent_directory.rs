@@ -160,6 +160,12 @@ impl PersistentDirectory {
         Ok((guard, current))
     }
 
+    // Acquire before lock_workspace so a queued rename never holds the project
+    // lock while an earlier rename waits for its session's directory observers.
+    pub(crate) async fn lock_workspace_title(&self, id: &str) -> OwnedMutexGuard<()> {
+        self.locks.lock(format!("workspace-title:{id}")).await
+    }
+
     pub async fn lock_workspace(&self, id: &str) -> Result<(OwnedMutexGuard<()>, Arc<Value>)> {
         let ws = self
             .storage
@@ -373,7 +379,7 @@ impl PersistentDirectory {
         });
         self.storage.workspaces.upsert(ws.clone()).await?;
         if opening {
-            self.opened_descriptor(&ws)
+            self.workspace_record_descriptor(&ws)
         } else {
             self.workspace_descriptor(&ws)
         }
@@ -421,13 +427,13 @@ impl PersistentDirectory {
                 })
                 .await?
                 .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
-            return self.opened_descriptor(&current);
+            return self.workspace_record_descriptor(&current);
         }
-        self.opened_descriptor(&ws)
+        self.workspace_record_descriptor(&ws)
     }
 
-    // Open returns a record projection, not the activity-enriched subscription row.
-    fn opened_descriptor(&self, ws: &Value) -> Result<Value> {
+    // Open and directory snapshots share placement. Discovery adds live activity afterwards.
+    pub(crate) fn workspace_record_descriptor(&self, ws: &Value) -> Result<Value> {
         let mut descriptor = self.workspace_descriptor(ws)?;
         for key in ["activityAt", "setupStatus", "diffStat"] {
             descriptor[key] = Value::Null;

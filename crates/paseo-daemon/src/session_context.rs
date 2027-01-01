@@ -106,25 +106,59 @@ impl SessionContext {
         })
     }
 
+    // Of the two supported SDKs only 0.21 advertises workspace_waiting_status.
+    // Both support owned subscriptions, so ownership cannot select the row shape.
+    fn legacy_workspace_directory(&self) -> bool {
+        self.workspace_waiting_status.get() != Some(&true)
+    }
+
+    fn legacy_workspace_status(workspace: &mut Value) {
+        if workspace["status"] == "waiting" {
+            workspace["status"] = json!("running");
+        }
+    }
+
+    fn legacy_workspace_row(workspace: &mut Value) {
+        if let Some(fields) = workspace.as_object_mut() {
+            for key in [
+                "branch",
+                "baseBranch",
+                "updatedAt",
+                "waitingOn",
+                "heartbeatCount",
+            ] {
+                fields.remove(key);
+            }
+        }
+        Self::legacy_workspace_status(workspace);
+    }
+
     pub(crate) fn filter_workspace_status(&self, response: &mut Value) {
-        if self.workspace_waiting_status.get() == Some(&true) {
+        if !self.legacy_workspace_directory() {
             return;
         }
-        let map = |workspace: &mut Value| {
-            if workspace["status"] == "waiting" {
-                workspace["status"] = json!("running");
-            }
-        };
         match response["type"].as_str() {
             Some("fetch_workspaces_response") => {
-                if let Some(entries) = response["payload"]["entries"].as_array_mut() {
+                if let Some(page) = response["payload"]
+                    .get_mut("pageInfo")
+                    .and_then(Value::as_object_mut)
+                {
+                    page.remove("totalCount");
+                }
+                if let Some(entries) = response["payload"]
+                    .get_mut("entries")
+                    .and_then(Value::as_array_mut)
+                {
                     for workspace in entries {
-                        map(workspace);
+                        Self::legacy_workspace_row(workspace);
                     }
                 }
             }
-            Some("workspace_update" | "fetch_workspace_response" | "workspace.create.response") => {
-                map(&mut response["payload"]["workspace"])
+            Some("workspace_update") if response["payload"]["kind"] == "upsert" => {
+                Self::legacy_workspace_row(&mut response["payload"]["workspace"]);
+            }
+            Some("fetch_workspace_response" | "workspace.create.response") => {
+                Self::legacy_workspace_status(&mut response["payload"]["workspace"]);
             }
             _ => {}
         }

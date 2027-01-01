@@ -338,6 +338,174 @@ async fn directory_observers_track_membership_beyond_page_and_isolate_connection
     server.shutdown().await.unwrap();
 }
 
+async fn watch_workspace_across_rename(
+    client: &mut Client<TcpStream>,
+    ws: &str,
+) -> (String, String) {
+    let watch = |id: &str| json!({"type":"fetch_workspaces_request","requestId":id,"subscribe":{},"page":{"limit":1}});
+    let mut first = client.call(watch("observe")).await;
+    let observer = first["subscriptionId"].as_str().unwrap().to_owned();
+    let row = &mut first["entries"][0];
+    assert_eq!(row["id"], ws);
+    assert_eq!(row.get("title"), Some(&Value::Null));
+    assert!(row.get("updatedAt").is_none());
+
+    client
+        .send(
+            json!({"type":"workspace.title.set.request","requestId":"name",
+        "workspaceId":ws,"title":"  初始 🌱  "}),
+        )
+        .await;
+    for key in ["name", "title"] {
+        row[key] = json!("初始 🌱");
+    }
+    row["project"]["workspaceName"] = json!("初始 🌱");
+    assert_eq!(
+        client.next().await,
+        json!({"type":"workspace_update","payload":{
+            "subscriptionId":observer,"kind":"upsert","workspace":row}})
+    );
+    assert_eq!(
+        client.next().await,
+        json!({"type":"workspace.title.set.response","payload":{
+            "requestId":"name","workspaceId":ws,"accepted":true,"title":"初始 🌱","error":null}})
+    );
+
+    // The late subscriber starts at the same row that the first just received.
+    let page = client.call(watch("watch")).await;
+    let owner = page["subscriptionId"].as_str().unwrap().to_owned();
+    assert_ne!(observer, owner);
+    first["requestId"] = json!("watch");
+    first["subscriptionId"] = json!(owner);
+    assert_eq!(page, first);
+    (observer, owner)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn workspace_title_concurrent_renames_follow_commits_and_precede_their_socket_replies() {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let (home, repo, dispatcher, server) = fixture().await;
+    let ws = workspace(&dispatcher, repo.path()).await;
+    let mut client = tcp(&server, Some(true)).await;
+    let (released, owner) = watch_workspace_across_rename(&mut client, &ws).await;
+
+    // A rejected write must not enqueue a frame for either owner. The
+    // surviving subscription must still deliver every subsequent rename.
+    let file = home.path().join("projects/workspaces.json");
+    let before = std::fs::read(&file).unwrap();
+    let [mut named]: [Value; 1] = serde_json::from_slice(&before).unwrap();
+    assert_eq!(named["workspaceId"], ws);
+    assert_eq!(named["title"], "初始 🌱");
+    let mut commits = dispatcher.storage().workspaces.subscribe_commits();
+    let rejected = client
+        .call(
+            json!({"type":"workspace.title.set.request","requestId":"reject-rename",
+            "workspaceId":"missing","title":"orphan"}),
+        )
+        .await;
+    assert_eq!(
+        rejected,
+        json!({"requestId":"reject-rename","workspaceId":"missing","accepted":false,
+            "title":null,"error":"Workspace not found"})
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), before);
+    assert!(commits.is_empty());
+    client.release(&released).await;
+
+    // The remaining 0.18 observer cannot see updatedAt. A same-title write
+    // still commits, but its reply must be the very next frame.
+    let retry = client
+        .call(
+            json!({"type":"workspace.title.set.request","requestId":"retry",
+        "workspaceId":ws,"title":"初始 🌱"}),
+        )
+        .await;
+    assert_eq!(
+        retry,
+        json!({"requestId":"retry","workspaceId":ws,
+        "accepted":true,"title":"初始 🌱","error":null})
+    );
+    let commit = commits.try_recv().unwrap();
+    let [paseo_storage::RegistryChange::Upsert(saved)] = commit.changes.as_slice() else {
+        panic!("expected one committed retry");
+    };
+    named["updatedAt"] = saved["updatedAt"].clone();
+    assert_eq!(saved.as_ref(), &named);
+    let [on_disk]: [Value; 1] = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(on_disk, named);
+
+    let mut requests = BTreeMap::new();
+    for i in 0..8 {
+        let id = format!("rename-{i}");
+        let title = format!("Title {i}");
+        client
+            .send(json!({"type":"workspace.title.set.request","requestId":id,
+            "workspaceId":ws,"title":title}))
+            .await;
+        requests.insert(id, title);
+    }
+
+    // Concurrent requests can acquire the lock in any order. Use the actual
+    // commits for update order and correlate each reply with its own update.
+    let mut delivered = BTreeSet::new();
+    let mut last_update = None;
+    for _ in 0..2 * requests.len() {
+        let message = client.next().await;
+        let payload = &message["payload"];
+        match message["type"].as_str() {
+            Some("workspace_update") => {
+                assert_eq!(payload["subscriptionId"], owner);
+                assert_eq!(payload["kind"], "upsert");
+                let commit = commits.try_recv().unwrap();
+                let [paseo_storage::RegistryChange::Upsert(saved)] = commit.changes.as_slice()
+                else {
+                    panic!("expected one committed workspace");
+                };
+                let row = &payload["workspace"];
+                assert_eq!(saved["workspaceId"], ws);
+                assert_eq!(row["id"], ws);
+                assert_eq!(row["title"], saved["title"]);
+                assert_eq!(row["name"], row["title"]);
+                assert_eq!(row["project"]["workspaceName"], row["title"]);
+                assert!(delivered.insert(row["title"].as_str().unwrap().to_owned()));
+                last_update = Some((Arc::clone(saved), row.clone()));
+            }
+            Some("workspace.title.set.response") => {
+                let title = requests
+                    .remove(payload["requestId"].as_str().unwrap())
+                    .unwrap();
+                assert_eq!(payload["accepted"], true);
+                assert_eq!(payload["workspaceId"], ws);
+                assert_eq!(payload["title"], title);
+                assert!(
+                    delivered.remove(&title),
+                    "reply preceded update for {title}"
+                );
+            }
+            _ => panic!("unexpected workspace frame: {message}"),
+        }
+    }
+    assert!(requests.is_empty() && delivered.is_empty());
+    assert!(matches!(
+        commits.try_recv(),
+        Err(tokio::sync::broadcast::error::TryRecvError::Empty)
+    ));
+    client.release(&owner).await;
+    // Read back without a subscription. The last commit determines the title,
+    // even when the final RPC reply belongs to an earlier rename.
+    let (last_commit, last_row) = last_update.unwrap();
+    let read = client
+        .call(json!({"type":"fetch_workspaces_request","requestId":"read-back"}))
+        .await;
+    assert!(read.get("subscriptionId").is_none());
+    assert_eq!(read["entries"], json!([last_row]));
+    let [saved]: [Value; 1] = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(&saved, last_commit.as_ref());
+    client.close().await;
+    server.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pipelined_legacy_directory_replacement_and_release_follow_socket_order() {
     let (_home, repo, dispatcher, server) = fixture().await;

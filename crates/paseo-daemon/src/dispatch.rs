@@ -622,7 +622,7 @@ impl SessionDispatcher {
         let parsed = serde_json::from_value::<ClientSessionMessage>(request.clone())
             .map_err(|_| DispatchError::invalid("Invalid session request"))?;
         let request = serde_json::to_value(parsed).expect("protocol model serializes");
-        let response = self.route(&request, active_turn_behaviors).await?;
+        let response = self.route(&request, active_turn_behaviors, None).await?;
         let response = serde_json::from_value::<DaemonSessionMessage>(response)
             .map_err(|_| DispatchError::internal("Invalid daemon response"))?;
         Ok(serde_json::to_value(response).expect("protocol model serializes"))
@@ -981,7 +981,7 @@ impl SessionDispatcher {
                     } else if let Some((ack, session)) = send_ack.zip(context) {
                         self.send_with_deadline(&request, session, ack).await?
                     } else {
-                        self.route(&request, true).await
+                        self.route(&request, true, context.map(Arc::as_ref)).await
                     }
                 }
                 Err(_) => Err(DispatchError::invalid("Invalid session request")),
@@ -1196,7 +1196,12 @@ impl SessionDispatcher {
         Ok(reply("send_agent_message_response", payload))
     }
 
-    async fn route(&self, request: &Value, active_turn_behaviors: bool) -> Result<Value> {
+    async fn route(
+        &self,
+        request: &Value,
+        active_turn_behaviors: bool,
+        context: Option<&crate::session_context::SessionContext>,
+    ) -> Result<Value> {
         let id = text(request, "requestId").unwrap_or("untracked");
         let kind = text(request, "type")?;
         match kind {
@@ -1441,25 +1446,42 @@ impl SessionDispatcher {
             }
             "workspace.title.set.request" => {
                 let ws_id = text(request, "workspaceId")?;
-                let (_guard, _) = self.directory.lock_workspace(ws_id).await?;
-                let title = request["title"]
-                    .as_str()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty());
-                let next = json!(title);
-                self.storage()
-                    .workspaces
-                    .update(ws_id, move |ws| {
-                        ws["title"] = next;
-                        ws["updatedAt"] = json!(now());
-                        Ok(())
-                    })
-                    .await?
-                    .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                let outcome: Result<_> = async {
+                    let _rename = self.directory.lock_workspace_title(ws_id).await;
+                    let (project_guard, _) = self.directory.lock_workspace(ws_id).await?;
+                    let title = request["title"]
+                        .as_str()
+                        .map(crate::discovery_query::trim)
+                        .filter(|s| !s.is_empty());
+                    let next = json!(title);
+                    self.storage()
+                        .workspaces
+                        .update(ws_id, move |ws| {
+                            ws["title"] = next;
+                            ws["updatedAt"] = json!(
+                                chrono::Utc::now()
+                                    .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+                            );
+                            Ok(())
+                        })
+                        .await?
+                        .ok_or_else(|| DispatchError::not_found("Workspace not found"))?;
+                    // Observers read the latest snapshot. Only another rename
+                    // of this workspace needs to wait for the update to be queued.
+                    let sequence = self.storage().workspaces.commit_sequence();
+                    drop(project_guard);
+                    if let Some(context) = context {
+                        context.wait_for_workspace_updates(sequence).await;
+                    }
+                    Ok(title)
+                }
+                .await;
                 Ok(reply(
                     "workspace.title.set.response",
                     json!({
-                        "requestId":id,"workspaceId":ws_id,"accepted":true,"title":title,"error":null
+                        "requestId":id,"workspaceId":ws_id,"accepted":outcome.is_ok(),
+                        "title":outcome.as_ref().ok().copied().flatten(),
+                        "error":outcome.as_ref().err().map(|e| &e.message)
                     }),
                 ))
             }
@@ -3193,12 +3215,13 @@ impl SessionDispatcher {
             return Ok(reply("fetch_agent_history_response", payload));
         }
         if workspaces {
-            payload["subscriptionId"] = Value::Null;
             payload["emptyProjects"] = if request["page"]["cursor"].is_null() {
                 Value::Array(empty)
             } else {
                 json!([])
             };
+        } else {
+            payload["subscriptionId"] = Value::Null;
         }
         Ok(reply(
             if workspaces {
@@ -3239,7 +3262,7 @@ impl SessionDispatcher {
                 continue;
             }
             let recency = activity.recency(ws);
-            let mut descriptor = self.directory.workspace_descriptor(ws)?;
+            let mut descriptor = self.directory.workspace_record_descriptor(ws)?;
             activity
                 .apply(ws, &mut descriptor, &self.workspace_history, &timestamp)
                 .await;
@@ -3842,7 +3865,7 @@ mod host_operator_tests {
         request["sourceAgentServerId"] = json!("another-manager");
         request["requestId"] = json!("conflict");
         assert_eq!(
-            dispatcher.route(&request, true).await.unwrap()["payload"]["accepted"],
+            dispatcher.route(&request, true, None).await.unwrap()["payload"]["accepted"],
             false
         );
         assert_eq!(runs.queue().list(&id).await.unwrap().len(), 1);

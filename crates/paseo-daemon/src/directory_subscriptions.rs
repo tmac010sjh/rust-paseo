@@ -20,12 +20,36 @@ use uuid::Uuid;
 pub(super) struct Owner {
     family: String,
     generation: Uuid,
+    workspace_progress: Option<WorkspaceProgress>,
     task: JoinHandle<()>,
 }
 
 impl Drop for Owner {
     fn drop(&mut self) {
         self.task.abort();
+    }
+}
+
+// One handle for the subscription and one for its observer. Either can end
+// first: aborting a task only schedules its cancellation, so release must
+// wake pending renames even if the observer has not run again.
+struct WorkspaceProgress(watch::Sender<Option<u64>>);
+
+impl WorkspaceProgress {
+    fn pair(sequence: u64) -> (Self, Self) {
+        let (tx, _) = watch::channel(Some(sequence));
+        (Self(tx.clone()), Self(tx))
+    }
+
+    fn advance(&self, sequence: u64) {
+        // A refresh racing release must never reopen a closed subscription.
+        self.0.send_modify(|seen| *seen = seen.map(|_| sequence));
+    }
+}
+
+impl Drop for WorkspaceProgress {
+    fn drop(&mut self) {
+        self.0.send_replace(None);
     }
 }
 
@@ -39,13 +63,22 @@ struct Stamp {
 
 type Index = BTreeMap<String, Stamp>;
 
-fn index(rows: &[Candidate], workspaces: bool) -> Index {
+fn index(rows: &[Candidate], workspaces: bool, context: &SessionContext) -> Index {
+    let legacy = workspaces && context.legacy_workspace_directory();
     rows.iter()
         .map(|row| {
             let entry = &row.entry;
             let record = if workspaces { entry } else { &entry["agent"] };
             let mut hash = DefaultHasher::new();
-            entry.hash(&mut hash);
+            // Hash what this client sees. Keep the original status for paging,
+            // and ignore timestamp-only commits on the 0.18 directory.
+            if legacy {
+                let mut visible = entry.clone();
+                SessionContext::legacy_workspace_row(&mut visible);
+                visible.hash(&mut hash);
+            } else {
+                entry.hash(&mut hash);
+            }
             (
                 record["id"].as_str().expect("directory ID").to_owned(),
                 Stamp {
@@ -97,6 +130,24 @@ fn validated(message: Value) -> Result<Value> {
 }
 
 impl SessionContext {
+    // Wait only for this session's workspace projections, without retaining
+    // either the subscription or the observer.
+    pub(crate) async fn wait_for_workspace_updates(&self, sequence: u64) {
+        let observers: Vec<_> = self
+            .directories
+            .lock()
+            .unwrap()
+            .values()
+            .filter_map(|owner| owner.workspace_progress.as_ref())
+            .map(|progress| progress.0.subscribe())
+            .collect();
+        for mut progress in observers {
+            let _ = progress
+                .wait_for(|seen| seen.is_none_or(|value| value >= sequence))
+                .await;
+        }
+    }
+
     pub(crate) async fn subscribe_directory(
         self: &Arc<Self>,
         dispatcher: Arc<SessionDispatcher>,
@@ -105,19 +156,27 @@ impl SessionContext {
         let family = request["type"]
             .as_str()
             .expect("validated directory request");
+        let workspaces = family == "fetch_workspaces_request";
         let generation = Uuid::new_v4();
         let id = request["subscribe"]["subscriptionId"]
             .as_str()
             .map(str::trim)
             .filter(|id| !self.owned && !id.is_empty())
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("sub_{}", generation.simple()));
+            .unwrap_or_else(|| {
+                if workspaces {
+                    generation.to_string()
+                } else {
+                    format!("sub_{}", generation.simple())
+                }
+            });
         let delivery = Delivery {
             context: Arc::downgrade(self),
             id: id.clone(),
             generation,
         };
         let observer: std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+        let mut workspace_progress = None;
         let mut response = if family == "workspace.label.list.request" {
             let (page, changes) = dispatcher.subscribe_labels(request);
             observer = Box::pin(delivery.labels(changes));
@@ -126,8 +185,13 @@ impl SessionContext {
             // Subscribe before the first read. Commits racing the bootstrap will
             // wake the producer even if they happen before the ACK is queued.
             let changes = Changes::new(&dispatcher);
+            let progress = workspaces.then(|| {
+                let (owner, observer) =
+                    WorkspaceProgress::pair(dispatcher.storage().workspaces.commit_sequence());
+                workspace_progress = Some(owner);
+                observer
+            });
             let (rows, empty) = dispatcher.directory_rows(request).await?;
-            let workspaces = family == "fetch_workspaces_request";
             observer = Box::pin(
                 Observer {
                     changes,
@@ -135,7 +199,8 @@ impl SessionContext {
                     delivery,
                     request: request.clone(),
                     workspaces,
-                    previous: index(&rows, workspaces),
+                    progress,
+                    previous: index(&rows, workspaces, self),
                 }
                 .run(),
             );
@@ -165,6 +230,7 @@ impl SessionContext {
             Owner {
                 family: family.to_owned(),
                 generation,
+                workspace_progress,
                 task: tokio::spawn(observer),
             },
         );
@@ -183,6 +249,7 @@ struct Observer {
     delivery: Delivery,
     request: Value,
     workspaces: bool,
+    progress: Option<WorkspaceProgress>,
     previous: Index,
     changes: Changes,
 }
@@ -198,8 +265,14 @@ impl Observer {
     }
 
     async fn refresh(&mut self) -> Result<()> {
+        // A commit during the read belongs to the next refresh. Advance only
+        // after every matching update has been enqueued, including removals.
+        let sequence = self.dispatcher.storage().workspaces.commit_sequence();
         let (rows, empty) = self.dispatcher.directory_rows(&self.request).await?;
-        let current = index(&rows, self.workspaces);
+        let Some(context) = self.delivery.context.upgrade() else {
+            return Ok(());
+        };
+        let current = index(&rows, self.workspaces, &context);
         for row in rows {
             let mut entry = row.entry;
             let key = if self.workspaces {
@@ -244,6 +317,9 @@ impl Observer {
             self.publish(payload)?;
         }
         self.previous = current;
+        if let Some(progress) = &self.progress {
+            progress.advance(sequence);
+        }
         Ok(())
     }
 

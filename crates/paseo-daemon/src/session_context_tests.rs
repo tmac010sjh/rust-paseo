@@ -16,6 +16,592 @@ fn json(frame: SessionFrame) -> Value {
     }
 }
 
+#[tokio::test]
+async fn workspace_title_persists_milliseconds_and_rejects_missing_without_writing() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+    let file = home.path().join("projects/workspaces.json");
+    let read = || std::fs::read(&file).unwrap();
+    let before = read();
+    let mut expected: Value = serde_json::from_slice(&before).unwrap();
+    let fetch = json!({"type":"fetch_workspaces_request","requestId":"read"});
+    let mut page = d.dispatch(fetch.clone()).await;
+    assert!(page["payload"].get("subscriptionId").is_none());
+    let initial = &page["payload"]["entries"][0];
+    assert_eq!(initial["id"], ws["id"]);
+    assert_eq!(initial.get("title"), Some(&Value::Null));
+    assert_eq!(initial["name"], expected[0]["displayName"]);
+    assert_eq!(initial["project"]["workspaceName"], initial["name"]);
+    assert_eq!(initial["updatedAt"], expected[0]["updatedAt"]);
+    assert_eq!(initial["statusEnteredAt"], expected[0]["createdAt"]);
+    let set = |id: &Value| {
+        json!({"type":"workspace.title.set.request","requestId":"set",
+        "workspaceId":id,"title":"\u{feff}\t研发  一 🌱　"})
+    };
+    assert_eq!(
+        d.dispatch(set(&json!("missing"))).await,
+        json!({
+        "type":"workspace.title.set.response","payload":{"requestId":"set","workspaceId":"missing",
+        "accepted":false,"title":null,"error":"Workspace not found"}})
+    );
+    assert_eq!(read(), before);
+    assert_eq!(d.dispatch(fetch.clone()).await, page);
+    for _ in 0..2 {
+        let seq = d.storage().workspaces.commit_sequence();
+        let response = d.dispatch(set(&ws["id"])).await;
+        assert_eq!(
+            response["payload"],
+            json!({"requestId":"set","workspaceId":ws["id"],
+            "accepted":true,"title":"研发  一 🌱","error":null})
+        );
+        assert_eq!(d.storage().workspaces.commit_sequence(), seq + 1);
+        let saved: Value = serde_json::from_slice(&read()).unwrap();
+        let stamp = saved[0]["updatedAt"].as_str().unwrap();
+        let parsed = chrono::DateTime::parse_from_rfc3339(stamp).unwrap();
+        assert_eq!(
+            stamp,
+            parsed.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+        );
+        expected[0]["title"] = json!("研发  一 🌱");
+        expected[0]["updatedAt"] = json!(stamp);
+        assert_eq!(saved, expected);
+
+        // A retry must not mask a stale first read or change unrelated fields.
+        let row = &mut page["payload"]["entries"][0];
+        row["title"] = saved[0]["title"].clone();
+        row["name"] = row["title"].clone();
+        row["project"]["workspaceName"] = row["title"].clone();
+        row["updatedAt"] = saved[0]["updatedAt"].clone();
+        assert_eq!(d.dispatch(fetch.clone()).await, page);
+    }
+    let persisted = read();
+    d.shutdown().await;
+    drop(d);
+
+    let reopened = SessionDispatcher::open(home.path()).await.unwrap();
+    assert_eq!(reopened.dispatch(fetch).await, page);
+    assert_eq!(read(), persisted);
+    reopened.shutdown().await;
+}
+
+#[tokio::test]
+async fn workspace_title_retry_notifies_only_when_the_timestamp_is_visible() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+    let id = ws["id"].as_str().unwrap();
+    let fetch = json!({"type":"fetch_workspaces_request","requestId":"read"});
+    let set = |title: &Value| {
+        json!({"type":"workspace.title.set.request","requestId":"set",
+        "workspaceId":id,"title":title})
+    };
+    for modern in [false, true] {
+        // Make the retry change updatedAt deterministically, even on a fast clock.
+        const BEFORE: &str = "2025-01-20T00:00:00.000Z";
+        d.storage()
+            .workspaces
+            .update(id, |record| {
+                record["title"] = json!("同名");
+                record["updatedAt"] = json!(BEFORE);
+                Ok(())
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let (out, mut rx) = SessionOutput::channel(8);
+        let ctx = SessionContext::with_ownership(out, false, true);
+        ctx.workspace_waiting_status.set(modern).unwrap();
+        let mut page = d.dispatch_session(fetch.clone(), &ctx).await.unwrap();
+        let expected = &page["payload"]["entries"][0];
+        for key in [
+            "branch",
+            "baseBranch",
+            "updatedAt",
+            "waitingOn",
+            "heartbeatCount",
+        ] {
+            assert_eq!(expected.get(key).is_some(), modern, "{key}");
+        }
+        assert_eq!(expected["id"], id);
+        assert_eq!(expected["title"], "同名");
+        assert_eq!(expected["name"], "同名");
+        assert_eq!(expected["project"]["workspaceName"], "同名");
+        if modern {
+            assert_eq!(expected["updatedAt"], BEFORE);
+        }
+        assert_eq!(
+            page["payload"]["pageInfo"].get("totalCount").is_some(),
+            modern
+        );
+        let mut subscribe = fetch.clone();
+        subscribe["subscribe"] = json!({});
+        assert!(d.dispatch_session(subscribe, &ctx).await.is_none());
+        let mut snapshot = json(rx.try_recv().unwrap());
+        let owner = snapshot["payload"]
+            .as_object_mut()
+            .unwrap()
+            .remove("subscriptionId")
+            .unwrap();
+        assert!(owner.as_str().is_some_and(|id| !id.is_empty()));
+        assert_eq!(snapshot, page);
+
+        // A timestamp-only retry is silent on 0.18.2. Setting and clearing
+        // an explicit title equal to the directory name changes only the
+        // title on that client, even though both display names stay put.
+        let mut expected_record = d.storage().workspaces.get(id).unwrap().as_ref().clone();
+        for (input, title) in [
+            (json!("同名"), json!("同名")),
+            (json!("  同名　"), json!("同名")),
+            (Value::Null, Value::Null),
+            (json!("　"), Value::Null),
+            (ws["name"].clone(), ws["name"].clone()),
+            (Value::Null, Value::Null),
+            (json!("改名"), json!("改名")),
+        ] {
+            let sequence = d.storage().workspaces.commit_sequence();
+            let response = timeout(
+                Duration::from_secs(3),
+                d.dispatch_session(set(&input), &ctx),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(
+                response,
+                json!({"type":"workspace.title.set.response","payload":{
+                    "requestId":"set","workspaceId":id,"accepted":true,"title":title,"error":null}})
+            );
+            assert_eq!(d.storage().workspaces.commit_sequence(), sequence + 1);
+            let [saved]: [Value; 1] = serde_json::from_slice(
+                &std::fs::read(home.path().join("projects/workspaces.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(&saved, d.storage().workspaces.get(id).unwrap().as_ref());
+            assert_ne!(saved["updatedAt"].as_str().unwrap(), BEFORE);
+            expected_record["title"] = title.clone();
+            expected_record["updatedAt"] = saved["updatedAt"].clone();
+            assert_eq!(saved, expected_record);
+
+            // Two writes can land in the same millisecond. Even a modern
+            // subscriber only gets a callback if the visible row changed.
+            let expected = &mut page["payload"]["entries"][0];
+            let previous = expected.clone();
+            let name = if title.is_null() { &ws["name"] } else { &title };
+            expected["title"] = title.clone();
+            expected["name"] = name.clone();
+            expected["project"]["workspaceName"] = name.clone();
+            if modern {
+                expected["updatedAt"] = saved["updatedAt"].clone();
+            }
+            if *expected != previous {
+                assert_eq!(
+                    json(rx.try_recv().unwrap()),
+                    json!({"type":"workspace_update","payload":{
+                        "kind":"upsert","subscriptionId":owner,"workspace":expected}})
+                );
+            }
+            assert!(rx.try_recv().is_err());
+            let read = d.dispatch_session(fetch.clone(), &ctx).await.unwrap();
+            assert_eq!(read, page);
+        }
+        ctx.shutdown();
+    }
+    d.shutdown().await;
+}
+
+#[tokio::test]
+async fn workspace_title_waits_for_both_unfiltered_and_filtered_owners() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+    let (out, mut rx) = SessionOutput::channel(8);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    ctx.workspace_waiting_status.set(true).unwrap();
+    let mut owners = BTreeMap::new();
+    for (id, filter, count) in [
+        ("all", json!({}), 1),
+        ("matching", json!({"query":"orchid-needle"}), 0),
+    ] {
+        let request = json!({"type":"fetch_workspaces_request","requestId":id,
+            "filter":filter,"subscribe":{}});
+        assert!(d.dispatch_session(request, &ctx).await.is_none());
+        let page = json(rx.try_recv().unwrap());
+        assert_eq!(page["payload"]["entries"].as_array().unwrap().len(), count);
+        owners.insert(id, page["payload"]["subscriptionId"].clone());
+    }
+    assert_ne!(owners["all"], owners["matching"]);
+
+    for (title, filtered_kind) in [("orchid-needle", "upsert"), ("renamed", "remove")] {
+        let request = json!({"type":"workspace.title.set.request","requestId":title,
+            "workspaceId":ws["id"],"title":title});
+        let response = timeout(Duration::from_secs(3), d.dispatch_session(request, &ctx))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(response["payload"]["accepted"], true);
+        // Both owners must have queued their changes before the reply. Their
+        // relative order depends on which observer ran first.
+        let mut events = [json(rx.try_recv().unwrap()), json(rx.try_recv().unwrap())];
+        assert!(rx.try_recv().is_err());
+        if events[0]["payload"]["subscriptionId"] == owners["matching"] {
+            events.swap(0, 1);
+        }
+        for (event, owner, kind) in [
+            (&events[0], "all", "upsert"),
+            (&events[1], "matching", filtered_kind),
+        ] {
+            assert_eq!(event["type"], "workspace_update");
+            let payload = &event["payload"];
+            assert_eq!(payload["subscriptionId"], owners[owner]);
+            assert_eq!(payload["kind"], kind);
+            if kind == "upsert" {
+                assert_eq!(payload["workspace"]["id"], ws["id"]);
+                assert_eq!(payload["workspace"]["title"], title);
+            } else {
+                assert_eq!(payload["id"], ws["id"]);
+            }
+        }
+    }
+    ctx.shutdown();
+    d.shutdown().await;
+}
+
+#[tokio::test]
+async fn workspace_title_release_unblocks_pending_update_wait() {
+    let home = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let (out, mut rx) = SessionOutput::channel(2);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    let subscribe = json!({"type":"fetch_workspaces_request","requestId":"watch","subscribe":{}});
+    assert!(d.dispatch_session(subscribe, &ctx).await.is_none());
+    let snapshot = json(rx.try_recv().unwrap());
+    let owner = &snapshot["payload"]["subscriptionId"];
+    let sequence = d.storage().workspaces.commit_sequence();
+
+    // Poll before releasing so the waiter already holds the owner's receiver.
+    // No commit can advance it, so only releasing the subscription can wake it.
+    let pending = ctx.wait_for_workspace_updates(sequence + 1);
+    tokio::pin!(pending);
+    assert!(futures_util::poll!(&mut pending).is_pending());
+    let release = json!({"type":"subscription.release.request","requestId":"stop",
+        "subscriptionId":owner});
+    assert!(d.dispatch_session(release, &ctx).await.is_none());
+    timeout(Duration::from_secs(3), pending).await.unwrap();
+    assert_eq!(d.storage().workspaces.commit_sequence(), sequence);
+    assert_eq!(
+        json(rx.try_recv().unwrap()),
+        json!({"type":"subscription.release.response",
+            "payload":{"requestId":"stop","subscriptionId":owner}})
+    );
+    assert!(rx.try_recv().is_err());
+    ctx.shutdown();
+    d.shutdown().await;
+}
+
+fn workspace_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
+#[test]
+fn workspace_title_concurrent_renames_preserve_each_update_before_its_reply() {
+    let reader = workspace_runtime();
+    let writer = workspace_runtime();
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let (out, mut rx) = SessionOutput::channel(4);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    ctx.workspace_waiting_status.set(true).unwrap();
+    let (d, ws, sibling) = reader.block_on(async {
+        let d = SessionDispatcher::open(home.path()).await.unwrap();
+        let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+        // A path-only create reuses the existing workspace.
+        let create = json!({"type":"workspace.create.request","requestId":"sibling",
+            "source":{"kind":"directory","path":cwd.path(),"projectId":ws["projectId"]}});
+        let sibling = d.dispatch(create).await["payload"]["workspace"].clone();
+        assert_eq!(sibling["projectId"], ws["projectId"]);
+        assert_ne!(sibling["id"], ws["id"]);
+        let subscribe = json!({"type":"fetch_workspaces_request","requestId":"watch",
+            "filter":{"query":ws["id"]},"subscribe":{}});
+        assert!(d.dispatch_session(subscribe, &ctx).await.is_none());
+        let all = json!({"type":"fetch_workspaces_request","requestId":"all","subscribe":{}});
+        assert!(d.dispatch_session(all, &ctx).await.is_none());
+        (d, ws, sibling)
+    });
+    let snapshot = json(rx.try_recv().unwrap());
+    assert_eq!(snapshot["payload"]["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["payload"]["entries"][0]["id"], ws["id"]);
+    let all = json(rx.try_recv().unwrap());
+    assert_eq!(all["payload"]["entries"].as_array().unwrap().len(), 2);
+    let released = &all["payload"]["subscriptionId"];
+    assert_ne!(*released, snapshot["payload"]["subscriptionId"]);
+    let rename = |title: &str| {
+        let request = json!({"type":"workspace.title.set.request","requestId":title,
+            "workspaceId":ws["id"],"title":title});
+        Box::pin(d.dispatch_session(request, &ctx))
+    };
+    let mut first = rename("first");
+    let mut second = rename("second");
+    let registry = &d.storage().workspaces;
+    let mut commits = registry.subscribe_commits();
+
+    // Park the observer while both requests compete for the same workspace.
+    writer.block_on(async {
+        assert!(futures_util::poll!(&mut first).is_pending());
+        assert!(futures_util::poll!(&mut second).is_pending());
+        let commit = timeout(Duration::from_secs(3), commits.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        // The second rename must not block a different workspace in the same
+        // project. This write also drains any earlier writes to workspaces.json.
+        let side = json!({"type":"workspace.title.set.request","requestId":"side",
+            "workspaceId":sibling["id"],"title":"independent"});
+        // The registry broadcasts before the blocking writer returns. Keep
+        // polling both renames so the first can release the project lock.
+        let reply = tokio::select! {
+            biased;
+            _ = &mut first => panic!("first reply preceded its update"),
+            _ = &mut second => panic!("second reply preceded its update"),
+            result = timeout(Duration::from_secs(3), d.dispatch(side)) =>
+                result.expect("sibling rename blocked on the paused observer"),
+        };
+        assert_eq!(reply["payload"]["accepted"], true);
+        assert_eq!(reply["payload"]["workspaceId"], sibling["id"]);
+        assert_eq!(reply["payload"]["title"], "independent");
+        assert_eq!(registry.commit_sequence(), commit.sequence + 1);
+        assert_eq!(
+            registry.get(ws["id"].as_str().unwrap()).unwrap()["title"],
+            "first"
+        );
+
+        // Both observers are still parked. Releasing one must not let the
+        // second write replace the first title before the other sees it.
+        let release = json!({"type":"subscription.release.request","requestId":"stop",
+            "subscriptionId":released});
+        assert!(d.dispatch_session(release, &ctx).await.is_none());
+        assert_eq!(
+            json(rx.try_recv().unwrap()),
+            json!({"type":"subscription.release.response",
+                "payload":{"requestId":"stop","subscriptionId":released}})
+        );
+        assert!(futures_util::poll!(&mut first).is_pending());
+        assert!(futures_util::poll!(&mut second).is_pending());
+        assert_eq!(registry.commit_sequence(), commit.sequence + 1);
+        assert!(rx.try_recv().is_err());
+    });
+
+    reader.block_on(async {
+        for (title, pending) in [("first", first), ("second", second)] {
+            let reply = timeout(Duration::from_secs(3), pending)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(reply["payload"]["requestId"], title);
+            assert_eq!(reply["payload"]["workspaceId"], ws["id"]);
+            assert_eq!(reply["payload"]["accepted"], true);
+            assert_eq!(reply["payload"]["title"], title);
+            let update = json(rx.try_recv().unwrap());
+            assert_eq!(update["type"], "workspace_update");
+            let payload = &update["payload"];
+            assert_eq!(payload["kind"], "upsert");
+            assert_eq!(
+                payload["subscriptionId"],
+                snapshot["payload"]["subscriptionId"]
+            );
+            assert_eq!(payload["workspace"]["id"], ws["id"]);
+            assert_eq!(payload["workspace"]["title"], title);
+            let saved: Vec<Value> = serde_json::from_slice(
+                &std::fs::read(home.path().join("projects/workspaces.json")).unwrap(),
+            )
+            .unwrap();
+            let record = |id: &Value| saved.iter().find(|r| r["workspaceId"] == *id).unwrap();
+            assert_eq!(record(&ws["id"])["title"], title);
+            assert_eq!(
+                record(&ws["id"])["updatedAt"],
+                payload["workspace"]["updatedAt"]
+            );
+            assert_eq!(record(&sibling["id"])["title"], "independent");
+            assert!(rx.try_recv().is_err());
+        }
+        ctx.shutdown();
+        d.shutdown().await;
+    });
+}
+
+#[test]
+fn workspace_title_concurrent_renames_resume_on_release_without_polling_the_old_observer() {
+    let reader = workspace_runtime();
+    let writer = workspace_runtime();
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let (out, mut rx) = SessionOutput::channel(4);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    let subscribe = json!({"type":"fetch_workspaces_request","requestId":"watch","subscribe":{}});
+    let (d, ws) = reader.block_on(async {
+        let d = SessionDispatcher::open(home.path()).await.unwrap();
+        let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+        assert!(d.dispatch_session(subscribe.clone(), &ctx).await.is_none());
+        (d, ws)
+    });
+    let owner = json(rx.try_recv().unwrap())["payload"]["subscriptionId"].clone();
+    let set = |title: &str| {
+        json!({"type":"workspace.title.set.request","requestId":title,
+            "workspaceId":ws["id"],"title":title})
+    };
+    writer.block_on(async {
+        let mut first = Box::pin(d.dispatch_session(set("first"), &ctx));
+        let mut second = Box::pin(d.dispatch(set("second")));
+        let pin = json!({"type":"workspace.pin.set.request","requestId":"pin",
+            "workspaceId":ws["id"],"pinned":true});
+        // The pin can pass the pending title delivery, but even a standalone
+        // rename must wait for delivery or release of the first subscription.
+        let pinned = tokio::select! {
+            biased;
+            _ = &mut first => panic!("first reply preceded its update"),
+            _ = &mut second => panic!("standalone rename overtook the first"),
+            result = timeout(Duration::from_secs(3), d.dispatch(pin)) => result.unwrap(),
+        };
+        assert_eq!(pinned["payload"]["accepted"], true);
+        let pinned_at = &pinned["payload"]["pinnedAt"];
+        assert!(pinned_at.is_string());
+
+        let (out, mut live_rx) = SessionOutput::channel(4);
+        let live = SessionContext::with_ownership(out, false, true);
+        live.workspace_waiting_status.set(true).unwrap();
+        assert!(d.dispatch_session(subscribe, &live).await.is_none());
+        let snapshot = json(live_rx.try_recv().unwrap());
+        let entry = &snapshot["payload"]["entries"][0];
+        assert_eq!(entry["title"], "first");
+        assert_eq!(entry["pinnedAt"], *pinned_at);
+        assert!(futures_util::poll!(&mut first).is_pending());
+        let release = json!({"type":"subscription.release.request","requestId":"stop",
+            "subscriptionId":owner});
+        assert!(d.dispatch_session(release, &ctx).await.is_none());
+        assert_eq!(
+            json(rx.try_recv().unwrap()),
+            json!({"type":"subscription.release.response",
+                "payload":{"requestId":"stop","subscriptionId":owner}})
+        );
+        // The reader runtime is still parked. An abort request alone cannot
+        // make it run the observer's destructor.
+        let reply = timeout(Duration::from_secs(3), first)
+            .await
+            .expect("released observer still holds up the rename")
+            .unwrap();
+        assert_eq!(reply["payload"]["title"], "first");
+        let reply = timeout(Duration::from_secs(3), second).await.unwrap();
+        assert_eq!(reply["payload"]["title"], "second");
+        let update = timeout(Duration::from_secs(3), live_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let update = json(update);
+        assert_eq!(update["type"], "workspace_update");
+        assert_eq!(
+            update["payload"]["subscriptionId"],
+            snapshot["payload"]["subscriptionId"]
+        );
+        let row = &update["payload"]["workspace"];
+        assert_eq!(row["title"], "second");
+        assert_eq!(row["pinnedAt"], *pinned_at);
+        let saved: Vec<Value> = serde_json::from_slice(
+            &std::fs::read(home.path().join("projects/workspaces.json")).unwrap(),
+        )
+        .unwrap();
+        for key in ["title", "pinnedAt", "updatedAt"] {
+            assert_eq!(saved[0][key], row[key], "{key}");
+        }
+        assert!(live_rx.try_recv().is_err());
+        live.shutdown();
+    });
+    reader.block_on(d.shutdown());
+    assert!(rx.try_recv().is_err());
+    ctx.shutdown();
+}
+
+#[tokio::test]
+async fn workspace_title_updates_precede_reply_and_follow_live_owners() {
+    let home = tempfile::tempdir().unwrap();
+    let cwd = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let ws = d.ensure_workspace_for_cwd(cwd.path()).await.unwrap();
+    let (out, mut rx) = SessionOutput::channel(8);
+    let ctx = SessionContext::with_ownership(out, false, true);
+    ctx.workspace_waiting_status.set(true).unwrap();
+    let mut owners = vec![];
+    for id in ["first", "second"] {
+        let request = json!({"type":"fetch_workspaces_request","requestId":id,"subscribe":{}});
+        assert!(d.dispatch_session(request, &ctx).await.is_none());
+        let page = json(rx.try_recv().unwrap());
+        let owner = page["payload"]["subscriptionId"].as_str().unwrap();
+        let uuid = uuid::Uuid::parse_str(owner).unwrap();
+        assert_eq!(uuid.get_version_num(), 4);
+        assert_eq!(uuid.to_string(), owner);
+        owners.push(owner.to_owned());
+    }
+    assert_ne!(owners[0], owners[1]);
+    let release = |owner: &str| {
+        assert!(
+            ctx.release(&json!({"requestId":"release","subscriptionId":owner}))
+                .unwrap()
+        );
+    };
+    release(&owners[0]);
+    assert_eq!(
+        json(rx.try_recv().unwrap())["payload"]["subscriptionId"],
+        owners[0]
+    );
+    let set = |title: Value| {
+        json!({"type":"workspace.title.set.request","requestId":"set",
+        "workspaceId":ws["id"],"title":title})
+    };
+    for (input, title) in [
+        (json!(" 初始 "), json!("初始")),
+        (Value::Null, Value::Null),
+        (json!(" 第二次 "), json!("第二次")),
+        (json!("　"), Value::Null),
+    ] {
+        let response = timeout(Duration::from_secs(3), d.dispatch_session(set(input), &ctx))
+            .await
+            .unwrap()
+            .unwrap();
+        // The server can enqueue the RPC reply as soon as dispatch returns.
+        let event = json(rx.try_recv().unwrap());
+        assert_eq!(event["type"], "workspace_update");
+        assert_eq!(event["payload"]["subscriptionId"], owners[1]);
+        let row = &event["payload"]["workspace"];
+        assert_eq!(row["title"], title);
+        assert_eq!(
+            &row["name"],
+            if title.is_null() { &ws["name"] } else { &title }
+        );
+        assert_eq!(row["project"]["workspaceName"], row["name"]);
+        assert_eq!(response["type"], "workspace.title.set.response");
+        assert_eq!(response["payload"]["title"], title);
+        assert!(rx.try_recv().is_err());
+    }
+    release(&owners[1]);
+    assert_eq!(
+        json(rx.try_recv().unwrap())["payload"]["subscriptionId"],
+        owners[1]
+    );
+    let detached = d
+        .dispatch_session(set(json!("detached")), &ctx)
+        .await
+        .unwrap();
+    assert_eq!(detached["payload"]["accepted"], true);
+    assert!(rx.try_recv().is_err());
+    ctx.shutdown();
+    d.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn owned_directory_subscriptions_snapshot_stream_updates_and_release() {
     let home = tempfile::tempdir().unwrap();

@@ -426,10 +426,14 @@ mod tests {
                 response["payload"]["entries"][0]["status"],
                 if supports { "waiting" } else { "running" }
             );
-            assert_eq!(
-                response["payload"]["pageInfo"],
-                modern["payload"]["pageInfo"]
-            );
+            let mut page = modern["payload"]["pageInfo"].clone();
+            if !supports {
+                assert_eq!(
+                    page.as_object_mut().unwrap().remove("totalCount"),
+                    Some(json!(1))
+                );
+            }
+            assert_eq!(response["payload"]["pageInfo"], page);
             let detail = dispatcher.dispatch_session(json!({"type":"fetch_workspace_request","requestId":"get","workspaceId":workspace_id}), &context).await.unwrap();
             assert_eq!(
                 detail["payload"]["workspace"]["status"],
