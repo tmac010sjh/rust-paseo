@@ -17,6 +17,10 @@ TERMINAL_PATHS = ('script', 'script.ls', 'script.start', 'script.stop', 'termina
 PATHS = tuple(sorted((*ORIGINAL_PATHS, *TERMINAL_PATHS)))
 EMPTY = hashlib.sha256(b'').hexdigest()
 REVIEWED = {
+    VERSION: '7ce980ae044581532220b1149c13a7de40087183297b47457c9e57a7c6d6f76e',
+    LEGACY_VERSION: '61a87b5d779333705406f9a0609082eac7f465d1124d13ea0aa5c82529b5031b',
+}
+BEFORE_HOST_HELP = {
     VERSION: 'e5fd808a43ba6bae81d39f24bd4ed7aae76f68c9bea5324994bd0e4fa9ca0e37',
     LEGACY_VERSION: '15005ce324bb9760e93a62eafaa2768b8e18925bf976f21ec108ff5ffb0391bc',
 }
@@ -129,6 +133,28 @@ def execute(version, profile, cli):
             right = aliases.observe([cli], args)
             rows.append(dict(case_id=cid, args=args, node=left, rust=right, differences=evidence.delta(left, right)))
     return rows
+
+
+def replay_host_parser(version, rows, cli):
+    """Verify both historical inventories using the actual offline host help."""
+    historical = []
+    for (cid, args), row in zip(plan(version), rows, strict=True):
+        if row['case_id'] != cid or row['args'] != args:
+            raise ValueError('misassigned historical placement')
+        if args[0] == 'host':
+            offline = aliases.observe_argv([cli], ['--home', './home', *args], clap_help=True)
+            if args[-2] in ('--format=cli', '--format=table'):
+                public = row['rust']
+                if (not success(public) or not success(offline) or public['stdout'] == offline['stdout']
+                        or dict(offline, stdout=public['stdout']) != public):
+                    raise ValueError('host help changed more than its presentation')
+            else:
+                ledger.verify(offline, row['rust'])
+            row = dict(row, rust=offline, differences=evidence.delta(row['node'], offline))
+        historical.append(row)
+    check = summary(version, historical)
+    ledger.verify(BEFORE_HOST_HELP[version], check['execution']['evidence'])
+    return historical
 
 
 def success(item):

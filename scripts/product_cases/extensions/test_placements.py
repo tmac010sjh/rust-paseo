@@ -773,7 +773,8 @@ class LivePlacement(unittest.TestCase):
                 print('placements',version,len(rows),len(check['different']),len(check['unproven']),
                       check['execution']['evidence'],flush=True)
                 placements.verify(version,check)
-                original = [row for row in rows if row['args'][0] not in ('terminal', 'script')]
+                historical = placements.replay_host_parser(version, rows, cli)
+                original = [row for row in historical if row['args'][0] not in ('terminal', 'script')]
                 ledger.verify(audit.baseline()['profiles'][version]['live']['placements'],
                               ledger.execution(original))
                 check_swaps(self, version, rows)

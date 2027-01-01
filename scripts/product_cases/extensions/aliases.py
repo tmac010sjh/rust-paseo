@@ -48,15 +48,18 @@ def observe(program, args):
     return observe_argv(program, ['--home', './home', *args])
 
 
-def observe_argv(program, argv):
+def observe_argv(program, argv, *, clap_help=False):
     """Run a complete parser input without changing the number or position of selectors."""
     with tempfile.TemporaryDirectory(prefix='rp13l-alias-') as tmp:
         root = Path(tmp)
         home = root / 'home'
         home.mkdir(mode=0o700)
         before = directory_stamp(home)
+        env = dict(isolated_env(home), PATH=str(home))
+        if clap_help:
+            env['RUST_PASEO_HELP_STYLE'] = 'clap'
         out = subprocess.run([*isolated_program(program), *argv], cwd=root, timeout=15,
-                             env=dict(isolated_env(home), PATH=str(home)),
+                             env=env,
                              stdin=subprocess.DEVNULL, capture_output=True)
         check_exit(out.returncode)
         return dict(exit=out.returncode, stdout=hashlib.sha256(out.stdout).hexdigest(),
