@@ -138,14 +138,14 @@ class Placement(unittest.TestCase):
         for version, frozen in audit.registrations().items():
             groups = frozen['groups']
             args = list(placements.plan(version))
-            self.assertEqual(len(args), 210)
+            self.assertEqual(len(args), 214)
             self.assertEqual(len({cid for cid, _ in args}), len(args))
             self.assertTrue(all(argv[-1] == '--help' for _,argv in args))
             self.assertEqual([a for _,a in args[-2:]], [['plugin','add','--help'],['plugin','install','--help']])
             for surface, flag, control in [('alias','-V','-v'),('value-alias','--format=cli','--format=table')]:
                 paths = {row.split(':')[0] for row in groups[surface]['rust_only']
                          if surface != 'alias' or row.endswith(':-V')}
-                self.assertEqual(len(paths), 53)
+                self.assertEqual(len(paths), 54)
                 for spelling in (flag, control):
                     positions = {'.'.join(a[:-2]) for _,a in args if a[-2] == spelling}
                     self.assertEqual(positions, paths - {'root'})
@@ -164,7 +164,8 @@ class Placement(unittest.TestCase):
                 full = list(placements.plan(version))
                 selected = [(cid, argv) for cid, argv in full if argv[0] in ('terminal', 'script')]
                 self.assertEqual(selected, expected)
-                original = [(cid, argv) for cid, argv in full if argv[0] not in ('terminal', 'script')]
+                original = [(cid, argv) for cid, argv in full if argv[0] not in ('terminal', 'script')
+                            and argv[:2] != ['project', 'rename']]
                 self.assertEqual(len(original), 170)
                 self.assertEqual(original, list(placements.original_plan(version)))
                 reviewed = audit.baseline()['profiles'][version]['live']['placements']
@@ -362,11 +363,11 @@ class Placement(unittest.TestCase):
         version = profiles.VERSION
         rows = self.rows(version)
         expected = placements.summary(version, rows)
-        self.assertEqual(len(expected['different']),210)
-        self.assertEqual(len(expected['controls']),105)
+        self.assertEqual(len(expected['different']),214)
+        self.assertEqual(len(expected['controls']),107)
         self.assertEqual(expected['controls'][-1]['owner'], 'cli:plugin.install')
         for name in ('version-V','format-cli'):
-            self.assertEqual(len([r for r in expected['controls'] if r['owner']==name]),52)
+            self.assertEqual(len([r for r in expected['controls'] if r['owner']==name]),53)
         for bad in (rows[:-1], rows[::-1], rows[1:]+rows[:1], rows+[rows[0]], self.rows(profiles.LEGACY_VERSION)):
             with self.assertRaises(ValueError):
                 placements.summary(version, bad)
@@ -431,7 +432,7 @@ class Placement(unittest.TestCase):
         placements.attach(static,result)
         for name, candidate in candidates.items():
             self.assertEqual(candidate['compatibility_cases'],['root',*candidate['placement_cases']])
-            self.assertEqual(len(candidate['incompatible']),104)
+            self.assertEqual(len(candidate['incompatible']),106)
             self.assertTrue(all('.'+name+'.' in cid for cid in candidate['incompatible']))
         self.assertEqual(len(plugin['placement_differences']),2)
         self.assertEqual(plugin['case_ids'],[])
@@ -773,7 +774,8 @@ class LivePlacement(unittest.TestCase):
                 print('placements',version,len(rows),len(check['different']),len(check['unproven']),
                       check['execution']['evidence'],flush=True)
                 placements.verify(version,check)
-                historical = placements.replay_host_parser(version, rows, cli)
+                previous = placements.replay_project_parser(version, rows, helper)
+                historical = placements.replay_host_parser(version, previous, cli)
                 original = [row for row in historical if row['args'][0] not in ('terminal', 'script')]
                 ledger.verify(audit.baseline()['profiles'][version]['live']['placements'],
                               ledger.execution(original))

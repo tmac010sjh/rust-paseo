@@ -430,13 +430,13 @@ fn image_and_output_helpers_preserve_error_contracts() {
         ),
         json!({"agentId":"final","status":"error","message":"oops"})
     );
-    assert_eq!(
-        send_wait_summary(
-            "abcdeff0-0000-4000-8000-000000000001",
-            &json!({"status":"idle"})
-        )["agentId"],
-        "abcdeff"
-    );
+    let full_id = "abcdeff0-0000-4000-8000-000000000001";
+    for status in ["idle", "error", "timeout", "permission"] {
+        let fallback = send_wait_summary(full_id, &json!({"status":status}));
+        assert_eq!(fallback["agentId"], full_id);
+        let receipt = json!({"status":status, "final":{"id":full_id}});
+        assert_eq!(send_wait_summary("abcdeff", &receipt)["agentId"], full_id);
+    }
     assert_eq!(
         send_wait_summary("fallback", &json!({"status":"idle"}))["status"],
         "completed"
@@ -1604,7 +1604,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
         exec_quiet(
             Command::Project {
                 command: ProjectCommand::Create {
-                    path: work.path().to_path_buf(),
+                    path: Some(work.path().to_path_buf()),
                 },
             },
             target,
@@ -1633,7 +1633,7 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
             exec_quiet(
                 Command::Project {
                     command: ProjectCommand::Create {
-                        path: work.path().to_path_buf(),
+                        path: Some(work.path().to_path_buf()),
                     },
                 },
                 target,
@@ -1673,6 +1673,44 @@ async fn execute_covers_inspect_send_stop_archive_workspace_project_import() {
         .await
         .unwrap();
         assert_eq!(peer.await.unwrap()[1]["projectId"], "project-1");
+
+        // Reset needs an explicit null receipt. A missing field is not a reset.
+        for (name, response) in [
+            (None, json!({"accepted":true,"projectId":"p"})),
+            (
+                Some("new"),
+                json!({"accepted":true,"projectId":"other","customName":"new"}),
+            ),
+            (
+                Some("new"),
+                json!({"accepted":true,"projectId":"p","customName":"old"}),
+            ),
+            (Some("new"), json!({"projectId":"p","customName":"new"})),
+        ] {
+            let (target, peer) = scripted_peer(vec![(
+                "project.rename.request",
+                "project.rename.response",
+                response,
+            )])
+            .await;
+            let command = ProjectCommand::Rename {
+                id: "p".into(),
+                name: name.map(str::to_owned),
+                reset: name.is_none(),
+            };
+            let err = exec_quiet(
+                Command::Project { command },
+                target,
+                auth_home.path(),
+                user_home.path(),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err.code, "PROTOCOL_ERROR");
+            let requests = peer.await.unwrap();
+            assert_eq!(requests[0]["projectId"], "p");
+            assert_eq!(requests[0].get("customName"), Some(&json!(name)));
+        }
 
         // Import
         let (target, peer) = scripted_peer(vec![(

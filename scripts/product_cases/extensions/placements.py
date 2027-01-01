@@ -14,13 +14,18 @@ ORIGINAL_PATHS = tuple(('agent agent.archive agent.import agent.inspect agent.lo
 # Keep the incremental probes addressable independently of the original 170 pairs.
 TERMINAL_PATHS = ('script', 'script.ls', 'script.start', 'script.stop', 'terminal', 'terminal.capture',
                   'terminal.create', 'terminal.kill', 'terminal.ls', 'terminal.send-keys')
-PATHS = tuple(sorted((*ORIGINAL_PATHS, *TERMINAL_PATHS)))
+PRIOR_PATHS = tuple(sorted((*ORIGINAL_PATHS, *TERMINAL_PATHS)))
+PATHS = tuple(sorted((*PRIOR_PATHS, 'project.rename')))
 EMPTY = hashlib.sha256(b'').hexdigest()
 LEAF_HELP = frozenset((
     'ls import logs stop inspect archive status agent.ls agent.import agent.logs agent.stop agent.inspect '
     'agent.archive daemon.status daemon.stop project.ls project.delete workspace.ls'
 ).split())
 REVIEWED = {
+    VERSION: '29f1182f5a1fbd9df7b7d756e9067922bef9968c3f2ab73a86375a7060168795',
+    LEGACY_VERSION: 'b3b65f46a3eebd22d758674f95aed4a0574aa579eb1de22873e2e6d06d0462ce',
+}
+BEFORE_PROJECT = {
     VERSION: '421b5e870e068114e8fe0d20263be69902677debb8602aae21e84d23b944c710',
     LEGACY_VERSION: '6c6bd9f0d0158e8868bbe78cac7ba793cba94c82994cbd7bc7c9a387306bcdc5',
 }
@@ -146,7 +151,7 @@ def execute(version, profile, cli):
 def replay_parser(version, rows, cli, paths, expected):
     """Replay the previous public inventory using the actual offline parser."""
     historical = []
-    for (cid, args), row in zip(plan(version), rows, strict=True):
+    for (cid, args), row in zip(_plan(version, _pairs(PRIOR_PATHS)), rows, strict=True):
         if row['case_id'] != cid or row['args'] != args:
             raise ValueError('misassigned historical placement')
         if '.'.join(args[:-2]) in paths:
@@ -162,8 +167,32 @@ def replay_parser(version, rows, cli, paths, expected):
                 ledger.verify(offline, row['rust'])
             row = dict(row, rust=offline, differences=evidence.delta(row['node'], offline))
         historical.append(row)
-    check = summary(version, historical)
-    ledger.verify(expected[version], check['execution']['evidence'])
+    ledger.verify(expected[version], ledger.execution(historical)['evidence'])
+    return historical
+
+
+def replay_project_parser(version, rows, helper):
+    # Re-run the former required path and group menu on the separate
+    # registration helper. Neither current parser can supply these receipts.
+    historical = []
+    summary(version, rows)
+    for row in rows:
+        args = row['args']
+        path = '.'.join(args[:-2])
+        if path in ('project', 'project.create', 'project.rename'):
+            if args[-2].startswith('--format='):
+                ledger.verify(row['node'], row['rust'])
+            if path == 'project.rename':
+                continue
+            prior = aliases.observe([helper, '--prior-project-help'], args)
+            if args[-2].startswith('--format='):
+                if not success(prior) or prior['stdout'] == row['rust']['stdout']:
+                    raise ValueError('project help history missing')
+                row = dict(row, rust=prior, differences=evidence.delta(row['node'], prior))
+            else:
+                ledger.verify(row['rust'], prior)
+        historical.append(row)
+    ledger.verify(BEFORE_PROJECT[version], ledger.execution(historical)['evidence'])
     return historical
 
 

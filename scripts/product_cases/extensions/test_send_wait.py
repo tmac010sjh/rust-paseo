@@ -130,7 +130,7 @@ def expected(version, side, scenario):
     sequence.append('wait_for_finish_response')
     trace = dict(hello=profiles.catalog.digest(peer.hello(version, side)), sequence=sequence,
                  timeout_ms=600_000, before_reply=dict(stdout=0, stderr=len(err)))
-    out = encode(dict(agentId=AGENT if node else AGENT[:7], status='completed',
+    out = encode(dict(agentId=AGENT, status='completed',
                       message='Agent completed processing the message'))
     config = dict(version=1, daemon=dict(listen='$listen', relay=dict(enabled=False), mcp=dict(enabled=False)))
     disk = dict(sha256=fingerprint(encode(config)), hostnames='$absent')
@@ -158,6 +158,8 @@ def mutations(rows):
     immediate, delayed = rows
     rust = delayed['rust']['trace']
     node = delayed['node']['trace']
+    truncated = fingerprint(encode(dict(agentId=AGENT[:7], status='completed',
+                                        message='Agent completed processing the message')))
     for name, side, field, value in (
         ('lost-pings', 'node', 'trace', immediate['node']['trace']),
         ('lost-tick', 'rust', 'trace', immediate['rust']['trace']),
@@ -170,7 +172,8 @@ def mutations(rows):
         ('quiet', 'rust', 'stderr', immediate['rust']['stderr']),
         ('wrong-worker', 'rust', 'stderr', fingerprint(
             f'paseo: still waiting (workerId={AGENT[:7]}, waitingPhase=wait_for_finish)\n'.encode())),
-        ('wrong-id', 'node', 'stdout', delayed['rust']['stdout']),
+        ('short-node-id', 'node', 'stdout', truncated),
+        ('short-rust-id', 'rust', 'stdout', truncated),
         ('exit-type', 'rust', 'exit', False),
         ('client', 'node', 'client_change', 'same'),
         ('config', 'rust', 'config_change', 'modified'),

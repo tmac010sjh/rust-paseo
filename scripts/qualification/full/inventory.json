@@ -1154,8 +1154,8 @@
         "b877b9837e11fc7596d1453fc68dcf088fc34cbc3167f6104a7e57494ef50507"
       ],
       "scripts/tests/test_bench_cpu_tail.py": [
-        6,
-        "5ca46f8bf9e7c35bfd9227f303acb88ef964f42536cfaff0d5714011bd1cad0c"
+        7,
+        "f234b71c078c98645254aca5a5045ae77d9ebb0f707fb26844c64b4a15e85666"
       ],
       "scripts/tests/test_bench_cpu_timeout_phases.py": [
         4,
@@ -3372,8 +3372,8 @@
     ]
   },
   "product_extensions": [
-    741,
-    "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
+    768,
+    "6ed7ff7ed0ee6b534f2257b48b61a58a18a4bbe00864f45ef634657e41e6f216"
   ],
-  "rust_declarations": "d98d8fdda99b52266ae8242d133d10ca1d71cb12a6130956839980050b79c327"
+  "rust_declarations": "0d4a1f51bb1237613d611f646f47a25b0456b08283c35476fa92c98fecf4f118"
 }

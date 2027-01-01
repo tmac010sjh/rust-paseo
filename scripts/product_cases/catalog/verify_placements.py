@@ -19,11 +19,11 @@ def verify_placements(report, rejects):
                for flag in ('--format', '--no-headers', '--no-color', '--quiet')}
     actions = verify_actions(results, rejects) | verify_local(results, rejects) | verify_restart(results, rejects)
     expected = {'placement:' + s for s in placements if not s.endswith(':--version') and s not in covered | actions}
-    if (len(placements) != 129 or len(set(placements)) != 129 or remaining != expected
+    if (len(placements) != 134 or len(set(placements)) != 134 or remaining != expected
             or remaining or {r['placement'] for r in rows} != set(placements)
             or len({tuple(r['args']) for r in rows}) != len(rows)
             or any(r['args'][-1] != '--help' for r in rows)
-            or Counter(r['check'] for r in rows) != {'help': 179, 'version': 75, 'rejection': 129}):
+            or Counter(r['check'] for r in rows) != {'help': 186, 'version': 78, 'rejection': 134}):
         raise AssertionError('missing or wrongly discharged Rust option placements')
     for label, changed in [('unknown', placements + ['agent.ls:--future']),
                            ('missing', placements[1:]), ('duplicated', placements + placements[:1])]:

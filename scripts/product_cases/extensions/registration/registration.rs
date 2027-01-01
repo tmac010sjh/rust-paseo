@@ -94,6 +94,23 @@ fn client() -> Vec<Value> {
 
 fn main() {
     let mut cli = args::Cli::command();
+    // Only the isolated audit helper can replay the two superseded Clap
+    // declarations. Exercise Clap itself and never invoke an action.
+    if std::env::args().nth(1).as_deref() == Some("--prior-project-help") {
+        let argv: Vec<_> = std::env::args().skip(2).collect();
+        assert!(matches!(argv.as_slice(), [home, dir, project, .., help]
+            if home == "--home" && dir == "./home" && project == "project" && help == "--help"));
+        cli.mut_subcommand("project", |project| {
+            project
+                .mut_subcommand("rename", |command| command.hide(true))
+                .mut_subcommand("create", |command| {
+                    command.mut_arg("path", |arg| arg.required(true))
+                })
+        })
+        .try_get_matches_from(std::iter::once("rust-paseo".to_owned()).chain(argv))
+        .unwrap_err()
+        .exit()
+    }
     cli.build();
     let mut commands = Vec::new();
     visit(&cli, &[], &mut commands);

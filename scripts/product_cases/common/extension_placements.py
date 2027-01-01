@@ -12,7 +12,7 @@ GROUPS = {
     'agent': ('archive', 'import', 'inspect', 'logs', 'ls', 'run', 'send', 'stop'),
     'daemon': ('restart', 'set-password', 'start', 'status', 'stop'),
     'host': ('add', 'disable', 'enable', 'inspect', 'ls', 'rm', 'update'),
-    'project': ('create', 'delete', 'ls'),
+    'project': ('create', 'delete', 'ls', 'rename'),
     'workspace': ('archive', 'ls'),
 }
 FLAGS = ('--format', '--no-color', '--no-headers', '--quiet', '--version')

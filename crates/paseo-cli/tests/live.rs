@@ -242,7 +242,12 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         assert_eq!(delivered["clientMessageId"], message_id);
         // Identical user text is a new logical send; request or content derived
         // IDs must not silently deduplicate it on a daemon with durable receipts.
-        f.invoke(&["send", id, "第二轮\n$(no shell)\n", "--json"]);
+        let quiet = f
+            .command(&["send", prefix, "第二轮\n$(no shell)\n", "--quiet"])
+            .output()
+            .unwrap();
+        assert!(quiet.status.success() && quiet.stderr.is_empty());
+        assert_eq!(String::from_utf8(quiet.stdout).unwrap().trim(), id);
         let last_two = f.invoke(&["logs", id, "--tail", "2", "--filter", "user", "--json"]);
         assert_eq!(last_two["items"].as_array().unwrap().len(), 2);
         assert_ne!(
@@ -584,6 +589,33 @@ async fn cli_forwards_unblocked_daemon_capabilities_end_to_end() {
     let status = f.invoke(&["daemon", "status", "--json"]);
     assert_eq!(status["connectedDaemon"], "reachable");
     assert!(status["providers"].as_array().is_some());
+    f.server.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn project_create_uses_local_cwd_and_rename_preserves_identity() {
+    let f = Fixture::new().await;
+    let created = f.invoke(&["project", "create", "--json"]);
+    let id = created["projectId"].as_str().unwrap();
+    assert_eq!(created["path"], json!(f.cwd.path().canonicalize().unwrap()));
+    assert_eq!(f.invoke(&["project", "create", ".", "--json"]), created);
+    let renamed = f.invoke(&["project", "rename", id, "  新名称  ", "--json"]);
+    assert_eq!(renamed, json!({"projectId":id,"name":"新名称"}));
+    let mut named = created.clone();
+    named["name"] = json!("新名称");
+    assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([named]));
+    assert_eq!(f.invoke(&["project", "create", "--json"]), named);
+    failure(
+        f.command(&["project", "rename", "missing", "bad", "--json"])
+            .output()
+            .unwrap(),
+        "PROJECT_RENAME_FAILED",
+    );
+    assert_eq!(
+        f.invoke(&["project", "rename", id, "--reset", "--json"]),
+        json!({"projectId":id,"name":null})
+    );
+    assert_eq!(f.invoke(&["project", "ls", "--json"]), json!([created]));
     f.server.shutdown().await.unwrap();
 }
 

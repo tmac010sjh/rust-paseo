@@ -934,7 +934,7 @@ fn public_syntax_checks_local_options_without_dispatching_actions() {
 #[test]
 fn public_leaf_help_keeps_shortcuts_distinct_from_nested_actions() {
     let home = tempfile::tempdir().unwrap();
-    for path in "ls import logs stop inspect archive status agent.ls agent.import agent.logs agent.stop agent.inspect agent.archive daemon.status daemon.stop project.ls project.delete workspace.ls".split_whitespace() {
+    for path in "ls import logs stop inspect archive status agent.ls agent.import agent.logs agent.stop agent.inspect agent.archive daemon.status daemon.stop project.ls project.create project.rename project.delete workspace.ls".split_whitespace() {
         let mut words: Vec<_> = path.split('.').collect();
         let nested = words.len() == 2;
         let action = words.pop().unwrap();
@@ -961,6 +961,53 @@ fn public_leaf_help_keeps_shortcuts_distinct_from_nested_actions() {
         let native = std::str::from_utf8(&native.stdout).unwrap();
         assert!(native.contains("Usage: rust-paseo ") && native.contains("--quiet"));
     }
+    let projects = binary(home.path(), &["project", "--help"]);
+    assert!(projects.status.success() && projects.stderr.is_empty());
+    assert!(
+        std::str::from_utf8(&projects.stdout)
+            .unwrap()
+            .contains("rename [options] <project-id> [name]")
+    );
+    for (args, code) in [
+        (
+            vec!["project", "create", "--host", "127.0.0.1:1"],
+            "MISSING_PATH",
+        ),
+        (vec!["project", "rename", "id"], "MISSING_NAME"),
+        (vec!["project", "rename", "id", "   "], "MISSING_NAME"),
+        (
+            vec!["project", "rename", "id", "new", "--reset"],
+            "INVALID_OPTIONS",
+        ),
+    ] {
+        let out = binary(home.path(), &[&["--json"][..], &args].concat());
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&out.stderr).unwrap()["error"]["code"],
+            code
+        );
+    }
+    for args in [
+        vec!["project", "rename", "id", "name", "extra"],
+        vec![
+            "--json", "project", "rename", "id", "--format", "json", "name", "extra",
+        ],
+    ] {
+        let out = binary(home.path(), &args);
+        assert_eq!(out.status.code(), Some(1), "{args:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(
+            out.stderr,
+            b"error: too many arguments for 'rename'. Expected 2 arguments but got 3.\n"
+        );
+    }
+    let unknown = binary(
+        home.path(),
+        &["project", "rename", "id", "name", "--oops", "extra"],
+    );
+    assert!(!unknown.status.success());
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("--oops"));
     let group = binary(home.path(), &["agent", "--help"]);
     assert_eq!(
         binary(home.path(), &["agent", "--help", "ls"]).stdout,

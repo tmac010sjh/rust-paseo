@@ -43,8 +43,12 @@ def project_contracts():
     query = dict(type='project.list.request')
     yield 'project.create', ['.'], [
         (query, ('project.list.response', dict(projects=[]))),
-        (dict(type='project.add.request', cwd='$cwd'), ('project.add.response', dict(project=PROJECT)))
+        (dict(type='project.add.request', cwd='.'), ('project.add.response', dict(project=PROJECT)))
     ], dict(projectId='p-one', name='甲', kind='non_git', path='/fixture'), 'p-one'
+    yield 'project.rename', ['p-one', '  乙  '], [
+        (dict(type='project.rename.request', projectId='p-one', customName='乙'),
+         ('project.rename.response', dict(projectId='p-one', accepted=True, customName='乙', error=None)))
+    ], dict(projectId='p-one', name='乙'), 'p-one'
     yield 'project.delete', ['p-o'], [
         (query, ('project.list.response', dict(projects=[dict(PROJECT, projectId='p-two'), PROJECT]))),
         (dict(type='project.remove.request', projectId='p-one'),
@@ -117,6 +121,9 @@ def display(path, row, quiet_id, fmt, scenario):
         return '' if scenario == 'short-quiet' else '[User] 甲'
     if fmt == 'ids':
         return quiet_id
+    if path == 'project.rename':
+        body = row['projectId'] + '       ' + row['name'] if fmt == 'table' else row['projectId'] + '  ' + row['name']
+        return 'PROJECT ID  NAME\n' + body if fmt == 'table' else body
     if path == 'project.create':
         return render('project', [row], fmt)
     if path == 'agent.run':

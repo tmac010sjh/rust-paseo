@@ -146,6 +146,25 @@ pub fn validate(command: &Command) -> Result<(), CliError> {
                 ));
             }
         }
+        Command::Project {
+            command: ProjectCommand::Rename { name, reset, .. },
+        } => {
+            if *reset && name.is_some() {
+                return Err(CliError::new(
+                    "INVALID_OPTIONS",
+                    "--reset cannot be combined with a name",
+                ));
+            }
+            if !*reset && name.as_deref().is_none_or(|value| value.trim().is_empty()) {
+                return Err(CliError {
+                    code: "MISSING_NAME".into(),
+                    message: "Project name cannot be empty".into(),
+                    details: Some(
+                        "Usage: paseo project rename <project-id> <name> | --reset".into(),
+                    ),
+                });
+            }
+        }
         Command::Import(a) => {
             if a.id.trim().is_empty() {
                 return Err(CliError::new(
@@ -377,6 +396,25 @@ async fn agent(client: &mut Client, id: &str) -> Result<AgentSnapshot, CliError>
     }
 }
 
+fn missing_project_path() -> CliError {
+    CliError {
+        code: "MISSING_PATH".into(),
+        message: "Project path is required when targeting a daemon explicitly".into(),
+        details: Some("Usage: paseo project create <path> --host <host>".into()),
+    }
+}
+
+async fn project_list(client: &mut Client) -> Result<Vec<Value>, CliError> {
+    let mut payload = client
+        .request(json!({"type":"project.list.request"}), RPC_TIMEOUT)
+        .await?;
+    payload
+        .get_mut("projects")
+        .and_then(Value::as_array_mut)
+        .map(std::mem::take)
+        .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Invalid project list"))
+}
+
 pub async fn execute(
     command: Command,
     global: GlobalArgs,
@@ -386,6 +424,11 @@ pub async fn execute(
 ) -> Result<(), CliError> {
     validate(&command)?;
     match &command {
+        Command::Project {
+            command: ProjectCommand::Create { path: None },
+        } if matches!(target, DaemonTarget::Endpoint { .. }) => {
+            return Err(missing_project_path());
+        }
         Command::Onboard(args) => {
             return crate::onboard::execute(args, &global, &target, auth_home).await;
         }
@@ -556,11 +599,7 @@ pub async fn execute(
             };
             data_output(
                 data,
-                vec![if a.no_wait {
-                    display_id.to_owned()
-                } else {
-                    model::short_id(&agent.id)
-                }],
+                vec![display_id.to_owned()],
                 &[
                     ("AGENT ID", "agentId"),
                     ("STATUS", "status"),
@@ -637,15 +676,37 @@ pub async fn execute(
                 &global,
             )
         }
-        Command::Project { command } => {
-            let payload = client
-                .request(json!({"type":"project.list.request"}), RPC_TIMEOUT)
-                .await?;
-            let projects = payload["projects"]
-                .as_array()
-                .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Invalid project list"))?;
-            match command {
-                ProjectCommand::Ls => data_output(
+        Command::Project { command } => match command {
+            ProjectCommand::Rename { id, name, .. } => {
+                let custom_name = name.as_deref().map(str::trim);
+                let payload = client.request(
+                json!({"type":"project.rename.request","projectId":id,"customName":custom_name}),
+                RPC_TIMEOUT,
+            ).await.map_err(|mut error| {
+                if error.code == "DAEMON_REQUEST_FAILED" {
+                    error.code = "PROJECT_RENAME_FAILED".into();
+                }
+                error
+            })?;
+                if payload["accepted"] != true
+                    || payload["projectId"] != id
+                    || payload.get("customName") != Some(&json!(custom_name))
+                {
+                    return Err(CliError::new(
+                        "PROTOCOL_ERROR",
+                        "Invalid project rename response",
+                    ));
+                }
+                data_output(
+                    json!({"projectId":id,"name":payload["customName"]}),
+                    vec![id],
+                    &[("PROJECT ID", "projectId"), ("NAME", "name")],
+                    &global,
+                )
+            }
+            ProjectCommand::Ls => {
+                let projects = project_list(&mut client).await?;
+                data_output(
                     json!(
                         projects
                             .iter()
@@ -663,46 +724,53 @@ pub async fn execute(
                         ("PATH", "path"),
                     ],
                     &global,
-                ),
-                ProjectCommand::Create { path } => {
-                    let cwd = user_path(&path)?;
-                    let payload = client
-                        .request(json!({"type":"project.add.request","cwd":cwd}), RPC_TIMEOUT)
-                        .await?;
-                    let project = &payload["project"];
-                    let id = project["projectId"].as_str().ok_or_else(|| {
-                        CliError::new("PROTOCOL_ERROR", "Created project has no ID")
-                    })?;
-                    data_output(
-                        model::project_summary(project),
-                        vec![id.to_owned()],
-                        &[
-                            ("PROJECT ID", "projectId"),
-                            ("NAME", "name"),
-                            ("KIND", "kind"),
-                            ("PATH", "path"),
-                        ],
-                        &global,
-                    )
-                }
-                ProjectCommand::Delete(a) => {
-                    let project = unique_entry(projects, "projectId", &a.id, "PROJECT_NOT_FOUND")?;
-                    let id = project["projectId"].as_str().unwrap();
-                    let payload = client
-                        .request(
-                            json!({"type":"project.remove.request","projectId":id}),
-                            RPC_TIMEOUT,
-                        )
-                        .await?;
-                    data_output(
-                        json!({"projectId":id,"removedWorkspaceIds":payload["removedWorkspaceIds"]}),
-                        vec![id.to_owned()],
-                        &[],
-                        &global,
-                    )
-                }
+                )
             }
-        }
+            ProjectCommand::Create { path } => {
+                project_list(&mut client).await?;
+                let cwd = match target {
+                    DaemonTarget::Local { .. } => {
+                        user_path(path.as_deref().unwrap_or(Path::new(".")))?
+                    }
+                    DaemonTarget::Endpoint { .. } => path.ok_or_else(missing_project_path)?,
+                };
+                let payload = client
+                    .request(json!({"type":"project.add.request","cwd":cwd}), RPC_TIMEOUT)
+                    .await?;
+                let project = &payload["project"];
+                let id = project["projectId"]
+                    .as_str()
+                    .ok_or_else(|| CliError::new("PROTOCOL_ERROR", "Created project has no ID"))?;
+                data_output(
+                    model::project_summary(project),
+                    vec![id.to_owned()],
+                    &[
+                        ("PROJECT ID", "projectId"),
+                        ("NAME", "name"),
+                        ("KIND", "kind"),
+                        ("PATH", "path"),
+                    ],
+                    &global,
+                )
+            }
+            ProjectCommand::Delete(a) => {
+                let projects = project_list(&mut client).await?;
+                let project = unique_entry(&projects, "projectId", &a.id, "PROJECT_NOT_FOUND")?;
+                let id = project["projectId"].as_str().unwrap();
+                let payload = client
+                    .request(
+                        json!({"type":"project.remove.request","projectId":id}),
+                        RPC_TIMEOUT,
+                    )
+                    .await?;
+                data_output(
+                    json!({"projectId":id,"removedWorkspaceIds":payload["removedWorkspaceIds"]}),
+                    vec![id.to_owned()],
+                    &[],
+                    &global,
+                )
+            }
+        },
         Command::Import(a) => {
             let cwd = user_path(a.cwd.as_deref().unwrap_or(Path::new(".")))?;
             let payload = client.request(json!({"type":"import_agent_request","provider":a.provider.trim(),"sessionId":a.id.trim(),"cwd":cwd,"labels":object(&a.label)}), RPC_TIMEOUT).await?;
@@ -879,7 +947,7 @@ pub fn send_wait_summary(id: &str, response: &Value) -> Value {
         ),
         _ => ("completed", "Agent completed processing the message"),
     };
-    json!({"agentId":model::short_id(id),"status":status,"message":message})
+    json!({"agentId":id,"status":status,"message":message})
 }
 
 async fn run(

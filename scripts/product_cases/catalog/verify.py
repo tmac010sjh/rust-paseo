@@ -283,7 +283,7 @@ def check_extensions(plan, binary):
             or index['candidate_only_paths'] != ['daemon-serve', 'doctor']):
         raise AssertionError('incomplete reverse audit or failed Rust-only probe')
     rows = report['results']
-    if len(rows) != 741 or summarize_extensions(index, rows) != report:
+    if len(rows) != 768 or summarize_extensions(index, rows) != report:
         raise AssertionError('unverified Rust extension report')
     for field, value in [('candidate_only_options', []), ('candidate_only_paths', ['invented']),
                          ('schema_wire_count', False), ('node_wire_absent_from_schema', []),

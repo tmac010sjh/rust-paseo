@@ -1528,9 +1528,9 @@
     },
     "tui": "88fb75c74d554999f14b4247a2ce056c92d7d03c2f7dcdcc0525f8538eac345e",
     "extensions": {
-      "count": 741,
-      "order": "be0f9cd75e2dd36a794c776a7decdba25f6430e2b4978ed05ff7d40d9ad9aa8b",
-      "evidence": "478b7aa3c9627bd9fa06f94d650b32526500e725a71f99415d1afcc735ac8b53",
+      "count": 768,
+      "order": "04a761108ecff45340a8ac27a36c6c061838efc8326d15f825e33ea50daa972f",
+      "evidence": "0dfef9f9769f9c1e118ba237cc6c9bad5520edc514d755d5d1dda1ade5639dc5",
       "failed": [
         "rp13b.extensions.cli.host.ls.render-json.r1",
         "rp13b.extensions.cli.host.ls.render-yaml.r1",
@@ -1593,7 +1593,7 @@
         "rp13b.extensions.cli.agent.stop.action-refused.r1"
       ],
       "unimplemented": [],
-      "inventory": "ecfb8bc0216ab8155799acc8d5ff572a1ead02d186b8501d38528c42767b86b1"
+      "inventory": "1ae79556d5b004227ffaef972277ba4ad2439d1e8793015bfe167f411f28e4ad"
     }
   },
   "0.18.2": {

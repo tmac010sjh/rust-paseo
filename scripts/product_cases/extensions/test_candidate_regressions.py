@@ -24,6 +24,36 @@ def candidates(version):
     return items, rows
 
 
+def shared_fields(rows):
+    # Keep every field outside the exact rendering and path changes, including
+    # failures, RPC order, process outcomes and every original assertion.
+    records = []
+    for row in rows:
+        item = dict(row)
+        cid = row['case_id']
+        if '.cli.project.rename.' in cid:
+            continue
+        if row.get('check') == 'help' and row['placement'].split(':')[0] in {
+            'host.ls', 'host.add', 'host.update', 'host.inspect', 'host.enable', 'host.disable', 'host.rm',
+            'daemon.status', 'daemon.stop', 'agent.ls', 'agent.import', 'agent.logs', 'agent.stop',
+            'agent.inspect', 'agent.archive', 'workspace.ls', 'project.create', 'project.ls', 'project.delete',
+        }:
+            del item['stdout_sha256'], item['control_sha256']
+        elif '.cli.project.create.' in cid and cid.endswith('-unexpected-value.r1'):
+            del item['case_sha256'], item['stderr_sha256']
+        elif '.cli.project.create.action-' in cid:
+            del item['case_sha256']
+        elif '.cli.root.format-' in cid:
+            del item['stdout_sha256']
+        elif '.cli.doctor.' in cid and row['assertion_ok']:
+            item.pop('normalized_sha256', None)
+            if '.remote-' in cid:
+                item.pop('case_sha256')
+            del item['stdout_sha256']
+        records.append(item)
+    return records
+
+
 class CandidateRegressions(unittest.TestCase):
     def test_each_verdict_requires_its_own_receipt_and_legacy_gap(self):
         for version in review.VERSIONS:
@@ -69,16 +99,29 @@ class CandidateRegressions(unittest.TestCase):
         report = regression.execute(profiles.public_plan(), os.environ['RP13L_TEST_CLI'])
         observed = regression.fingerprint(report)
         ledger.verify(audit.observations()[review.VERSION]['extensions'], observed)
-        # Only the ten new CLI registrations distinguish this replay's inventory.
-        # All 741 original witnesses, including the 59 failures, must still agree.
+        # Compare all 768 current receipts above, then independently check
+        # the original 741 in order against the pre-OpenCode replay.
         inventory = report['inventory']
+        added = [*TERMINAL_PATHS, 'project.rename']
         missing = inventory['node_paths_absent_from_candidate']
-        self.assertTrue(set(TERMINAL_PATHS).isdisjoint(missing))
-        self.assertEqual(inventory['candidate_cli_count'], 53)
-        old = dict(inventory, candidate_cli_count=43,
-                   node_paths_absent_from_candidate=sorted([*missing, *TERMINAL_PATHS]))
+        self.assertTrue(set(added).isdisjoint(missing))
+        self.assertEqual(inventory['candidate_cli_count'], 54)
+        prior = [p for p in inventory['additional_global_placements'] if not p.startswith('project.rename:')]
+        self.assertEqual(len(prior), 129)
+        old = dict(inventory, candidate_cli_count=43, additional_global_placements=prior,
+                   node_paths_absent_from_candidate=sorted([*missing, *added]))
         historical = audit.baseline()['profiles'][review.VERSION]['live']['extensions']
-        ledger.verify(historical, dict(observed, inventory=ledger.digest(old)))
+        stable = [regression.project(r, report['stop_stderr_sha256']) for r in report['results']]
+        unchanged = ledger.execution(shared_fields(stable))
+        self.assertEqual(unchanged['evidence'], '17ee52e54cf7f34a5cd44f9ce4b24e70ef7eb321eb067fb4426a575424d97729')
+        self.assertEqual(historical['evidence'], '478b7aa3c9627bd9fa06f94d650b32526500e725a71f99415d1afcc735ac8b53')
+        self.assertEqual(historical['count'], 741)
+        self.assertEqual(observed['count'] - unchanged['count'], 27)
+        self.assertEqual(historical['inventory'], ledger.digest(old))
+        for key in ('count', 'order'):
+            self.assertEqual(historical[key], unchanged[key])
+        for key in ('failed', 'unimplemented'):
+            self.assertEqual(historical[key], observed[key])
         for version in review.VERSIONS:
             items, _ = candidates(version)
             test_recount.check_rust_regressions(version, items, report['results'])

@@ -371,7 +371,7 @@ async def run_benchmark(target, config):
                 while True:
                     first = integrity is not None and index not in integrity.first
                     event_timeout = config.timeout if first else max(1, 5 / config.stream_hz)
-                    if verify_tail and integrity is not None and not first:
+                    if integrity is not None and not first:
                         event = await next_after_startup(session, event_timeout, timed_out)
                     else:
                         event = await asyncio.wait_for(session.next_event(), event_timeout)

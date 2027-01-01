@@ -62,8 +62,15 @@ fn readiness_failure_does_not_publish_partial_endpoints_or_unlink_a_replacement(
         "invalid ready PID metadata"
     );
     assert_eq!(read_pid_lock(home.path()).unwrap(), Some(changed));
-    drop(socket);
-    assert!(std::net::TcpListener::bind(address).is_ok());
+    // The lock only publishes an address. Prove the caller still owns a
+    // working listener while it is reserved, before another test can reuse it.
+    assert_eq!(socket.local_addr().unwrap(), address);
+    let client =
+        std::net::TcpStream::connect_timeout(&address, std::time::Duration::from_secs(2)).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    let (accepted, peer) = socket.accept().unwrap();
+    assert_eq!(peer, client.local_addr().unwrap());
+    assert_eq!(accepted.local_addr().unwrap(), address);
 }
 
 #[test]

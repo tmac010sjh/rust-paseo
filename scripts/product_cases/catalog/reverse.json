@@ -568,6 +568,7 @@
       "children": [
         "ls",
         "create",
+        "rename",
         "delete"
       ],
       "flags": [
@@ -782,7 +783,7 @@
         "--no-color",
         "--help"
       ],
-      "usage": "rust-paseo project create [OPTIONS] <PATH>"
+      "usage": "rust-paseo project create [OPTIONS] [PATH]"
     },
     "project.delete": {
       "children": [],
@@ -1306,6 +1307,22 @@
       ],
       "usage": "paseo script stop [options] <name>",
       "help_sha256": "03b722e02d21ed932e5153f5a3ad12c39cf874a0f3cd5d20bf9ad2db7c0cd787"
+    },
+    "project.rename": {
+      "children": [],
+      "flags": [
+        "--reset",
+        "--version",
+        "--home",
+        "--host",
+        "--json",
+        "--format",
+        "--quiet",
+        "--no-headers",
+        "--no-color",
+        "--help"
+      ],
+      "usage": "rust-paseo project rename [OPTIONS] <ID> [NAME]"
     }
   }
 }

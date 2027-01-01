@@ -380,7 +380,14 @@ pub enum ProjectCommand {
     Ls,
     /// Register a directory as a project
     Create {
-        path: PathBuf,
+        path: Option<PathBuf>,
+    },
+    /// Set or reset the project display name
+    Rename {
+        id: String,
+        name: Option<String>,
+        #[arg(long)]
+        reset: bool,
     },
     Delete(IdArgs),
 }

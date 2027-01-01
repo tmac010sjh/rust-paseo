@@ -2,6 +2,18 @@
 use std::{ffi::OsString, process::ExitCode};
 
 const HOST: &str = "Explicit daemon endpoint: host:port, TCP, socket, SSH, or pairing URL (default: local home). For TLS, use wss://host:port.";
+const PROJECTS: &[(&str, &str)] = &[
+    ("create [options] [path]", "Register a project directory"),
+    ("ls [options]", "List projects"),
+    (
+        "rename [options] <project-id> [name]",
+        "Set a project's user-visible name",
+    ),
+    (
+        "delete [options] <project-id>",
+        "Delete a project and its workspaces",
+    ),
+];
 const HOSTS: &[(&str, &str)] = &[
     (
         "ls [options]",
@@ -91,6 +103,7 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
     let mut args = vec![];
     let mut commands = vec![];
     let (menu, summary) = match group {
+        "project" => (PROJECTS, "Manage projects"),
         "terminal" => (TERMINAL, "Manage workspace terminals"),
         "script" => (SCRIPT, "Manage configured workspace scripts"),
         "host" => (HOSTS, "Manage hosts connected to the selected daemon"),
@@ -100,7 +113,20 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
         let item = menu
             .iter()
             .find(|(usage, _)| usage.split_whitespace().next() == Some(action))?;
-        if group == "host" {
+        if group == "project" {
+            match action {
+                "create" => args.push(("path", "Project directory (default: current directory)")),
+                "rename" => {
+                    args.extend([("project-id", "Project id"), ("name", "New project name")]);
+                    options.push((
+                        "--reset",
+                        "Clear the custom name and use the directory name",
+                    ));
+                }
+                "delete" => args.push(("project-id", "Project id")),
+                _ => {}
+            }
+        } else if group == "host" {
             match action {
                 "add" => options.extend([
                     ("--label <name>", ""),
@@ -210,7 +236,7 @@ fn render(
 // Top-level agent shortcuts inherit format controls, while the corresponding
 // nested actions have only their own options in the public CLI.
 fn leaf_help(group: &str, action: Option<&str>, conflict: Option<&str>) -> Option<ExitCode> {
-    let nested = matches!(group, "agent" | "daemon" | "project" | "workspace");
+    let nested = matches!(group, "agent" | "daemon" | "workspace");
     let name = if nested { action? } else { group };
     let mut args = vec![];
     let mut options = vec![];
@@ -218,12 +244,6 @@ fn leaf_help(group: &str, action: Option<&str>, conflict: Option<&str>) -> Optio
     let description = match (group, name) {
         ("daemon" | "status", "status") => "Observe the selected daemon and its published endpoint",
         ("daemon", "stop") => "Stop the selected daemon",
-        ("project", "ls") => "List projects",
-        ("project", "delete") => {
-            synopsis = "[options] <project-id>";
-            args.push(("project-id", "Project id"));
-            "Delete a project and its workspaces"
-        }
         ("workspace", "ls") => {
             options.push(("--background", "Include background workspaces"));
             "List active workspaces"
@@ -379,6 +399,31 @@ fn diagnostic_args<'a>(args: &[&'a str]) -> (Option<&'a str>, Option<&'static st
     (action, None)
 }
 
+// For surplus rename operands, count positional values only. Leave ambiguous
+// forms and earlier option errors to clap.
+fn extra_rename_args(rest: &[&str], error: &clap::Error) -> Option<usize> {
+    use clap::error::{ContextKind, ContextValue};
+    let ContextValue::String(rejected) = error.get(ContextKind::InvalidArg)? else {
+        return None;
+    };
+    let mut words = rest.iter().copied();
+    let mut positionals = Vec::new();
+    while let Some(word) = words.next() {
+        match word {
+            "--home" | "--host" | "-o" | "--format" => {
+                words.next()?;
+            }
+            "--json" | "-q" | "--quiet" | "--no-color" | "--no-headers" | "--reset" => (),
+            flag if flag.starts_with('-') => return None,
+            value => positionals.push(value),
+        }
+    }
+    match positionals.as_slice() {
+        ["rename", _, _, extra, ..] if extra == rejected => Some(positionals.len() - 1),
+        _ => None,
+    }
+}
+
 // Only translate clap diagnostics. Successful actions always follow the typed parser.
 pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitCode> {
     use clap::error::ErrorKind;
@@ -410,6 +455,14 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
     let group = words.next()?;
     let root = &args[..args.len() - words.len() - 1];
     let rest: Vec<_> = words.take_while(|s| *s != "--").collect();
+    if group == "project"
+        && !root_help
+        && error.kind() == ErrorKind::UnknownArgument
+        && let Some(n) = extra_rename_args(&rest, error)
+    {
+        eprintln!("error: too many arguments for 'rename'. Expected 2 arguments but got {n}.");
+        return Some(ExitCode::FAILURE);
+    }
     if error.kind() == ErrorKind::DisplayHelp {
         // Offline generators need the complete inherited option schema.
         if std::env::var("RUST_PASEO_HELP_STYLE").as_deref() == Ok("clap") {
@@ -419,7 +472,15 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
             // Later words cannot redirect an already requested group help.
             let before_help = rest.split(|w| matches!(*w, "--help" | "-h")).next()?;
             let (action, conflict) = diagnostic_args(before_help);
-            return leaf_help(group, action, diagnostic_args(root).1.or(conflict));
+            let conflict = diagnostic_args(root).1.or(conflict);
+            if group == "project" {
+                if let Some(flag) = conflict {
+                    eprintln!("Error: Conflicting duplicate {flag} selectors.");
+                    return Some(ExitCode::FAILURE);
+                }
+                return help(group, action);
+            }
+            return leaf_help(group, action, conflict);
         }
     } else if !matches!(group, "terminal" | "script") {
         return None;

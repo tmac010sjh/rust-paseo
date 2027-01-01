@@ -1,5 +1,6 @@
 """CPU-window counts and delivery through the actual source tail are independent."""
 
+import asyncio
 import json
 from pathlib import Path
 import sys
@@ -54,6 +55,47 @@ class TailTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result['acceptance']['passed'])
         self.assertEqual(result['streams']['by_connection']['0'], 2)
         self.assertNotIn('private', json.dumps(result))
+
+    async def test_regular_load_records_timeout_and_keeps_consuming(self):
+        class DelayedTarget(FixtureTarget):
+            require_first_events = True
+            diagnostics = None
+
+            async def connect(self, agent):
+                session = await super().connect(agent)
+                receive = session.next_event
+                calls = 0
+                offset = None
+
+                async def delayed():
+                    nonlocal calls, offset
+                    calls += 1
+                    if calls == 2:
+                        # Stall only this read. The same subscription has a
+                        # contiguous backlog when the next read is admitted.
+                        await asyncio.Event().wait()
+                    event = await receive()
+                    if offset is None:
+                        offset = event['seq'] - 1
+                    return dict(event, seq=event['seq'] - offset)
+
+                session.next_event = delayed
+                return session
+
+            def source_diagnostics(self):
+                return {'0': {'healthy': True, 'phase': 'emitting'}}
+
+            def metadata(self):
+                return {'provider_sources_healthy': True}
+
+        cfg = BenchConfig(connections=1, agents=1, duration=1.4, idle_seconds=0,
+                          warmup=0, cold_runs=1, short_rate=1, stream_hz=20)
+        report = await run_benchmark(DelayedTarget(), cfg)
+        self.assertEqual(report['streams']['errors'], 1)
+        self.assertGreater(report['streams']['by_connection'].get('0', 0), 1)
+        self.assertEqual(report['stream_diagnostics']['whole_run']['gaps'], 0)
+        self.assertFalse(report['acceptance']['checks']['whole_run_streams_intact'])
+        self.assertFalse(report['self_test_passed'])
 
     async def test_stop_before_metadata_preserves_live_snapshot_and_drain_error(self):
         order = []
