@@ -615,6 +615,54 @@ fn public_terminal_help_checks_duplicate_selectors_within_each_scope() {
 }
 
 #[test]
+fn host_help_keeps_public_usage_and_offline_parser_registration_separate() {
+    let home = tempfile::tempdir().unwrap();
+    let group = binary(home.path(), &["host", "--help"]);
+    assert!(group.status.success() && group.stderr.is_empty());
+    assert!(
+        group
+            .stdout
+            .starts_with(b"Usage: paseo host [options] [command]\n")
+    );
+    for args in [
+        vec!["help", "host"],
+        vec!["host", "help"],
+        vec!["host", "-h"],
+    ] {
+        assert_eq!(binary(home.path(), &args).stdout, group.stdout);
+    }
+    for action in ["ls", "add", "update", "inspect", "enable", "disable", "rm"] {
+        let help = binary(home.path(), &["host", action, "--help"]);
+        assert!(help.status.success() && help.stderr.is_empty());
+        let screen = String::from_utf8(help.stdout).unwrap();
+        assert!(screen.starts_with(&format!("Usage: paseo host {action} [options]")));
+        assert_eq!(screen.contains("--replace-identity"), action == "update");
+        assert!(!screen.contains("--quiet"));
+        for args in [
+            vec!["host", "help", action],
+            vec!["host", action, "-h"],
+            vec!["--home", "a", "host", action, "--format=json", "--help"],
+        ] {
+            let result = binary(home.path(), &args);
+            assert!(result.status.success() && result.stderr.is_empty());
+            assert_eq!(result.stdout, screen.as_bytes());
+        }
+        let offline = Process::new(env!("CARGO_BIN_EXE_rust-paseo"))
+            .args(["host", action, "--help"])
+            .env_clear()
+            .env("HOME", home.path())
+            .env("RUST_PASEO_HELP_STYLE", "clap")
+            .current_dir(home.path())
+            .output()
+            .unwrap();
+        assert!(offline.status.success() && offline.stderr.is_empty());
+        let parser = String::from_utf8(offline.stdout).unwrap();
+        assert!(parser.contains("Usage: rust-paseo host ") && parser.contains("--quiet"));
+    }
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn binary_help_version_and_parser_errors_do_not_touch_home() {
     let home = tempfile::tempdir().unwrap();
     for argv in [

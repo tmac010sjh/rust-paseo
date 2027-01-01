@@ -133,7 +133,7 @@ def check_report(result, home, process, online, broken):
     disk = checks["disk"]["details"]
     free, total = disk["availableBytes"], disk["totalBytes"]
     require(type(free) is type(total) is int and 0 <= free <= total and total > 0, "disk bytes")
-    require(checks["providers"]["details"] == {"found": [], "missing": ["pi", "claude", "codex"]},
+    require(checks["providers"]["details"] == {"found": [], "missing": ["pi", "claude", "codex", "opencode"]},
             "isolated provider PATH")
     expected = {
         "home": "error" if broken else "ok", "processes": status,

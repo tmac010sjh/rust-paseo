@@ -12,13 +12,15 @@ from oracle import isolated_env
 
 # The command name is fixed even when the candidate was staged under another name.
 # In particular, never follow a new command discovered in the help output.
-def invoke(binary, args, *, inspect=None):
+def invoke(binary, args, *, inspect=None, clap_help=False):
     with tempfile.TemporaryDirectory(prefix='rp13b-reverse-') as tmp:
         home = Path(tmp) / 'home'
         home.mkdir(mode=0o700)
         # The doctor fixture has an empty executable search path. A provider on
         # the host must not influence the report or be executed by the candidate.
         env = dict(isolated_env(home), PATH=str(home) if 'doctor' in args else '/usr/bin:/bin')
+        if clap_help:
+            env['RUST_PASEO_HELP_STYLE'] = 'clap'
         proc = subprocess.run(['rust-paseo', '--home', './home', *args], executable=binary, cwd=tmp,
                               env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=10)
         if (not home.is_dir() or home.is_symlink() or any(home.iterdir())
@@ -78,8 +80,8 @@ def doctor_output(home, available, total, low, fmt, *, online=None, peer=None, r
         dict(name='processes', status='ok', message='No daemon instance record exists for this home.'),
         dict(name='disk', status='warning' if low else 'ok', message=message,
              details={'availableBytes': available, 'totalBytes': total}),
-        dict(name='providers', status='warning', message='Provider CLI(s) not found on PATH: pi, claude, codex.',
-             details={'found': [], 'missing': ['pi', 'claude', 'codex']}),
+        dict(name='providers', status='warning', message='Provider CLI(s) not found on PATH: pi, claude, codex, opencode.',
+             details={'found': [], 'missing': ['pi', 'claude', 'codex', 'opencode']}),
         dict(name='daemon', status='skipped', message='Online daemon checks were skipped (--offline).'),
         dict(name='relay', status='skipped', message='Relay state requires an online daemon check.'),
     ]

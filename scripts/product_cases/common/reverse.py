@@ -75,11 +75,32 @@ def check_inherited(binary, args, help_bytes):
             raise ValueError('inherited terminal or script option drift')
 
 
+# The two released CLIs agree on all eight public host screens. Retain
+# the independent clap inventory for the extra post-command placements.
+HOST_HELP = {
+    'host': 'ed3af4275bc46bb9121e2030f502f5a2920250a0df51a3dd689119a9d08470ba',
+    'host.ls': '33c2df171c67fddd4c71276e53f658caa8da27840c8ec9ee2b738ed2e2b82903',
+    'host.add': '296a4a1237cfffb022ca77be75935bc32c6c54841dffe9154334dd40ac41ab2d',
+    'host.update': '4cb2bf9267420171c974a832193d6997ef01471a8199481018555cb68faf33ac',
+    'host.inspect': '5018ac955aeaec471c4968dff3e9e9f5ea8ad0ab1c2ce33e1267dba6dbe86a83',
+    'host.enable': '11eaa951006dd9a6405993f0ec0088fff7e9c7549f683b3fd7e200c2f180e336',
+    'host.disable': 'b1ebae62547b038b317e78b150d6c357cf7f40d894b6c8cee92d584417bc47a2',
+    'host.rm': '12f261b051247ba15ac816357f467cef4765f175a239ee8b14299de5b452b9e7',
+}
+
+
 def inspect_command(binary, path):
     args = path.split('.') if path != 'root' else []
     proc = invoke(binary, [*args, '--help'])
     if proc.returncode or proc.stderr:
         raise ValueError(f'candidate CLI registration not readable: {path}')
+    public_digest = sha(proc.stdout)
+    if path in HOST_HELP:
+        if public_digest != HOST_HELP[path]:
+            raise ValueError(f'public host help drift at {path}')
+        proc = invoke(binary, [*args, '--help'], clap_help=True)
+        if proc.returncode or proc.stderr:
+            raise ValueError(f'candidate CLI registration not readable: {path}')
     if path in PUBLIC_PATHS:
         registration = public_registration(path, proc.stdout)
         if len(args) == 2:
@@ -103,7 +124,7 @@ def inspect_command(binary, path):
     flags = re.findall(r'^  (?:-.?, |    )(--[a-z][a-z0-9-]*)\b', output, re.M)
     if '--help' not in flags or len(set(flags)) != len(flags):
         raise ValueError(f'incomplete option list at {path}')
-    return {'children': children, 'flags': flags, 'usage': usage[0]}, sha(proc.stdout)
+    return {'children': children, 'flags': flags, 'usage': usage[0]}, public_digest
 
 
 def check_index(declared, plan, actual):

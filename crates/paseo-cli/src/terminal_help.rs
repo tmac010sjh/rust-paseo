@@ -1,7 +1,19 @@
-//! Commander-style help and syntax errors for the two terminal command groups.
+//! Commander-style help and syntax errors for supported command groups.
 use std::{ffi::OsString, process::ExitCode};
 
 const HOST: &str = "Explicit daemon endpoint: host:port, TCP, socket, SSH, or pairing URL (default: local home). For TLS, use wss://host:port.";
+const HOSTS: &[(&str, &str)] = &[
+    (
+        "ls [options]",
+        "List saved hosts, including disabled and failed entries",
+    ),
+    ("add [options] <connection>", ""),
+    ("update [options] <registration-id>", ""),
+    ("inspect [options] <registration-id>", ""),
+    ("enable [options] <registration-id>", ""),
+    ("disable [options] <registration-id>", ""),
+    ("rm [options] <registration-id>", ""),
+];
 const TERMINAL: &[(&str, &str)] = &[
     ("ls [options]", "List terminals"),
     ("create [options]", "Create a terminal"),
@@ -26,6 +38,10 @@ fn section(name: &str, rows: &[(&str, &str)], width: usize) {
     }
     println!("\n{name}:");
     for (label, description) in rows {
+        if description.is_empty() {
+            println!("  {label}");
+            continue;
+        }
         print!("  {label:width$}  ");
         let mut col = width + 4;
         for word in description.split_whitespace() {
@@ -48,16 +64,35 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
     let mut options = vec![];
     let mut args = vec![];
     let mut commands = vec![];
-    let menu = if group == "terminal" {
-        TERMINAL
-    } else {
-        SCRIPT
+    let (menu, summary) = match group {
+        "terminal" => (TERMINAL, "Manage workspace terminals"),
+        "script" => (SCRIPT, "Manage configured workspace scripts"),
+        "host" => (HOSTS, "Manage hosts connected to the selected daemon"),
+        _ => return None,
     };
     let (usage, description) = if let Some(action) = action {
         let item = menu
             .iter()
             .find(|(usage, _)| usage.split_whitespace().next() == Some(action))?;
-        if group == "script" {
+        if group == "host" {
+            match action {
+                "add" => options.extend([
+                    ("--label <name>", ""),
+                    ("--meta <key=value>", "Set metadata (default: [])"),
+                ]),
+                "update" => options.extend([
+                    ("--label <name>", ""),
+                    ("--connection <connection>", ""),
+                    ("--replace-identity", "Accept a new destination identity"),
+                    (
+                        "--meta <key=value>",
+                        "Replace supplied metadata keys (default: [])",
+                    ),
+                    ("--remove-meta <key>", "Remove a metadata key (default: [])"),
+                ]),
+                _ => {}
+            }
+        } else if group == "script" {
             options.extend([
                 (
                     "--cwd <path>",
@@ -114,14 +149,7 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
             ("--no-headers", "omit table headers"),
             ("--no-color", "disable colored output"),
         ]);
-        (
-            "[options] [command]",
-            if group == "terminal" {
-                "Manage workspace terminals"
-            } else {
-                "Manage configured workspace scripts"
-            },
-        )
+        ("[options] [command]", summary)
     };
     options.extend([
         ("--host <host>", HOST),
@@ -140,7 +168,10 @@ fn help(group: &str, action: Option<&str>) -> Option<ExitCode> {
         .chain(&options)
         .map(|r| r.0.len())
         .max()?;
-    println!("Usage: paseo {group} {usage}\n\n{description}");
+    println!("Usage: paseo {group} {usage}");
+    if !description.is_empty() {
+        println!("\n{description}");
+    }
     section("Arguments", &args, width);
     section("Options", &options, width);
     section("Commands", &commands, width);
@@ -211,8 +242,11 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
         words.next();
     }
     let group = words.next()?;
-    if !matches!(group, "terminal" | "script") {
-        return None;
+    // Host actions keep the typed parser's version and error diagnostics.
+    match group {
+        "terminal" | "script" => {}
+        "host" if error.kind() == ErrorKind::DisplayHelp => {}
+        _ => return None,
     }
     let root = &args[..args.len() - words.len() - 1];
     let rest: Vec<_> = words.take_while(|s| *s != "--").collect();
