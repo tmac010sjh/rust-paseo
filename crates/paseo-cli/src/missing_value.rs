@@ -64,15 +64,7 @@ fn public_target(path: &[&str], option: &str) -> bool {
     }
 }
 
-fn public_operand(argv: &[OsString]) -> Option<&'static str> {
-    let (last, prefix) = argv.get(1..)?.split_last()?;
-    let option = last.to_str()?;
-    let signature = match option {
-        "--host" => "--host <host>",
-        "--home" => "--home <path>",
-        "--format" | "-o" => "-o, --format <format>",
-        _ => return None,
-    };
+fn public_path(prefix: &[OsString], group_options: bool) -> Option<Vec<&str>> {
     let mut path = Vec::with_capacity(3);
     let mut words = prefix.iter();
     while let Some(word) = words.next() {
@@ -86,7 +78,7 @@ fn public_operand(argv: &[OsString]) -> Option<&'static str> {
         }
         // Only consume unambiguous global options. Earlier parser failures,
         // empty operands, and the argument separator keep their precedence.
-        if path.len() > 1 {
+        if path.len() > usize::from(group_options) {
             return None;
         }
         let (name, inline) = word
@@ -111,12 +103,154 @@ fn public_operand(argv: &[OsString]) -> Option<&'static str> {
             return None;
         }
     }
+    Some(path)
+}
+
+fn public_operand(argv: &[OsString]) -> Option<&'static str> {
+    let (last, prefix) = argv.get(1..)?.split_last()?;
+    let option = last.to_str()?;
+    let path = public_path(prefix, true)?;
+    let signature = match option {
+        "--host" => "--host <host>",
+        "--home" => "--home <path>",
+        "--format" | "-o" => "-o, --format <format>",
+        _ => return local_operand(&path, option),
+    };
     public_target(&path, option).then_some(signature)
+}
+
+// Only signatures belong here. The action parser must still reject complete
+// requests for commands it does not implement. In particular, do not forward
+// arbitrary user input to the diagnostic or try to connect to a daemon.
+fn local_operand(path: &[&str], option: &str) -> Option<&'static str> {
+    Some(match (path, option) {
+        (["clone"], "--dir") => "--dir <path>",
+        (["clone"], "--protocol") => "--protocol <protocol>",
+        (
+            ["delete"]
+            | ["agent", "delete"]
+            | ["schedule", "create" | "update"]
+            | ["worktree", "ls" | "archive" | "create"],
+            "--cwd",
+        ) => "--cwd <path>",
+        (["wait" | "start" | "restart"] | ["agent", "wait"], "--timeout") => "--timeout <seconds>",
+        (["start" | "restart"] | ["daemon", "run"], "--listen") => "--listen <listen>",
+        (["start" | "restart"] | ["daemon", "start" | "restart" | "run"], "--port") => {
+            "--port <port>"
+        }
+        (["start" | "restart"] | ["daemon", "start" | "restart" | "run"], "--hostnames") => {
+            "--hostnames <hosts>"
+        }
+        (["start" | "restart"] | ["daemon", "start" | "restart" | "run"], "--allowed-hosts") => {
+            "--allowed-hosts <hosts>"
+        }
+        (["agent", "open"], "--server") => "--server <server-id>",
+        (["agent", "update"], "--label") => "--label <label>",
+        (["agent", "update"] | ["schedule", "create"], "--thinking") => "--thinking <id>",
+        (
+            ["agent", "update"] | ["schedule", "create" | "update"] | ["heartbeat", "create"],
+            "--name",
+        ) => "--name <name>",
+        (["hub", "connect" | "projects" | "export" | "deploy" | "run"], "--api-key") => {
+            "--api-key <secret>"
+        }
+        (["hub", "connect"], "--permission") => "--permission <permission...>",
+        (["hub", "projects" | "export" | "deploy" | "run"], "--hub") => "--hub <origin>",
+        (["hub", "deploy" | "run"], "-p" | "--project") => "-p, --project <slug>",
+        (["hub", "run"], "-i" | "--input") => "-i, --input <name=value>",
+        (["hub", "run"], "--prompt-file") => "--prompt-file <path>",
+        (["hub", "run"], "--actor") => "--actor <name>",
+        (["hub", "run"], "--delivery-key") => "--delivery-key <key>",
+        (["schedule" | "heartbeat", "create" | "update"], "--cron") => "--cron <expr>",
+        (["schedule" | "heartbeat", "create" | "update"], "--timezone") => "--timezone <iana>",
+        (["schedule", "create" | "update"] | ["heartbeat", "create"], "--max-runs") => {
+            "--max-runs <n>"
+        }
+        (["schedule", "create" | "update"] | ["heartbeat", "create"], "--expires-in") => {
+            "--expires-in <duration>"
+        }
+        (["schedule", "create" | "update"], "--every") => "--every <duration>",
+        (["schedule", "create" | "update"], "--provider") => "--provider <provider>",
+        (["schedule", "create"], "--target") => "--target <target>",
+        (["schedule", "update"], "--prompt") => "--prompt <text>",
+        (["schedule", "update"], "--model") => "--model <model>",
+        (["permit", "allow"], "--input") => "--input <json>",
+        (["permit", "deny"], "--message") => "--message <msg>",
+        (["usage"] | ["usage", "ls"], "--agent") => "--agent <id>",
+        (["plugin", "init" | "install" | "add"], "--id") => "--id <id>",
+        (["plugin", "install" | "add" | "update"], "--ref") => "--ref <ref>",
+        (["plugin", "update"], "--version") => "--version <version>",
+        (["plugin", "install" | "add"] | ["workspace", "create"], "--path") => "--path <path>",
+        (["workspace", "create"], "--isolation") => "--isolation <local|worktree>",
+        (["workspace", "create"], "--project") => "--project <id>",
+        (["workspace", "create"], "--title") => "--title <title>",
+        (["workspace", "create"], "--worktree-slug") => "--worktree-slug <slug>",
+        (["workspace", "create"], "--forge") => "--forge <forge>",
+        (["workspace" | "worktree", "create"] | ["schedule", "create" | "update"], "--mode") => {
+            "--mode <mode>"
+        }
+        (["workspace" | "worktree", "create"], "--new-branch") => "--new-branch <name>",
+        (["workspace" | "worktree", "create"], "--base") => "--base <ref>",
+        (["workspace" | "worktree", "create"], "--branch") => "--branch <name>",
+        (["workspace" | "worktree", "create"], "--pr-number") => "--pr-number <n>",
+        _ => return None,
+    })
+}
+
+fn public_required(argv: &[OsString]) -> Option<&'static str> {
+    // Restrict this fallback to bare paths, optionally preceded by root flags.
+    // A supplied argument or command option requires a real action parser.
+    let path = public_path(argv.get(1..)?, false)?;
+    Some(match path.as_slice() {
+        ["clone"] => "required option '--dir <path>' not specified",
+        ["heartbeat", "create" | "update"] => "required option '--cron <expr>' not specified",
+        ["workspace", "create"] => "required option '--isolation <local|worktree>' not specified",
+        ["hooks"] | ["permit", "allow" | "deny"] => "missing required argument 'agent'",
+        ["agent", "open"] => "missing required argument 'agent-id'",
+        ["daemon", "config", "set" | "unset"] => "missing required argument 'path'",
+        ["hub", "permissions", "grant" | "revoke"] => "missing required argument 'permission'",
+        ["schedule", "create"] => "missing required argument 'prompt'",
+        ["provider", "models" | "diagnostic"] => "missing required argument 'provider'",
+        ["usage", "inspect"] => "missing required argument 'report-id'",
+        ["plugin", "init"] => "missing required argument 'directory'",
+        ["plugin", "install" | "add"] => "missing required argument 'source'",
+        ["project", "rename"] => "missing required argument 'project-id'",
+        ["workspace", "setup" | "rename"] => "missing required argument 'workspace-id'",
+        ["worktree", "archive"] => "missing required argument 'name'",
+        ["attach" | "wait"]
+        | [
+            "agent",
+            "attach" | "wait" | "mode" | "reload" | "detach" | "update",
+        ]
+        | [
+            "schedule",
+            "inspect" | "logs" | "pause" | "resume" | "delete" | "run-once" | "update",
+        ]
+        | ["heartbeat", "delete"]
+        | [
+            "plugin",
+            "logs" | "reload" | "enable" | "disable" | "require" | "unrequire" | "remove",
+        ] => "missing required argument 'id'",
+        _ => return None,
+    })
 }
 
 pub(super) fn signature(argv: &[OsString], error: &clap::Error) -> Option<&'static str> {
     if error.kind() == ErrorKind::InvalidSubcommand {
         return public_operand(argv);
+    }
+    if error.kind() == ErrorKind::UnknownArgument {
+        // The typed daemon start/restart commands expose only a subset of
+        // the public listener options. Never override an earlier clap error.
+        let (last, prefix) = argv.get(1..)?.split_last()?;
+        let Some(ContextValue::String(arg)) = error.get(ContextKind::InvalidArg) else {
+            return None;
+        };
+        let path = public_path(prefix, true)?;
+        if matches!(path.as_slice(), ["daemon", "start" | "restart"]) && arg == last.to_str()? {
+            return local_operand(&path, arg);
+        }
+        return None;
     }
     if error.kind() != ErrorKind::InvalidValue
         || !matches!(error.get(ContextKind::InvalidValue), Some(ContextValue::String(s)) if s.is_empty())
@@ -216,6 +350,9 @@ pub(super) fn signature(argv: &[OsString], error: &clap::Error) -> Option<&'stat
 /// Translate only required fields that the command actually lacks. In
 /// particular, a missing message alone is not a missing send target.
 pub(super) fn required(argv: &[OsString], error: &clap::Error) -> Option<&'static str> {
+    if error.kind() == ErrorKind::InvalidSubcommand {
+        return public_required(argv);
+    }
     if error.kind() != ErrorKind::MissingRequiredArgument {
         return None;
     }

@@ -226,6 +226,30 @@ class FailureTests(QualificationFixture):
             self.assertNotIn("_succeeded", summary("load", raw))
             self.assertNotIn("_p99_ms", summary("load", raw))
 
+    def test_load_p99_split_uses_the_same_completion_and_rejects_invalid_pairs(self):
+        raw = self.root / "report.json"
+        # At rank 99, the first of two 99 ms requests took 9 ms after dispatch.
+        # The independently ranked service interval is different.
+        samples = [99, *range(98, 0, -1), 99]
+        services = [9, *range(98, 0, -1), 70]
+        base = dict(succeeded=100, samples_truncated=False, latency_samples_ms=samples)
+
+        def diagnose(**change):
+            row = dict(suite="load", ok=False, qualification_checks={"request_samples": False},
+                       requests={"persistent.logs": base | change})
+            raw.write_text(json.dumps(row))
+            return summary("load", raw)
+
+        total = "failed_checks=request_samples ws_logs_success_p99_ms=99.000"
+        self.assertEqual(diagnose(service_samples_ms=services),
+                         total + " ws_logs_p99_before_dispatch_ms=90.000 ws_logs_p99_after_dispatch_ms=9.000")
+        self.assertEqual(diagnose(), total)
+        for invalid in (None, "private", services[1:], services + [1],
+                        *(services[:98] + [bad, 70] for bad in (True, "private", {}, 0, -1, 2, 10**90))):
+            self.assertEqual(diagnose(service_samples_ms=invalid), total)
+        self.assertEqual(diagnose(samples_truncated=True, service_samples_ms=services),
+                         "failed_checks=request_samples")
+
     def test_reviewed_full_failure_counts_without_identifiers(self):
         private = "do-not-publish"
         raw = self.root / "report.json"

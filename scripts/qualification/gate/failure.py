@@ -143,8 +143,18 @@ def load_failures(report: dict):
         if (isinstance(samples, list) and type(count) is int and 0 < count == len(samples) <= ws
                 and all(type(v) in (int, float) and 0 < v <= profile["duration"] * 1000 for v in samples)):
             # ceil(0.99 * count) - 1, using the scheduled-to-completion samples.
-            p99 = sorted(samples)[(99 * count - 1) // 100]
+            # Keep completion order on ties. Both intervals must belong to
+            # this exact request, not to separate percentile calculations.
+            index = sorted(range(count), key=samples.__getitem__)[(99 * count - 1) // 100]
+            p99 = samples[index]
             yield f"ws_{operation}_success_p99_ms={p99:.3f}"
+            services = row.get("service_samples_ms")
+            if (isinstance(services, list) and len(services) == count
+                    and all(type(s) in (int, float) and 0 < s <= t
+                            for s, t in zip(services, samples, strict=True))):
+                elapsed = services[index]
+                yield f"ws_{operation}_p99_before_dispatch_ms={p99 - elapsed:.3f}"
+                yield f"ws_{operation}_p99_after_dispatch_ms={elapsed:.3f}"
 
 
 # Only these fixed group names can appear in a failed candidate annotation.

@@ -790,3 +790,95 @@ fn commander_reports_the_first_missing_public_operand() {
     assert!(!String::from_utf8_lossy(&proc.stderr).contains("missing required argument 'id'"));
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn public_syntax_checks_local_options_without_dispatching_actions() {
+    let home = tempfile::tempdir().unwrap();
+    for (argv, expected) in [
+        (
+            vec!["clone"],
+            "required option '--dir <path>' not specified",
+        ),
+        (
+            vec!["--quiet", "heartbeat", "create"],
+            "required option '--cron <expr>' not specified",
+        ),
+        (
+            vec!["workspace", "create"],
+            "required option '--isolation <local|worktree>' not specified",
+        ),
+        (vec!["hooks"], "missing required argument 'agent'"),
+        (vec!["plugin", "add"], "missing required argument 'source'"),
+        (
+            vec!["daemon", "config", "set"],
+            "missing required argument 'path'",
+        ),
+        (
+            vec!["--home", "plugin", "agent", "open"],
+            "missing required argument 'agent-id'",
+        ),
+        (
+            vec!["agent", "update", "--label"],
+            "option '--label <label>' argument missing",
+        ),
+        (
+            vec!["hub", "deploy", "-p"],
+            "option '-p, --project <slug>' argument missing",
+        ),
+        (
+            vec!["hub", "run", "--input"],
+            "option '-i, --input <name=value>' argument missing",
+        ),
+        (
+            vec!["workspace", "create", "--project"],
+            "option '--project <id>' argument missing",
+        ),
+        (
+            vec!["plugin", "update", "--version"],
+            "option '--version <version>' argument missing",
+        ),
+        (
+            vec!["permit", "allow", "--input"],
+            "option '--input <json>' argument missing",
+        ),
+        (
+            vec!["schedule", "create", "--target"],
+            "option '--target <target>' argument missing",
+        ),
+        (
+            vec!["daemon", "start", "--port"],
+            "option '--port <port>' argument missing",
+        ),
+    ] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(1), "{argv:?}");
+        assert!(proc.stdout.is_empty());
+        assert_eq!(
+            proc.stderr,
+            format!("error: {expected}\n").as_bytes(),
+            "{argv:?}"
+        );
+    }
+    for argv in [
+        vec!["clone", "--dir", ".", "repo"],
+        vec!["clone", "--dir="],
+        vec!["agent", "open", "id"],
+        vec!["plugin", "add", "source"],
+        vec!["hub", "permissions", "grant", "name"],
+        vec!["heartbeat", "create", "--cron", "value"],
+        vec!["schedule", "create", "--model"],
+        vec!["schedule", "update", "--target"],
+        vec!["--bad", "plugin", "install"],
+        vec!["agent", "open", "--", "--server"],
+        vec!["daemon", "start", "--bogus", "--port"],
+        vec!["daemon", "status", "--port"],
+        vec!["workspace", "create", "-p"],
+        vec!["hub", "run", "--api-key", "private", "--project"],
+        vec!["hub", "unknown", "--api-key"],
+    ] {
+        let proc = binary(home.path(), &argv);
+        assert_eq!(proc.status.code(), Some(2), "{argv:?}");
+        assert!(proc.stdout.is_empty());
+    }
+    assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+}
