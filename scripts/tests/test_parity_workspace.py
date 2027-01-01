@@ -70,7 +70,10 @@ class WorkspaceRelationTests(unittest.TestCase):
         for saved, actual in captures:
             with self.subTest(peer=actual["source"]):
                 self.assertEqual(actual["workspace_seed"], ws.evidence())
-                self.assertEqual(matrix.compare_trace_records(saved["records"][:2], actual["records"][:2])["count"], 0)
+                expected = saved["records"][:2]
+                if saved is self.node:
+                    expected = matrix.node_replay_expected(expected, matrix.DEFAULT_UPSTREAM)
+                self.assertEqual(matrix.compare_trace_records(expected, actual["records"][:2])["count"], 0)
                 self.assertNotRegex(json.dumps(actual), r"/home/ubuntu/|paseo-parity-|127\.0\.0\.1:\d+")
                 # The Rust storage index iterates randomly seeded shards. Keep the
                 # original order in both traces, compare P by ID only on live replay.

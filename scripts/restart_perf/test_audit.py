@@ -191,7 +191,7 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(smoke.keys(), HASHES.keys())
         for case, row in smoke.items():
             if case == "10k":
-                with self.assertRaisesRegex(Failure, "canonical epoch evidence"):
+                with self.assertRaisesRegex(Failure, "raw vs projected contract"):
                     validate(row)
             else:
                 validate(row)
@@ -330,14 +330,29 @@ class RealTrial(unittest.TestCase):
                     validate(dict(original, canonical_epochs=changed))
         with self.assertRaisesRegex(Failure, "canonical epoch"):
             validate(dict(original, canonical_epochs=epochs[:-1]))
-        for key in ("projection_rejection", "restart_projection_rejection"):
-            self.assertEqual(original[key], "INTERNAL_ERROR: projection budget")
+        self.assertEqual(original["projected_tail_items"], [WIDTH, WIDTH])
+        self.assertEqual(original["budget_probe"],
+                         [dict(rejection="INTERNAL_ERROR: projection budget", recovered=WIDTH)] * 2)
+        for key in ("projected_tail_items", "budget_probe"):
             missing = original.copy()
             del missing[key]
-            for broken in (missing, dict(original, **{key: "timeout"})):
-                with self.subTest(key=key, value=broken.get(key)), self.assertRaisesRegex(
-                        Failure, "raw vs projected contract"):
+            for broken in (missing, dict(original, **{key: original[key][:1]})):
+                with self.subTest(key=key), self.assertRaisesRegex(Failure, "raw vs projected contract"):
                     validate(broken)
+        for index in (0, 1):
+            for field, value in ((None, WIDTH - 1), (None, float(WIDTH)), ("rejection", "timeout"),
+                                 ("recovered", WIDTH - 1), ("recovered", float(WIDTH))):
+                changed = deepcopy(original)
+                if field is None:
+                    changed["projected_tail_items"][index] = value
+                else:
+                    changed["budget_probe"][index][field] = value
+                with self.subTest(index=index, field=field), self.assertRaisesRegex(
+                        Failure, "raw vs projected contract"):
+                    validate(changed)
+        for key in ("projection_rejection", "restart_projection_rejection"):
+            with self.assertRaisesRegex(Failure, "raw vs projected contract"):
+                validate(dict(original, **{key: "INTERNAL_ERROR: projection budget"}))
 
     def test_trial_and_rejections(self):
         original = self.trial("1k")

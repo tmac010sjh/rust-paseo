@@ -389,6 +389,51 @@ class ComparisonTests(unittest.TestCase):
             "relay": "changed", "version": "changed",
         })
 
+    def test_node_replay_binds_only_recorded_handshakes_to_independent_host_evidence(self):
+        path = Path(__file__).resolve().parents[1] / "parity/traces/node-project.json"
+        saved = matrix._read_trace(path)
+        original = matrix._json_dump(saved)
+        with patch.object(matrix, "_local_node_kind", return_value="container"), \
+                patch.object(socket, "gethostname", return_value="test-local"):
+            expected = matrix.node_replay_expected(saved, matrix.DEFAULT_UPSTREAM)
+            self.assertEqual(matrix._json_dump(saved), original)
+            for index in (1, 21):
+                info = expected[index]["message"]["message"]["payload"]
+                self.assertEqual((info["hostname"], info["machineKind"]), ("test-local", "container"))
+                for field, wrong in (("hostname", "foreign"), ("machineKind", "desktop"),
+                                     ("machineKind", None), ("permissions", [])):
+                    changed = json.loads(matrix._json_dump(expected))
+                    payload = changed[index]["message"]["message"]["payload"]
+                    if wrong is None:
+                        del payload[field]
+                    else:
+                        payload[field] = wrong
+                    self.assertGreater(matrix.compare_trace_records(expected, changed)["count"], 0)
+            for field in ("hostname", "machineKind"):
+                altered = json.loads(original)
+                altered[1]["message"]["message"]["payload"][field] = "foreign"
+                with self.assertRaises(matrix.MatrixError):
+                    matrix.node_replay_expected(altered, matrix.DEFAULT_UPSTREAM)
+        with patch.object(matrix, "_local_node_kind", return_value=None):
+            aliased = matrix._read_trace(path.with_name("node-hosts.json"))
+            info = matrix.node_replay_expected(aliased, matrix.DEFAULT_UPSTREAM)[1]["message"]["message"]["payload"]
+            self.assertEqual(info["hostname"], "<local-hostname>")
+            self.assertNotIn("machineKind", info)
+        baseline = matrix._read_trace(path.with_name("node-daemon-status.json"))
+        for ip, state in ((None, "unavailable"), ("100.64.0.1", "off")):
+            with patch.object(matrix, "_local_node_kind", return_value="cloud"), \
+                    patch.object(matrix, "_local_node_probe", return_value=ip):
+                local = matrix.node_replay_expected(baseline, matrix.DEFAULT_UPSTREAM)
+                status = local[3]["message"]["message"]["payload"]["tailscale"]
+                self.assertEqual(status, dict(ip=ip, state=state, address=None, disconnectsCurrentConnection=False))
+                self.assertIsNone(baseline[3]["message"]["message"]["payload"]["tailscale"]["ip"])
+        with tempfile.TemporaryDirectory() as tmp:
+            detector = Path(tmp) / "server/dist/server/server/host-machine-kind.js"
+            detector.parent.mkdir(parents=True)
+            detector.write_text("throw new Error()")
+            with self.assertRaises(matrix.MatrixError):
+                matrix._local_node_kind(Path(tmp))
+
     def test_probe_node_starts_real_v021_daemon_in_private_temp_home(self):
         requests_path = Path(__file__).resolve().parents[1] / "parity" / "requests" / "daemon-status.json"
         trace = matrix.capture_node_trace(
@@ -401,8 +446,9 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(trace["rpc_requests"], 1)
         baseline_path = Path(__file__).resolve().parents[1] / "parity" / "traces" / "node-daemon-status.json"
         baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
-        repeated = matrix.compare_trace_records(baseline["records"], trace["records"])
-        self.assertEqual(repeated["status"], "match", json.dumps(repeated["mismatches"], ensure_ascii=False))
+        expected = matrix.node_replay_expected(baseline["records"], matrix.DEFAULT_UPSTREAM)
+        repeated = matrix.compare_trace_records(expected, trace["records"])
+        self.assertEqual(repeated["status"], "match", "isolated Node status replay drift")
         responses = [record["message"]["message"] for record in trace["records"] if record["direction"] == "response"]
         self.assertEqual([message["type"] for message in responses], ["status", "daemon.get_status.response"])
         self.assertEqual(responses[-1]["payload"]["requestId"], "rp5l-status-1")
@@ -754,6 +800,8 @@ class RpcBehaviorTests(unittest.TestCase):
             with self.subTest(side=side):
                 matrix._check_rpc_capture(capture, requests, side)
                 saved = matrix._read_trace(self.base / f"traces/{side}-{suite}.json")
+                if side == "node":
+                    saved = matrix.node_replay_expected(saved, matrix.DEFAULT_UPSTREAM)
                 self.assertEqual(matrix.compare_trace_records(saved[:2], capture["records"][:2])["count"], 0)
                 # All project paths, IDs and transient file times are already aliased.
                 if matrix._json_dump(saved[2:]) != matrix._json_dump(capture["records"][2:]):
@@ -1628,7 +1676,7 @@ class ProjectLifecycleTests(unittest.TestCase):
         requests = matrix._load_json(self.vector)
         capture = matrix.capture_node_trace(matrix.DEFAULT_UPSTREAM, requests, timeout=10)
         matrix._check_rpc_capture(capture, requests, "node")
-        rows = matrix._read_trace(self.node)
+        rows = matrix.node_replay_expected(matrix._read_trace(self.node), matrix.DEFAULT_UPSTREAM)
         self.assertTrue(matrix._json_dump(rows) == matrix._json_dump(capture["records"]),
                         "review project replies, both handshakes and file evidence before updating fixtures")
         self.assertNotRegex(json.dumps(capture), r"/home/ubuntu/|paseo-parity-|127\.0\.0\.1:\d+|prj_[0-9a-f]+|srv_[A-Za-z0-9]")

@@ -1014,8 +1014,6 @@ with tempfile.TemporaryDirectory(dir=os.environ["TMPDIR"]) as tmp:
 
 
 def restart_controls(tree, plan):
-    # A real legacy assertion conflicts with the newer bounded timeline window.
-    # Never turn its failure into a release pass, or accept a different failure.
     name = 'python:scripts/restart_perf/test_audit.py'
     ledger = Ledger()
     register_units(ledger, tree, {name: plan['units'][name]})
@@ -1024,29 +1022,8 @@ def restart_controls(tree, plan):
     row, = data['shards']
     check(row['events'] == row['executed'] == row['expected'] == len(plan['units'][name]) and
           row['extra_events'] == data['skipped'] == 0, 'restart_count_mismatch')
-    if not data['ok']:
-        key = name + '#RealTrial.test_raw_trial_requires_both_projection_rejections'
-        expected = [dict(shard=name, case_id=key, reason='restart_projection_mismatch')]
-        if (data['errors'] != expected or row['exit_code'] != 1 or
-                row['cases'][key] != 'failed' or data['failed'] != 1):
-            print(json.dumps(dict(exit_code=row['exit_code'], errors=data['errors'])), flush=True)
-            raise SmokeError('restart_controls_failed')
-        # Check the actual behavior independently of the historical expectation.
-        probe = '''
-import sys, tempfile
-from pathlib import Path
-from measure import Trial, LOGS, LS, seed
-from fixture import tail
-with tempfile.TemporaryDirectory() as work:
-    trial = Trial(Path(sys.argv[1]), Path(work))
-    seed(trial.home, trial.work, 1, 10000, False)
-    for _ in range(2):
-        with trial.daemon():
-            trial.cli(LS)
-            print(len(tail(trial.cli(LOGS), 0, 10000)))
-'''
-        result = tree.run([*PY, '-c', probe, tree.binary], cwd=tree.root / 'scripts/restart_perf')
-        check(not result.returncode and result.stdout.splitlines() == [b'50', b'50'], 'restart_drift_unconfirmed')
+    check(data['ok'] and data['passed'] == data['total'] and row['exit_code'] == 0,
+          'restart_controls_failed')
     return dict(executed=row['executed'], passed=data['passed'], failed=data['failed'],
                 exit_code=row['exit_code'], first_failure=data['first_failure'])
 
@@ -1922,7 +1899,7 @@ def run_checks():
               len(ledger.plan['rust:paseo-relay:test:node_interop']) >= 2, 'missing_acceptance_family')
         print(json.dumps(dict(positive_controls=counts, audits=len(data['audits']),
                               oracle_checks=oracle_checks, release_evidence=False)), flush=True)
-        print('Checking restart audit events and any historical projection rejection', flush=True)
+        print('Checking restart audit, bounded tails and projection budget rejections', flush=True)
         restart = restart_controls(tree, plan)
         pristine(control_root(tree), sha)
         return dict(verification='passed', sha=sha, scope='infrastructure', release_evidence=False,

@@ -147,6 +147,45 @@ def load_failures(report: dict):
             yield f"ws_{operation}_success_p99_ms={p99:.3f}"
 
 
+# Only these fixed group names can appear in a failed candidate annotation.
+# Case failures and descendant cleanup errors are independent observations.
+FULL_GROUPS = {
+    "python": {
+        "gate": ("scripts/qualification/gate/",),
+        "qualification": ("scripts/qualification/",),
+        "cpu": ("scripts/tests/test_bench_cpu",),
+        "bench": ("scripts/tests/test_bench_",),
+        "parity": ("scripts/tests/test_parity_",),
+        "release": ("scripts/tests/test_release_", "scripts/release_", "scripts/tests/test_auto_deploy_"),
+        "restart": ("scripts/restart_", "scripts/tests/test_restart_"),
+        "cutover": ("tests/test_cutover_",),
+        "coverage": ("scripts/coverage95/",),
+    },
+    "rust": {name: ("paseo-" + name + ":",) for name in
+             ("cli", "daemon", "git", "protocol", "providers", "pty", "relay", "storage")},
+    "scenario": {
+        "providers": ("crates/paseo-providers/",),
+        "cli": ("scripts/cli_", "scripts/completions/", "scripts/shell_"),
+        "sdk": ("scripts/sdk_",),
+        "cutover": ("scripts/cutover_",),
+        "compat": ("scripts/rp-3h-",),
+        "oracle": ("scripts/rp-", "tests/rp-"),
+        "release": ("scripts/release_", "scripts/upgrade_"),
+        "ws": ("scripts/ws_",),
+        "relay": ("scripts/relay_",),
+    },
+}
+
+
+def full_group(shard):
+    family, _, source = shard.partition(":")
+    if family in FULL_GROUPS:
+        for name, prefixes in FULL_GROUPS[family].items():
+            if source.startswith(prefixes):
+                return family + "_" + name
+        return family + "_other"
+
+
 def full_diagnostics(report: dict):
     """Expose counts by reviewed family, never a raw test or shard name."""
     if report.get("ok") is not False:
@@ -159,24 +198,38 @@ def full_diagnostics(report: dict):
                    for row in errors):
                 yield "orphan_family=" + family
     shards = report.get("shards")
-    if not isinstance(shards, list) or report.get("complete") is not True:
+    if not isinstance(errors, list) or not isinstance(shards, list) or report.get("complete") is not True:
         return
-    counts = {}
+    orphans = {row["shard"] for row in errors if isinstance(row, dict)
+               and row.get("reason") == "orphaned_descendant" and isinstance(row.get("shard"), str)}
+    seen = set()
+    counts, groups, cleanup = {}, {}, {}
     for item in shards:
         if not isinstance(item, dict) or not isinstance(item.get("shard"), str):
             return
-        family = item["shard"].partition(":")[0]
+        shard = item["shard"]
+        family = shard.partition(":")[0]
         cases = item.get("cases")
-        if (not isinstance(cases, dict) or type(item.get("expected")) is not int
-                or item["expected"] != len(cases)
+        if (not shard or shard in seen or not isinstance(cases, dict) or not cases
+                or type(item.get("expected")) is not int or item["expected"] != len(cases)
                 or any(state not in ("passed", "skipped", "failed") for state in cases.values())):
             return
-        counts[family] = counts.get(family, 0) + sum(value == "failed" for value in cases.values())
+        seen.add(shard)
+        failures = sum(value == "failed" for value in cases.values())
+        counts[family] = counts.get(family, 0) + failures
+        if group := full_group(shard):
+            if failures:
+                groups[group] = groups.get(group, 0) + failures
+            if shard in orphans:
+                cleanup[group] = cleanup.get(group, 0) + 1
     failed = report.get("failed")
-    if type(failed) is int and 0 < failed == sum(counts.values()) < 2**31:
+    if type(failed) is int and 0 <= failed == sum(counts.values()) < 2**31:
         for family in sorted(FULL_FAMILIES):
             if counts.get(family):
                 yield "failed_" + family + "=" + str(counts[family])
+        for label, values in (("failed_cases", groups), ("orphan_shards", cleanup)):
+            if values:
+                yield label + "=" + ",".join(f"{k}:{v}" for k, v in sorted(values.items()))
 
 
 def summary(suite: str, path: Path, *, identity: dict | None = None) -> str:

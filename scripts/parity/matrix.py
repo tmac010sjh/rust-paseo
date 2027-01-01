@@ -1586,6 +1586,74 @@ def _trace_changes(expected: Any, actual: Any, path: str = "") -> Iterator[dict[
         yield {"path": path, "status": "changed"}
 
 
+def _local_node_probe(upstream: Path, module: str, digest: str, expression: str):
+    # Execute only the reviewed v0.21 modules (Node builtins only), in a
+    # separate process with no access to the daemon's actual reply.
+    detector = (upstream / "server/dist/server/server" / module).read_bytes()
+    if hashlib.sha256(detector).hexdigest() != digest:
+        raise MatrixError("unexpected Node host detector")
+    node = shutil.which("node")
+    if not node:
+        raise MatrixError("missing Node host probe runtime")
+    result = subprocess.run(
+        [node, "--input-type=module"], timeout=5, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        env={"PATH": os.defpath}, check=True,
+        input=detector + f"\nconsole.log(JSON.stringify({expression}));\n".encode(),
+    )
+    return json.loads(result.stdout)
+
+
+def _local_node_kind(upstream: Path) -> str | None:
+    kind = _local_node_probe(upstream, "host-machine-kind.js",
+                             "0699154a0d23abde54aac74385354d7778e2e4e6dcb66b047174e0b82801ed58",
+                             "await detectHostMachineKind()")
+    if kind not in (None, "desktop", "laptop", "mini", "workstation", "board", "cloud", "container", "server"):
+        raise MatrixError("invalid local machine kind")
+    return kind
+
+
+def node_replay_expected(saved: list, upstream: Path) -> list:
+    """Bind recorded Node handshakes to the local host for same-peer replay only."""
+    from copy import deepcopy
+
+    expected = deepcopy(saved)
+    kind = _local_node_kind(upstream)
+    hostname = socket.gethostname()
+    if not hostname.strip():
+        raise MatrixError("missing local hostname")
+    for record in expected:
+        if record.get("direction") != "response":
+            continue
+        message = record["message"]["message"]
+        if message.get("type") == "daemon.get_status.response":
+            # No extra listeners in the isolated daemon. Presence of a local
+            # tailnet address only changes the available, disabled state.
+            status = message["payload"]["tailscale"]
+            if status.get("state") != "unavailable" or "ip" not in status or status["ip"] is not None:
+                raise MatrixError("unreviewed Node network recording")
+            address = _local_node_probe(upstream, "listeners.js",
+                                        "85cc3eeb986e3deaebdfdc7ffe3d60923060837a33dd31a27b3af24235bedd66",
+                                        "inspectTailscaleNetwork().addresses[0] ?? null")
+            if address is not None:
+                status.update(state="off", ip=address)
+            continue
+        if message.get("type") != "status" or message.get("payload", {}).get("status") != "server_info":
+            continue
+        payload = message["payload"]
+        # Some vectors already verify the real local hostname before aliasing.
+        if payload.get("hostname") != hosts.LABEL:
+            recorded = payload.get("hostname")
+            if (not isinstance(recorded, str) or hashlib.sha256(recorded.encode()).hexdigest() !=
+                    "50016cdb4aa577ae4a404808b2cb65645323395f8ba9cf979ef2aabd6733f02f"):
+                raise MatrixError("unreviewed Node recording host")
+            payload["hostname"] = hostname
+        if payload.pop("machineKind", None) != "cloud":
+            raise MatrixError("unreviewed Node recording kind")
+        if kind is not None:
+            payload["machineKind"] = kind
+    return expected
+
+
 def compare_trace_records(upstream_records: Sequence[Mapping[str, Any]], rust_records: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     def comparable(record: Mapping[str, Any]) -> Mapping[str, Any]:
         # Seeded event times are fixed inputs, not daemon clock noise.

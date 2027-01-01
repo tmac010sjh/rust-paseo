@@ -1,8 +1,10 @@
 """Exercise the r110 driver against the official FIFO wrapper, using fake Cargo."""
+import ctypes
 import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import signal
 import subprocess
@@ -37,7 +39,54 @@ class AcceptanceQueueTests(unittest.TestCase):
                 self.assertEqual(subprocess.call(["bash", script, "--status"]), expected)
             self.assertEqual(subprocess.call(["bash", script, "--dev", "--status"]), 125)
 
+    def adopt_driver(self):
+        # The caller is deliberately terminated while the driver is queued.
+        # Own only this fixture's two known grandchildren and check both exits.
+        libc = ctypes.CDLL(None)
+        original = ctypes.c_int()
+        self.assertEqual(libc.prctl(37, ctypes.byref(original), 0, 0, 0), 0)
+        self.assertEqual(libc.prctl(36, 1, 0, 0, 0), 0)
+        self.addCleanup(lambda: self.assertEqual(libc.prctl(36, original.value, 0, 0, 0), 0))
+
+    def queue_children(self, caller, pidfile):
+        children = Path(f"/proc/{caller}/task/{caller}/children")
+        driver = int(pidfile.read_text())
+        self.assertGreater(driver, 1)
+        self.assertEqual(os.getsid(driver), driver)
+        self.assertEqual(os.getpgid(driver), driver)
+        waiters = set(map(int, children.read_text().split()))
+        self.assertIn(driver, waiters)
+        waiters.remove(driver)
+        self.assertEqual(len(waiters), 1)
+        waiter, = waiters
+        self.assertEqual(os.getpgid(waiter), caller)
+        self.assertEqual(Path(f"/proc/{waiter}/cmdline").read_bytes().split(b"\0"), [b"flock", b"9", b""])
+        waiter_fd = os.pidfd_open(waiter)
+        self.addCleanup(os.close, waiter_fd)
+        return driver, waiter_fd
+
+    def reap_waiter(self, fd):
+        # Bash may have reaped its foreground flock before dying. The pidfd
+        # identifies the original waiter even after the PID has been reused.
+        poller = select.poll()
+        poller.register(fd, select.POLLIN)
+        self.assertTrue(poller.poll(3000), "flock did not exit with its caller")
+        try:
+            status = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG)
+        except ChildProcessError:
+            self.assertEqual(poller.poll(0)[0][1] & select.POLLHUP, select.POLLHUP)
+        else:
+            self.assertIsNotNone(status)
+            self.assertEqual((status.si_code, status.si_status), (os.CLD_KILLED, signal.SIGTERM))
+
+    def check_child_exit(self, pid, expected):
+        # waitid with WNOWAIT keeps PID ownership until waitpid consumes it.
+        self.until(lambda: os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT))
+        done, status = os.waitpid(pid, 0)
+        self.assertEqual((done, os.waitstatus_to_exitcode(status)), (pid, expected))
+
     def exercise(self, cargo_rc):
+        self.adopt_driver()
         # The PATH shim queues only inside the managed repository. Use a private
         # queue and a temporary Cargo project here, not a passthrough in /tmp.
         (ROOT / "target").mkdir(exist_ok=True)
@@ -64,7 +113,7 @@ class AcceptanceQueueTests(unittest.TestCase):
             env.update(PATH=str(root) + os.pathsep + env["PATH"], TEST_QUEUE=str(ORACLE))
             env.pop("RUST_PASEO_QUEUE_ACTIVE", None)
             env.pop("RUST_PASEO_QUEUE_BYPASS", None)
-            caller = None
+            caller = driver = waiter_fd = None
             try:
                 with (queue / "slot-0.lock").open("w") as lock:
                     fcntl.flock(lock, fcntl.LOCK_EX)
@@ -78,13 +127,18 @@ class AcceptanceQueueTests(unittest.TestCase):
                                                      stdout=subprocess.DEVNULL), 75)
                     self.assertEqual(subprocess.call(["bash", str(script), "--dev", "--start"],
                                                      env=env), 75)
+                    driver, waiter_fd = self.queue_children(caller.pid, art / "acceptance-r110-driver.pid")
                     os.killpg(caller.pid, signal.SIGTERM)
-                    caller.wait(timeout=3)
+                    self.assertEqual(caller.wait(timeout=3), -signal.SIGTERM)
+                    self.reap_waiter(waiter_fd)
+                    waiter_fd = None
                     subprocess.run(["bash", str(script), "--start"], env=env, check=True,
                                    stdout=subprocess.DEVNULL)
                     self.assertEqual(len(list(queue.glob("waiters/*.json"))), 1)
                 expected = "clippy" if cargo_rc == 0 else "tests"
                 self.until(lambda: (art / f"acceptance-r110-{expected}.exit").exists())
+                self.check_child_exit(driver, cargo_rc)
+                driver = None
                 self.assertEqual(subprocess.call(["bash", str(script), "--status"], env=env,
                                                  stdout=subprocess.DEVNULL), cargo_rc)
                 calls = (root / "calls").read_text().splitlines()
@@ -100,11 +154,15 @@ class AcceptanceQueueTests(unittest.TestCase):
                 if caller and caller.poll() is None:
                     os.killpg(caller.pid, signal.SIGTERM)
                     caller.wait(timeout=3)
-                pidfile = art / "acceptance-r110-driver.pid"
-                if pidfile.exists():
+                if waiter_fd is not None:
+                    self.reap_waiter(waiter_fd)
+                if driver is not None:
+                    # Never signal a PID read from a stale or unverified file.
                     try:
-                        os.killpg(int(pidfile.read_text()), signal.SIGTERM)
-                    except ProcessLookupError:
+                        if not os.waitpid(driver, os.WNOHANG)[0]:
+                            os.killpg(driver, signal.SIGTERM)
+                            self.until(lambda: os.waitpid(driver, os.WNOHANG)[0])
+                    except (ChildProcessError, ProcessLookupError):
                         pass
 
     def until(self, predicate):

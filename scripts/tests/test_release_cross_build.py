@@ -172,9 +172,20 @@ class CrossBuildTests(unittest.TestCase):
 
     def test_one_target_failure_leaves_no_manifest_or_release_directory(self):
         output = self.root / "out" / "release"
-        with mock.patch.object(cross, "queued_build", side_effect=cross.CrossBuildError("target failed")):
+        # Resolve tools locally even on runners without QEMU. Neither tool
+        # may be run in this injected pre-packaging failure.
+        cargo = self.root / "cargo"
+        qemu = self.root / "qemu"
+        for tool in (cargo, qemu):
+            tool.write_text("#!/bin/sh\nexit 97\n")
+            tool.chmod(0o700)
+        with mock.patch.object(cross, "queued_build", side_effect=cross.CrossBuildError("target failed")) as build:
+            with self.assertRaisesRegex(cross.CrossBuildError, "QEMU"):
+                cross.build(self.repo, "HEAD", output, str(cargo), str(self.root / "missing"), timeout=2)
+            build.assert_not_called()
             with self.assertRaisesRegex(cross.CrossBuildError, "target failed"):
-                cross.build(self.repo, "HEAD", output, "cargo", "qemu-x86_64-static", timeout=2)
+                cross.build(self.repo, "HEAD", output, str(cargo), str(qemu), timeout=2)
+            build.assert_called_once()
         self.assertFalse(output.exists())
         self.assertFalse((output.parent / "release-manifest.json").exists())
         self.assertFalse((output.parent / "BUILD_REPORT.json").exists())

@@ -21,7 +21,7 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-sys.path.insert(0, str(ROOT / "scripts/release"))
+sys.path.insert(0, str(ROOT / "scripts/qualification/support"))
 import cross_build
 import compare
 

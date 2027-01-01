@@ -1,5 +1,6 @@
 """Execute each module in a new interpreter with a framework-owned counter."""
 from functools import partial
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -30,7 +31,17 @@ def unsupported_output(output):
 def python_leaf(tree, path):
     with tempfile.TemporaryDirectory(dir=tree.base) as work:
         record = Path(work) / 'events'
-        extra = tree.rust_env() if str(path).startswith('scripts/coverage95/') else {}
+        extra = {}
+        if str(path).startswith('scripts/coverage95/'):
+            extra = tree.rust_env()
+            # Some hosts already have this exact compiler under stable.
+            # Prefer the separately installed coverage toolchain when present.
+            # Tools() still verifies the rustc commit and both LLVM versions.
+            pinned = '1.100.1-' + os.uname().machine + '-unknown-linux-gnu'
+            if (Path(extra['RUSTUP_HOME']) / 'toolchains' / pinned).is_dir():
+                extra['RUSTUP_TOOLCHAIN'] = pinned
+        elif str(path) == 'scripts/tests/test_workspace_artifacts.py':
+            extra = tree.rust_env()
         if str(path).startswith('scripts/restart_perf/'):
             extra.update(RESTART_TEST_CLI=str(tree.binary), RESTART_TEST_SHA256=bundle.sha256(tree.binary))
         cwd = tree.root
@@ -38,19 +49,20 @@ def python_leaf(tree, path):
             # The controller permits only its own mkdtemp children directly
             # below /tmp. Directory search also treats the parent as data.
             extra['TMPDIR'] = '/tmp'
-        if str(path) == 'scripts/tests/test_parity_matrix.py':
-            # Its negative build checks require pristine crates and vendor.
-            # Run in a fresh checkout, redirecting only the Node oracle path.
+        if str(path) in ('scripts/tests/test_parity_matrix.py', 'scripts/qualification/load/test_package.py'):
+            # Relocation edits Rust fixture sources. Both negative build
+            # tests must see the unmodified commit before checking the queue.
             cwd = Path(work) / 'src'
             git(tree.root, 'clone', '-q', '--local', '--no-checkout', '--no-hardlinks', str(tree.root), str(cwd))
             git(cwd, 'checkout', '-q', '--detach', tree.sha)
             pristine(cwd, tree.sha)
-            source = 'scripts/parity/matrix.py'
-            (cwd / source).write_bytes((tree.root / source).read_bytes())
-            (cwd / 'node_modules').symlink_to(tree.current)
-            latest = cwd / 'target/upstream-ref/latest'
-            latest.mkdir(parents=True)
-            (latest / 'node_modules').symlink_to(tree.current)
+            if str(path) == 'scripts/tests/test_parity_matrix.py':
+                source = 'scripts/parity/matrix.py'
+                (cwd / source).write_bytes((tree.root / source).read_bytes())
+                (cwd / 'node_modules').symlink_to(tree.current)
+                latest = cwd / 'target/upstream-ref/latest'
+                latest.mkdir(parents=True)
+                (latest / 'node_modules').symlink_to(tree.current)
         result = tree.run([*PY, FULL / 'python_leaf.py', tree.sha, cwd / path, tree.binary, record],
                           seconds=1200, extra=extra, cwd=cwd, capture=True, capture_stderr=True)
         if not record.is_file():

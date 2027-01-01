@@ -244,6 +244,36 @@ class FailureTests(QualificationFixture):
             self.assertNotIn("failed_product", summary("full", raw))
             self.assertNotIn(private, summary("full", raw))
 
+    def test_full_groups_count_failed_cases_and_orphan_shards_separately(self):
+        private = "private-name"
+        raw = self.root / "report.json"
+
+        def shard(prefix, *states):
+            return dict(shard=prefix + private, expected=len(states),
+                        cases={private + str(i): state for i, state in enumerate(states)})
+
+        passed = shard("rust:paseo-providers:test:", "passed")
+        partial = shard("python:scripts/qualification/gate/", "failed", "passed", "failed")
+        another = shard("python:scripts/qualification/gate/another-", "failed")
+        unknown = shard("scenario:", "failed")
+        orphan = dict(shard=passed["shard"], reason="orphaned_descendant")
+        report = dict(suite="full", complete=True, ok=False, failed=4,
+                      errors=[orphan, orphan, dict(orphan, shard=partial["shard"]), dict(orphan, shard=private)],
+                      shards=[passed, partial, another, unknown])
+        raw.write_text(json.dumps(report))
+        self.assertEqual(summary("full", raw), "failed=4 orphan_family=python orphan_family=rust "
+                         "failed_python=3 failed_scenario=1 failed_cases=python_gate:3,scenario_other:1 "
+                         "orphan_shards=python_gate:1,rust_providers:1 process_errors=orphaned_descendant")
+        raw.write_text(json.dumps(dict(report, failed=0, shards=[passed], errors=[orphan])))
+        self.assertIn("orphan_shards=rust_providers:1", summary("full", raw))
+        for change in (dict(shards=report["shards"] + [passed]), dict(failed=True), dict(failed=3),
+                       dict(complete=False), dict(ok=True), dict(shards=[dict(passed, expected=True)], failed=0)):
+            raw.write_text(json.dumps(report | change))
+            result = summary("full", raw)
+            self.assertNotIn("failed_cases=", result)
+            self.assertNotIn("orphan_shards=", result)
+            self.assertNotIn(private, result)
+
     def test_task_clock_setup_is_hosted_only_and_restores_after_errors(self):
         script = load()["jobs"]["qualify"]["steps"][-2]["run"]
         fragment = script[script.index("initial_paranoid="):script.index("python3 -B scripts/qualification/gate/verify.py preflight")]

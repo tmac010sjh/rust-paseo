@@ -55,17 +55,23 @@ def validate(sample):
               "merged cursor evidence")
     else:
         check("split_anchors" not in sample, "unexpected merged cursor evidence")
+    check("projection_rejection" not in sample and "restart_projection_rejection" not in sample,
+          "raw vs projected contract" if case == "10k" else "logs required")
     if case == "10k":
-        check(sample["reader"] == "ws_canonical" and sample.get("projection_rejection") ==
-              sample.get("restart_projection_rejection") == "INTERNAL_ERROR: projection budget",
+        counts = sample.get("projected_tail_items")
+        probes = sample.get("budget_probe")
+        check(sample["reader"] == "ws_canonical" and counts == [WIDTH, WIDTH]
+              and all(type(n) is int for n in counts)
+              and probes == [dict(rejection="INTERNAL_ERROR: projection budget", recovered=WIDTH)] * 2
+              and all(type(probe["recovered"]) is int for probe in probes),
               "raw vs projected contract")
         epochs = sample.get("canonical_epochs")
         check(epochs == [0, 0, 1, 1, 1, 1] and all(type(value) is int for value in epochs),
               "canonical epoch evidence")
     else:
         check("canonical_epochs" not in sample, "unexpected canonical epoch evidence")
-        check(sample["reader"] == "cli_logs" and "projection_rejection" not in sample
-              and "restart_projection_rejection" not in sample, "logs required")
+        check(sample["reader"] == "cli_logs" and "projected_tail_items" not in sample
+              and "budget_probe" not in sample, "logs required")
     points = sample["points"]
     stages = (*STAGES, "followup")
     check(set(points) == set(stages), "stage coverage")

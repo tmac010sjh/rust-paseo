@@ -10,7 +10,7 @@ import sys
 import tempfile
 from time import monotonic, monotonic_ns
 
-from fixture import CASES, WIDTH, agent, check, listing, page, pages, seed, tail, verify_disk
+from fixture import CASES, STAMP, WIDTH, agent, check, listing, message, page, pages, seed, tail, verify_disk
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -159,7 +159,9 @@ class Trial:
             ids = listing(self.cli(LS), count)
             suffix = read_tail(restarted=False)
             if raw:
-                sample["projection_rejection"] = self.projection_rejection()
+                projected = tail(self.cli(LOGS), 0, rows)
+                check(projected == suffix, "projected tail differs from canonical")
+                sample["projected_tail_items"] = [len(projected)]
             old, anchors, seed_split = asyncio.run(cursor_reads(endpoint, self.home, count, rows, None, projection))
             if raw:
                 record_cursor(old[0], restarted=False)
@@ -185,17 +187,49 @@ class Trial:
                 record_cursor(fresh[0], restarted=True)
             mark("followup")
             if raw:
-                # Keep this additional rejection and recovery probe outside every measured point.
+                # Verify CLI projection and the following canonical read outside the timed window.
                 sample["phase"] = "restart_projection"
-                sample["restart_projection_rejection"] = self.projection_rejection()
+                projected = tail(self.cli(LOGS), 0, rows)
+                check(projected == suffix, "restarted projection differs from canonical")
+                sample["projected_tail_items"].append(len(projected))
                 sample["phase"] = "restart_canonical"
-                check(read_tail(restarted=True) == suffix, "canonical tail changed after projection rejection")
+                check(read_tail(restarted=True) == suffix, "canonical tail changed after projected read")
         check(verify_disk(self.home, count, rows, split) == digest, "disk mismatch")
+        if raw:
+            sample["phase"] = "projection_budget"
+            with tempfile.TemporaryDirectory(dir=self.home.parent) as tmp:
+                sample["budget_probe"] = projection_budget_probe(self.argv[0], Path(tmp))
         if split:
             sample["split_anchors"] = [seed_split, restart_split]
         sample.update(phase="complete", history_sha256=digest, ids=ids, anchors=after,
                       last_id=suffix[-1] if suffix else None, tail_items=len(suffix),
                       stale_resets=sum(cursor is not None for cursor in old))
+
+
+def projection_budget_probe(binary, directory):
+    # Row count alone no longer exhausts the projection cache. Keep each
+    # row below the response ceiling, but exceed 4 MiB of resident turn IDs
+    # even after the small leading row folds. Leave a readable raw suffix.
+    trial = Trial(binary, directory)
+    seed(trial.home, trial.work, 1, 1, False)
+    path = trial.home / "timelines" / f"{agent(0)}.jsonl"
+    rows = 4 + WIDTH
+    with path.open("a") as out:
+        for seq in range(2, rows + 1):
+            row = dict(seq=seq, provider="pi", timestamp=STAMP, item=message(0, seq))
+            if seq <= 4:
+                row["turnId"] = str(seq) * 1_500_000
+            out.write(json.dumps(row, separators=(",", ":")) + "\n")
+    original = path.read_bytes()
+    evidence = []
+    for _ in range(2):
+        with trial.daemon() as (_, _, endpoint):
+            listing(trial.cli(LS), 1)
+            refusal = trial.projection_rejection()
+            ids, _ = asyncio.run(raw_tail(endpoint, trial.home, rows))
+            evidence.append(dict(rejection=refusal, recovered=len(ids)))
+        check(path.read_bytes() == original, "budget probe history changed")
+    return evidence
 
 
 def empty_probe(binary, directory):

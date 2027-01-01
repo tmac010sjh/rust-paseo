@@ -222,6 +222,7 @@ jobs:
             fi
             sudo -n apt-get update
             sudo -n apt-get install -y --no-install-recommends fish zsh
+            rustup toolchain install 1.100.1 --profile minimal --component llvm-tools-preview --no-self-update
             python3 -m venv "$RUNNER_TEMP/full-python"
             export PATH="$RUNNER_TEMP/full-python/bin:$PATH"
             python3 -m pip --isolated install --index-url https://pypi.org/simple --only-binary=:all: -r scripts/qualification/gate/requirements.txt

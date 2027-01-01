@@ -47,7 +47,10 @@ class LabelParityTests(unittest.TestCase):
             with self.subTest(peer=actual["source"]):
                 self.assertEqual(actual["label_seed"], labels.evidence())
                 self.assertEqual(actual["label_disk"], saved["label_disk"])
-                self.assertEqual(matrix.compare_trace_records(saved["records"][:2], actual["records"][:2])["count"], 0)
+                expected = saved["records"][:2]
+                if saved is self.node:
+                    expected = matrix.node_replay_expected(expected, matrix.DEFAULT_UPSTREAM)
+                self.assertEqual(matrix.compare_trace_records(expected, actual["records"][:2])["count"], 0)
                 self.assertTrue(matrix._json_dump(saved["records"][2:]) == matrix._json_dump(actual["records"][2:]),
                                 "review live label reply or push drift")
                 self.assertNotRegex(json.dumps(actual), r"/home/ubuntu/|paseo-parity-|127\.0\.0\.1:\d+")
