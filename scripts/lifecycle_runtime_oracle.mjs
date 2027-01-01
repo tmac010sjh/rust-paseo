@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { writeSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -43,7 +44,27 @@ try {
   const { DaemonClient } = await import(pathToFileURL(join(baseline, 'client/dist/daemon-client.js')));
   const WebSocket = createRequire(join(baseline, 'client/package.json'))('ws');
   const peer = join(home, 'pi');
-  await writeFile(peer, '#!/usr/bin/python3\nimport json,sys\nfor line in sys.stdin:\n m=json.loads(line)\n print(json.dumps({"type":"response","id":m["id"],"success":True,"data":{"sessionId":"offline"}}),flush=True)\n', { mode: 0o700 });
+  // The daemon reconciles get_state against the reserved native session.
+  // Acknowledge the prompt but keep it active until the isolated crash.
+  await writeFile(peer, String.raw`#!/usr/bin/python3
+import json, os, sys, uuid
+from pathlib import Path
+
+session = Path(sys.argv[sys.argv.index("--session") + 1])
+native = str(uuid.uuid4())
+with session.open("a") as output:
+    assert output.tell() == 0
+    print(json.dumps({"type": "session", "version": 3, "id": native, "cwd": os.getcwd()}), file=output)
+
+for line in sys.stdin:
+    message = json.loads(line)
+    kind = message["type"]
+    data = {"sessionId": native} if kind == "get_state" else {}
+    if kind == "prompt":
+        data = {"agentInvoked": True}
+    print(json.dumps({"type": "response", "command": kind, "id": message["id"],
+                      "success": True, "data": data}), flush=True)
+`, { mode: 0o700 });
   let address, token;
   async function start() {
     child = spawn(options.get('--daemon'), ['--home', home, '--listen', '127.0.0.1:0', '--worker-threads', '2', '--pi-binary', peer], {
@@ -120,6 +141,20 @@ try {
   assert.equal(registration.serverId, owner.serverId);
   assert.deepEqual(registration.daemon, owner.process);
   assert.equal(registration.supervisor.processGroup, registration.supervisor.pid);
+  const guardian = registration.supervisor;
+  assert.equal(owner.process.pid, child.pid);
+  assert.equal(guardian.uid, process.getuid());
+  assert.equal(guardian.bootId, owner.process.bootId);
+  assert.ok(Number.isSafeInteger(guardian.pid) && guardian.pid > 1 && guardian.pid !== child.pid);
+  const stat = await readFile(`/proc/${guardian.pid}/stat`, 'utf8');
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  assert.equal(Number(fields[1]), child.pid);
+  assert.equal(Number(fields[2]), guardian.processGroup);
+  assert.equal(fields[19], guardian.startTicks);
+  if (process.env.LIFECYCLE_GUARDIAN_FD !== undefined) {
+    const receipt = `${guardian.pid} ${guardian.startTicks}`;
+    assert.equal(writeSync(Number(process.env.LIFECYCLE_GUARDIAN_FD), receipt), receipt.length);
+  }
   await deadline(client.close());
   client = null;
   await stop('SIGKILL');

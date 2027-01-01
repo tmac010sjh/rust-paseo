@@ -130,7 +130,7 @@ PRODUCT_INPUTS = {
 SUITE_INPUTS = {
     "full": {*(f"{FULL}/{name}.py" for name in (
                  "run", "discover", "reconcile", "ledger", "rust", "product", "runner", "scenarios", "interop",
-                 "line_cases", "matrices", "host_operator", "extension_plan", "adapt", "python_leaf", "sdk_daemon", "browser")),
+                 "line_cases", "matrices", "host_operator", "extension_plan", "adapt", "python_leaf", "sdk_daemon", "lifecycle_peer", "browser")),
              INVENTORY, f"{FULL}/reporter.mjs", f"{FULL}/package.json", f"{FULL}/package-lock.json",
              "scripts/qualification/support/cargo_queue.py",
              "scripts/qualification/support/auto_deploy_preview.py",

@@ -301,7 +301,8 @@ if 'verify-suite-sources' in sys.argv and 'smoke' in sys.argv:
         self.commit()
         for job in ("qualify", "admit", "publish"):
             error = self.audit(self.commands[job].replace(SUITE, "full"), 1)
-            for name in ("full/discover.py", "full/ledger.py", "full/inventory.json", "full/reporter.mjs",
+            for name in ("full/discover.py", "full/ledger.py", "full/lifecycle_peer.py",
+                         "full/inventory.json", "full/reporter.mjs",
                          "full/extension_plan.py", "full/package-lock.json", "scripts/qualification/support/cargo_queue.py",
                          "metrics_contract/alerts.yml", "sdk/rust/Cargo.lock", "sdk/rust/verify.py"):
                 self.assertIn(name, error)

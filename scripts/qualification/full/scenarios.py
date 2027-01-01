@@ -161,6 +161,8 @@ def driver_evidence(tree, path, spec, run):
             output.write_bytes(projection.stdout)
         if path in (host_operator.DELIVERY, host_operator.PROBE):
             command = ['node', host_operator.STAGE / source.name]
+        elif path == 'scripts/lifecycle_runtime_oracle.mjs':
+            command = [*PY, FULL / 'lifecycle_peer.py', path]
         elif source.parent.name in ADAPTED or spec['proof'] == 'read-only':
             command = [*PY, FULL / 'adapt.py', path, tree.debug, tree.base / 'tests']
         else:

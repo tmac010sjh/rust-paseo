@@ -286,6 +286,7 @@
       "scripts/qualification/full/host_operator.py",
       "scripts/qualification/full/interop.py",
       "scripts/qualification/full/ledger.py",
+      "scripts/qualification/full/lifecycle_peer.py",
       "scripts/qualification/full/line_cases.py",
       "scripts/qualification/full/matrices.py",
       "scripts/qualification/full/product.py",
@@ -646,6 +647,10 @@
       "scripts/qualification/full/test_history.py": [
         3,
         "fd98936a7f739c6494226cf21388c89b05cffc27b465853b134551f9dd442574"
+      ],
+      "scripts/qualification/full/test_lifecycle_peer.py": [
+        3,
+        "0d15be30c063a0362a517f760f48641e3a3b43377261a170eef02e5b4acb1412"
       ],
       "scripts/qualification/full/test_reconcile.py": [
         14,

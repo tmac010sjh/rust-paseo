@@ -8,11 +8,15 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
 import { fixture, JsonPeer, WebSocket, closed, sdk, admission, quiet, deadline, root, packages } from './relay_bridge_harness.mjs';
 
 const require = createRequire(join(packages, 'server/package.json'));
 const bcrypt = require('bcryptjs');
+const current = '/home/ubuntu/ws/project/rust-paseo/target/upstream-ref/latest/node_modules/@getpaseo/server';
+assert.equal(createRequire(join(current, 'package.json'))('./package.json').version, '0.21.0');
+const { resolveSessionAdmission } = await import(pathToFileURL(join(current, 'dist/server/server/session-admission-auth.js')));
 const { WSHelloMessageSchema } = await import(pathToFileURL(join(packages, 'protocol/dist/messages.js')).href);
 const { PersistedConfigSchema } = await import(pathToFileURL(join(packages, 'server/dist/server/server/persisted-config.js')).href);
 const password = 'synthetic relay password';
@@ -62,10 +66,15 @@ async function sdkCase(f, name, auth = {}, expected = 'admitted', local = false)
 }
 async function nodeMode(name, passwordHash) {
   const authConfig = { mode: 'nodeCompatible', ...(passwordHash === undefined ? {} : { password: passwordHash }) };
+  stage = name;
   const f = await fixture({ authConfig, protectedOnly: false });
   f.mock.secrets = [password, hash];
   try {
-    const healthy = await JsonPeer.open(f);
+    // Even the control session must obey the transport boundary. Only a
+    // direct credential can keep the intentionally unusable hash case healthy.
+    const healthy = await JsonPeer.open(f, passwordHash === invalidCost
+      ? { local: true }
+      : { token: null, auth: passwordHash ? { kind: 'password', password } : undefined });
     accepted(healthy);
     const inputs = [
       ['no-auth', undefined],
@@ -89,18 +98,32 @@ async function nodeMode(name, passwordHash) {
           resolverThrew = true;
           node = { rejection: 'incorrect_password' };
         }
-        const expected = node.rejection ?? 'admitted';
+        const legacy = node.rejection ?? 'admitted';
+        // v0.21 permits local credentials only on direct connections.
+        // Retain the legacy resolver for every other comparison.
+        let expected;
+        try {
+          const result = await resolveSessionAdmission({
+            passwordHash, localCredential: f.token, credential, allowLocalCredential: transport.local,
+          });
+          expected = result.rejection ?? 'admitted';
+        } catch (error) {
+          if (passwordHash !== invalidCost || credential?.kind !== 'password' || !resolverThrew) throw error;
+          expected = 'incorrect_password';
+        }
+        const remoteLocal = !transport.local && credential?.kind === 'localCredential';
+        assert.equal(expected, remoteLocal ? 'incorrect_password' : legacy);
         const peer = await JsonPeer.open(f, { ...transport, token: null, auth: credential });
         if (expected === 'admitted') { accepted(peer); await project(peer); }
         else {
           assert.equal(peer.initial.type, 'hello.rejected');
           assert.equal(peer.initial.reason, expected);
-          assert.deepEqual(peer.initial.accepts, ['password']);
+          assert.deepEqual(peer.initial.accepts, passwordHash === undefined ? [] : ['password']);
           await closed(peer.ws);
         }
         await peer.close();
         await project(healthy); await f.mock.pong();
-        wireCases.push({ mode: name, transport: transport.name, case: caseName, node: expected, rust: expected, node_resolver_exception_handled_by_websocket_admission: resolverThrew });
+        wireCases.push({ mode: name, transport: transport.name, case: caseName, legacy, node: expected, rust: expected, node_resolver_exception_handled_by_websocket_admission: resolverThrew });
       }
       // The schema check must happen before Node's absent-hash early return.
       for (const [caseName, auth] of [
@@ -119,10 +142,16 @@ async function nodeMode(name, passwordHash) {
       wireCases.push({ mode: name, transport: transport.name, case: 'wrong-version-before-admission', result: 'incompatible_protocol' });
     }
     await sdkCase(f, `${name}-no-auth`, {}, passwordHash === undefined ? 'admitted' : 'password_required');
+    // The invalid-cost fixture cannot have a successful password comparison
+    // to reset the daemon's 5 s backoff. Keep that delay outside the old
+    // SDK's 5 s connection deadline. Each negative case still runs once.
+    if (passwordHash === invalidCost) await delay(5000);
     await sdkCase(f, `${name}-password`, { password }, passwordHash === invalidCost ? 'incorrect_password' : 'admitted');
+    if (passwordHash === invalidCost) await delay(5000);
     await sdkCase(f, `${name}-wrong-password`, { password: 'incorrect synthetic password' }, passwordHash === undefined ? 'admitted' : 'incorrect_password');
-    await sdkCase(f, `${name}-local-credential`, { localCredential: () => f.token });
-    await sdkCase(f, `${name}-wrong-local-credential`, { localCredential: () => 'B'.repeat(43) }, passwordHash === undefined ? 'admitted' : 'incorrect_password');
+    await sdkCase(f, `${name}-local-credential`, { localCredential: () => f.token }, 'incorrect_password');
+    await sdkCase(f, `${name}-direct-credential`, { localCredential: () => f.token }, 'admitted', true);
+    await sdkCase(f, `${name}-wrong-local-credential`, { localCredential: () => 'B'.repeat(43) }, 'incorrect_password');
     await sdkCase(f, `${name}-empty-password`, { password: '' }, passwordHash === undefined ? 'admitted' : 'password_required');
     await sdkCase(f, `${name}-empty-local-credential`, { localCredential: () => '' }, passwordHash === undefined ? 'admitted' : 'password_required');
     await sdkCase(f, `${name}-local-no-auth`, {}, passwordHash === undefined ? 'admitted' : 'password_required', true);
@@ -132,7 +161,9 @@ async function nodeMode(name, passwordHash) {
     await f.mock.reconnect();
     await sdkCase(f, `${name}-no-auth-after-control-reconnect`, {}, passwordHash === undefined ? 'admitted' : 'password_required');
     if (passwordHash !== undefined) {
-      await sdkCase(f, `${name}-authenticated-after-control-reconnect`, passwordHash === hash ? { password } : { localCredential: () => f.token });
+      if (passwordHash === invalidCost) await delay(5000);
+      await sdkCase(f, `${name}-authenticated-after-control-reconnect`, { password },
+        passwordHash === hash ? 'admitted' : 'incorrect_password');
     } else {
       const peer = await JsonPeer.open(f, { token: null, legacyMode: true });
       accepted(peer); await project(peer); await peer.close();
@@ -194,13 +225,13 @@ try {
   await invalidConfig();
   const result = {
     passed: true, scope: 'W3.2 round14 public admission wire and strict SDK compatibility', prd: 'docs/prd/rp-3b-daemon-relay-bridge.md#17',
-    baseline: '@getpaseo/{server,protocol,relay,client} v0.18.2 read only',
+    baseline: 'v0.21.0 admission policy, v0.18.2 resolver, protocol, relay and SDK read only',
     command: 'PASEO_RELAY_DAEMON=<task-target>/release/paseo-daemon node scripts/relay_bridge_admission_oracle.mjs',
     opt_in: 'daemon.auth.mode=nodeCompatible; password hash uses Node daemon.auth.password; missing mode remains strict localCredential',
     network: 'Only ephemeral loopback mock/listeners; private disposable homes; no production relay or 6767',
     wire_cases: wireCases, sdk_cases: sdkCases, configuration_cases: configCases,
     elapsed_ms: +(performance.now() - start).toFixed(3),
-    isolation: 'After each bad hello, a healthy encrypted project.list and control ping/pong still pass; middleware sees no credential/RPC plaintext; SIGTERM reclaims sockets',
+    isolation: 'After each bad hello, a healthy project.list and control ping/pong still pass (direct control session for invalid cost); middleware sees no credential/RPC plaintext; SIGTERM reclaims sockets',
     compatibility: 'Actual strict browser SDK without password or localCredential connects over protected Noise in explicit no-password mode, lists projects, and reconnects after control loss. Raw real Node legacy channel also passes credential-free hello.',
     excluded: ['official UI browser journey', 'production relay', 'full-product 5-minute Provider/PTY mixed load', 'environment password configuration', 'password rotation while running'],
   };
