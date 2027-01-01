@@ -25,7 +25,99 @@ fn command_path(prefix: &[OsString]) -> Option<[&str; 2]> {
     Some(path)
 }
 
+/// The public CLI accepts target selectors even on command families whose
+/// actions are not available locally. Check option scope independently of
+/// action dispatch. A complete invocation must still fail as unsupported.
+fn public_target(path: &[&str], option: &str) -> bool {
+    match path {
+        [
+            "clone" | "attach" | "delete" | "wait" | "start" | "hooks" | "restart" | "reload"
+            | "pair" | "hub" | "schedule" | "heartbeat" | "permit" | "provider" | "usage"
+            | "plugin" | "speech" | "worktree",
+        ] => true,
+        ["daemon", "run"] | ["daemon", "config", "get" | "set" | "unset"] => option == "--home",
+        [
+            "agent",
+            "attach" | "open" | "delete" | "wait" | "mode" | "reload" | "detach" | "update",
+        ]
+        | ["daemon", "reload" | "pair"]
+        | ["hub", "connect" | "status" | "disconnect" | "logout"]
+        | ["hub", "permissions", "list" | "grant" | "revoke"]
+        | [
+            "schedule",
+            "create" | "ls" | "inspect" | "logs" | "pause" | "resume" | "delete" | "run-once"
+            | "update",
+        ]
+        | ["heartbeat", "create" | "update" | "delete"]
+        | ["permit", "ls" | "allow" | "deny"]
+        | ["provider", "ls" | "models" | "diagnostic"]
+        | ["usage", "ls" | "inspect"]
+        | [
+            "plugin",
+            "ls" | "status" | "logs" | "install" | "add" | "update" | "reload" | "enable"
+            | "disable" | "require" | "unrequire" | "remove",
+        ]
+        | ["project", "rename" | "delete"]
+        | ["workspace", "setup" | "create" | "rename"]
+        | ["worktree", "ls" | "create" | "archive"] => matches!(option, "--host" | "--home"),
+        _ => false,
+    }
+}
+
+fn public_operand(argv: &[OsString]) -> Option<&'static str> {
+    let (last, prefix) = argv.get(1..)?.split_last()?;
+    let option = last.to_str()?;
+    let signature = match option {
+        "--host" => "--host <host>",
+        "--home" => "--home <path>",
+        "--format" | "-o" => "-o, --format <format>",
+        _ => return None,
+    };
+    let mut path = Vec::with_capacity(3);
+    let mut words = prefix.iter();
+    while let Some(word) = words.next() {
+        let word = word.to_str()?;
+        if !word.starts_with('-') {
+            if path.len() == 3 {
+                return None;
+            }
+            path.push(word);
+            continue;
+        }
+        // Only consume unambiguous global options. Earlier parser failures,
+        // empty operands, and the argument separator keep their precedence.
+        if path.len() > 1 {
+            return None;
+        }
+        let (name, inline) = word
+            .split_once('=')
+            .map_or((word, None), |(k, v)| (k, Some(v)));
+        match name {
+            "--json" | "--no-color" | "--quiet" | "-q" | "--no-headers" if inline.is_none() => {
+                continue;
+            }
+            "--host" | "--home" | "-o" | "--format" => (),
+            _ => return None,
+        }
+        let value = match inline {
+            Some(value) => value,
+            None => words.next()?.to_str()?,
+        };
+        if value.is_empty()
+            || value.starts_with('-')
+            || (matches!(name, "-o" | "--format")
+                && !matches!(value, "json" | "yaml" | "table" | "cli"))
+        {
+            return None;
+        }
+    }
+    public_target(&path, option).then_some(signature)
+}
+
 pub(super) fn signature(argv: &[OsString], error: &clap::Error) -> Option<&'static str> {
+    if error.kind() == ErrorKind::InvalidSubcommand {
+        return public_operand(argv);
+    }
     if error.kind() != ErrorKind::InvalidValue
         || !matches!(error.get(ContextKind::InvalidValue), Some(ContextValue::String(s)) if s.is_empty())
     {

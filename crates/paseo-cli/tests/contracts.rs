@@ -669,6 +669,19 @@ fn missing_values_follow_the_public_signature_before_discovery() {
     let home = tempfile::tempdir().unwrap();
     for (argv, option) in [
         (vec!["--host"], "--host <host>"),
+        (vec!["clone", "--host"], "--host <host>"),
+        (vec!["--json", "usage", "-o"], "-o, --format <format>"),
+        (vec!["agent", "wait", "--home"], "--home <path>"),
+        (vec!["daemon", "config", "set", "--home"], "--home <path>"),
+        (
+            vec!["hub", "permissions", "grant", "--host"],
+            "--host <host>",
+        ),
+        (vec!["plugin", "add", "--home"], "--home <path>"),
+        (
+            vec!["--home", "provider", "schedule", "ls", "--host"],
+            "--host <host>",
+        ),
         (vec!["-o"], "-o, --format <format>"),
         (
             vec!["--home", "./home", "agent", "ls", "--home"],
@@ -717,6 +730,16 @@ fn missing_value_translation_preserves_other_parser_errors() {
         vec!["--home", "--home"],
         vec!["--", "--format"],
         vec!["not-a-command", "--host"],
+        vec!["agent", "not-a-command", "--host"],
+        vec!["daemon", "config", "set", "--host"],
+        vec!["schedule", "ls", "--format"],
+        vec!["hub", "permissions", "--host"],
+        vec!["plugin", "init", "--home"],
+        vec!["provider", "--unknown", "--host"],
+        vec!["worktree", "--", "--home"],
+        vec!["schedule", "ls", "extra", "--home"],
+        vec!["clone", "--format=", "--home"],
+        vec!["clone", "--home", "complete"],
         vec!["daemon", "restart", "--kill-timeout"],
         vec!["doctor", "--offline", "--home"],
         vec!["agent", "ls", "--format", "--help"],

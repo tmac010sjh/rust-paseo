@@ -38,7 +38,9 @@ def find_daemon(driver, binary, tmp):
                     or not binary.samefile(proc / "exe")):
                 raise ValueError("invalid_owned_daemon")
             return pid, home.parent
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
+            # A short-lived CLI can exit after enumeration, even after
+            # cmdline was opened. No daemon identity has been accepted yet.
             continue
     return None
 

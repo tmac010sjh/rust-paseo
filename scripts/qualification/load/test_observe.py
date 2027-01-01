@@ -73,6 +73,32 @@ def interrupt_fixture(mode):
 
 
 class DescendantTests(unittest.TestCase):
+    def test_candidate_disappearing_during_cmdline_read(self):
+        from unittest.mock import patch
+        import run
+        import observe
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            probe = root / "paseo-rust-probe-test"
+            probe.mkdir()
+            (probe / ".bench-owned").touch()
+            binary = Path(sys.executable)
+            argv = b"\0".join([os.fsencode(binary), b"--home", os.fsencode(probe / "paseo"),
+                               b"daemon", b"start", b"--foreground", b"--listen", b"127.0.0.1:0", b"--json", b""])
+            with patch.object(observe, "children", return_value=[123, os.getpid()]):
+                for error in (FileNotFoundError, ProcessLookupError):
+                    with self.subTest(error=error), patch.object(Path, "read_bytes", side_effect=[error(), argv]):
+                        self.assertEqual(observe.find_daemon(1, binary, root), (os.getpid(), probe))
+                with patch.object(Path, "read_bytes", side_effect=ProcessLookupError):
+                    self.assertIsNone(observe.find_daemon(1, binary, root))
+                with patch.object(Path, "read_bytes", side_effect=PermissionError):
+                    with self.assertRaises(PermissionError):
+                        observe.find_daemon(1, binary, root)
+                with patch.object(Path, "read_bytes", return_value=argv):
+                    with self.assertRaisesRegex(ValueError, "invalid_owned_daemon"):
+                        observe.find_daemon(1, binary, root / "foreign")
+
     def test_live_executable_requires_the_running_inode_and_matching_digest(self):
         import run
         from observe import live_executable
