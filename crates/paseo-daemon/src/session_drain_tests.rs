@@ -95,7 +95,13 @@ async fn ordered_lane_drains_accepted_messages_before_clean_eof() {
     let context = SessionContext::new(out, false);
     let (tx, input) = mpsc::channel(2);
     for id in ["one", "two"] {
-        tx.try_send(json!({"type":"ping","requestId":id})).unwrap();
+        assert!(
+            tx.try_send(OrderedRequest::new(
+                json!({"type":"ping","requestId":id}),
+                None
+            ))
+            .is_ok()
+        );
     }
     drop(tx);
     serve_ordered_requests(

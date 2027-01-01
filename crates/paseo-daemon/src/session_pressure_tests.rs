@@ -159,3 +159,43 @@ async fn overflowing_each_ordered_lane_discards_later_mutation_and_drains_binary
     }
     d.shutdown().await;
 }
+
+#[tokio::test]
+async fn ordered_reply_does_not_leave_queue_depth_until_another_frame_arrives() {
+    let home = tempfile::tempdir().unwrap();
+    let d = SessionDispatcher::open(home.path()).await.unwrap();
+    let metrics = Arc::new(RuntimeMetrics::default());
+    // Other sessions retain their outstanding requests throughout this test.
+    metrics.add_queue_depth(2);
+    let mut c = connection();
+    let (stop, stopping) = watch::channel(false);
+    timeout(Duration::from_secs(5), async {
+        let worker = tokio::spawn(serve_session(
+            c.session,
+            d.clone(),
+            1,
+            stopping,
+            false,
+            Some(metrics.clone()),
+        ));
+        c.output.recv().await.unwrap();
+        for (i, kind) in ["ping", "daemon.clients.list.request"].iter().enumerate() {
+            c.commands
+                .try_send(json!({"type":kind,"requestId":i.to_string(),"observe":false,"includeInternal":true}))
+                .unwrap();
+            let Some(SessionFrame::Json(reply)) = c.output.recv().await else {
+                panic!("missing response");
+            };
+            assert_eq!(reply["payload"]["requestId"], i.to_string());
+            let snapshot = metrics.diagnostics_response().1;
+            assert_eq!(snapshot.runtime.requests.count, (i + 1) as u64);
+            assert_eq!(snapshot.runtime.queue_depth, 2, "{kind}");
+        }
+        stop.send(true).unwrap();
+        worker.await.unwrap();
+        assert_eq!(metrics.diagnostics_response().1.runtime.queue_depth, 2);
+    })
+    .await
+    .unwrap();
+    d.shutdown().await;
+}

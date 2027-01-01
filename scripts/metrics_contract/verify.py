@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shlex
 import shutil
 import signal
@@ -82,25 +83,36 @@ def debug_cli():
 
 def ready(child, home):
     deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
+    # The PID file advertises the bound listener while recovery can still
+    # return 503. Only the foreground callback publishes a ready instance.
+    data = bytearray()
+    while not data.endswith(b"}\n"):
         require(child.poll() is None, "daemon_exited")
-        try:
-            record = json.loads((home / "paseo.pid").read_text())
-        except (FileNotFoundError, json.JSONDecodeError):
-            record = {}
-        if record.get("pid") == child.pid and record.get("listen"):
-            endpoint = f'ws://{record["listen"]}/ws'
-            host, port = local_endpoint(endpoint)  # loopback, never :0 or production
-            require(record["listen"] == f"{host}:{port}", "listen_address")
-            credential = home / "local-credential"
-            meta = credential.lstat()
-            require(stat.S_ISREG(meta.st_mode) and meta.st_size <= 256
-                    and meta.st_uid == os.getuid() and meta.st_mode & 0o077 == 0, "credential_file")
-            token = credential.read_text().strip()
-            require(re.fullmatch(r"[A-Za-z0-9_-]{43}", token), "credential_format")
-            return Probe(child, port, token)
-        time.sleep(0.02)
-    raise ContractError("startup_timeout")
+        left = deadline - time.monotonic()
+        require(left > 0 and select.select([child.stdout], [], [], left)[0], "startup_timeout")
+        chunk = os.read(child.stdout.fileno(), 4096)
+        require(chunk and len(data) + len(chunk) <= 65536, "startup_output")
+        data.extend(chunk)
+    try:
+        started = json.loads(data)
+        record = json.loads((home / "paseo.pid").read_text())
+    except (OSError, ValueError, RecursionError):
+        raise ContractError("startup_output") from None
+    require(isinstance(started, dict) and isinstance(record, dict)
+            and started.get("action") == "started" and started.get("home") == str(home)
+            and started.get("pid") == record.get("pid") == child.pid
+            and isinstance(started.get("listen"), str)
+            and started["listen"] == record.get("listen"), "startup_identity")
+    endpoint = f'ws://{record["listen"]}/ws'
+    host, port = local_endpoint(endpoint)  # loopback, never :0 or production
+    require(record["listen"] == f"{host}:{port}", "listen_address")
+    credential = home / "local-credential"
+    meta = credential.lstat()
+    require(stat.S_ISREG(meta.st_mode) and meta.st_size <= 256
+            and meta.st_uid == os.getuid() and meta.st_mode & 0o077 == 0, "credential_file")
+    token = credential.read_text().strip()
+    require(re.fullmatch(r"[A-Za-z0-9_-]{43}", token), "credential_format")
+    return Probe(child, port, token)
 
 
 @contextmanager
@@ -108,11 +120,12 @@ def daemon(binary, home):
     env = {"HOME": str(home), "TMPDIR": str(home), "PATH": "/usr/bin:/bin"}
     child = subprocess.Popen(
         [binary, "--home", home, "daemon", "start", "--foreground", "--listen", "127.0.0.1:0", "--json"],
-        cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cwd=home, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     try:
         yield ready(child, home)
         require(child.poll() is None, "unexpected_exit")
     finally:
+        child.stdout.close()
         if child.poll() is None:
             child.terminate()
         try:

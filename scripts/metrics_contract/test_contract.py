@@ -1,9 +1,12 @@
 """Offline contract mutations. Run directly, or via verify.py before live checks."""
 
 import json
+import os
+import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 
@@ -55,6 +58,31 @@ def diagnostics():
 
 
 class ContractTests(unittest.TestCase):
+    def test_pid_publication_alone_does_not_prove_foreground_readiness(self):
+        from verify import ready
+
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            record = {"pid": 314, "listen": "127.0.0.1:12345"}
+            (home / "paseo.pid").write_text(json.dumps(record))
+            key = home / "local-credential"
+            key.touch(mode=0o600)
+            key.write_text("a" * 43)
+            started = dict(record, action="started", home=folder)
+            for change in (None, {}, {"action": "already_running"}, {"pid": 315},
+                           {"home": folder + "2"}, {"listen": "127.0.0.1:12346"}):
+                read, write = os.pipe()
+                with os.fdopen(read, "rb") as output:
+                    with os.fdopen(write, "w") as writer:
+                        if change is not None:
+                            print(json.dumps(started | change, indent=2), file=writer)
+                    child = SimpleNamespace(pid=314, poll=lambda: None, stdout=output)
+                    if change == {}:
+                        self.assertEqual(ready(child, home).port, 12345)
+                    else:
+                        with self.assertRaises(ContractError):
+                            ready(child, home)
+
     def test_both_histograms_and_optional_process(self):
         d, m = diagnostics(), parse_prometheus(exposition())
         check_window(d, m, d)

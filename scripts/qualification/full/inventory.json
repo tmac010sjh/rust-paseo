@@ -627,8 +627,8 @@
         "e2978f0794a121de2dbe7ef08014dc643ac550737c0d4edd9b737f62377068a0"
       ],
       "scripts/metrics_contract/test_contract.py": [
-        9,
-        "a2456621152372d55b05dfc3eea0704c574751b3301280d4fe100f4f9b9ab046"
+        10,
+        "cf73278bce044d37b34085dd7edfe58df476e700726eab4caaba3db29b9f703d"
       ],
       "scripts/metrics_gaps/test_replay.py": [
         11,
@@ -3040,5 +3040,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "c40b397283b23b17668172a06fd695d88bb5d37f58dea7d3ec082169c83aeb17"
+  "rust_declarations": "7dc4009996e4121fb9b89451bfddee90158d1591ba6e80dbb1be738013427af3"
 }

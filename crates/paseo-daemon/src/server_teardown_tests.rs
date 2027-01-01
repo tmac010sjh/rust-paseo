@@ -62,11 +62,17 @@ async fn full_ordered_reply_channel_stops_dispatch_and_discards_later_mutations(
     let ctx = SessionContext::new(out, false);
     let metrics = Arc::new(RuntimeMetrics::default());
     let (tx, input) = mpsc::channel(2);
-    tx.try_send(json!({"type":"ping","requestId":"full"}))
-        .unwrap();
-    tx.try_send(json!({"type":"agent.create.request","requestId":"skipped",
-        "config":{"provider":"pi","cwd":home.path()}}))
-        .unwrap();
+    for message in [
+        json!({"type":"ping","requestId":"full"}),
+        json!({"type":"agent.create.request","requestId":"skipped",
+            "config":{"provider":"pi","cwd":home.path()}}),
+    ] {
+        assert!(
+            tx.try_send(OrderedRequest::new(message, Some(&metrics)))
+                .is_ok()
+        );
+    }
+    assert_eq!(metrics.diagnostics_response().1.runtime.queue_depth, 2);
     serve_ordered_requests(
         input,
         d.clone(),
@@ -76,6 +82,7 @@ async fn full_ordered_reply_channel_stops_dispatch_and_discards_later_mutations(
     )
     .await;
     assert!(tx.is_closed());
+    assert_eq!(metrics.diagnostics_response().1.runtime.queue_depth, 0);
     assert!(*ctx.stopping.borrow());
     assert_eq!(metrics.diagnostics_response().1.runtime.requests.count, 1);
     assert!(d.storage().agents.list_all().is_empty());

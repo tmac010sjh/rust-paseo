@@ -360,6 +360,55 @@ impl Drop for SessionServer {
     }
 }
 
+// Regular and binary requests occupy a slot until the session reaps the
+// task. Disconnect detaches outstanding mutations from this queue.
+struct SessionSlots<'a> {
+    metrics: Option<&'a RuntimeMetrics>,
+    occupied: u64,
+}
+
+impl SessionSlots<'_> {
+    fn acquire(&mut self) {
+        self.occupied += 1;
+        if let Some(metrics) = self.metrics {
+            metrics.add_queue_depth(1);
+        }
+    }
+
+    fn release(&mut self) {
+        self.occupied -= 1;
+        if let Some(metrics) = self.metrics {
+            metrics.remove_queue_depth(1);
+        }
+    }
+}
+
+impl Drop for SessionSlots<'_> {
+    fn drop(&mut self) {
+        if self.occupied != 0
+            && let Some(metrics) = self.metrics
+        {
+            metrics.remove_queue_depth(self.occupied);
+        }
+    }
+}
+
+// Ordered workers dequeue independently of the session's select loop.
+// Tie the count to each waiting message, including a rejected or discarded one.
+struct OrderedRequest {
+    message: serde_json::Value,
+    _queued: Option<crate::lifecycle::metrics::ActivityGuard>,
+}
+
+impl OrderedRequest {
+    fn new(message: serde_json::Value, metrics: Option<&Arc<RuntimeMetrics>>) -> Self {
+        Self {
+            message,
+            _queued: metrics.map(RuntimeMetrics::queued_request),
+        }
+    }
+}
+
 async fn serve_session(
     mut session: LocalSession,
     dispatcher: Arc<SessionDispatcher>,
@@ -489,22 +538,11 @@ async fn serve_session(
     // One in-flight binary operation preserves Input/Resize order for this
     // connection. Its backpressure never blocks JSON RPC or socket heartbeats.
     let mut binary_requests = JoinSet::new();
-    let mut previous_queue_depth = 0u64;
+    let mut slots = SessionSlots {
+        metrics: metrics.as_deref(),
+        occupied: 0,
+    };
     loop {
-        if let Some(metrics) = &metrics {
-            let queued = requests
-                .len()
-                .saturating_add(terminal_input.max_capacity() - terminal_input.capacity())
-                .saturating_add(diff_input.max_capacity() - diff_input.capacity())
-                .saturating_add(events_input.max_capacity() - events_input.capacity())
-                .saturating_add(binary_requests.len()) as u64;
-            if queued > previous_queue_depth {
-                metrics.add_queue_depth(queued - previous_queue_depth);
-            } else if queued < previous_queue_depth {
-                metrics.remove_queue_depth(previous_queue_depth - queued);
-            }
-            previous_queue_depth = queued;
-        }
         if revoked.borrow().is_some() {
             break;
         }
@@ -523,11 +561,13 @@ async fn serve_session(
             _ = session.outbound.wait_overloaded() => break,
             Some(_) = ordered_requests.join_next() => break,
             Some(result) = binary_requests.join_next(), if !binary_requests.is_empty() => {
+                slots.release();
                 if !matches!(result, Ok(Ok(Ok(())))) { break; }
             }
             frame = session.binary_inbound.recv(), if binary_requests.is_empty() => match frame {
                 Some(frame) => {
                     let streams = context.terminals.clone();
+                    slots.acquire();
                     binary_requests.spawn(async move {
                         timeout(Duration::from_secs(2), streams.binary_input(&frame)).await
                     });
@@ -535,6 +575,7 @@ async fn serve_session(
                 None => break,
             },
             Some(response) = requests.join_next(), if !requests.is_empty() => {
+                slots.release();
                 match response {
                     Ok(Some(response)) => {
                         if session.outbound.try_send(response).is_err() { break; }
@@ -547,20 +588,21 @@ async fn serve_session(
             request = session.inbound.recv(), if requests.len() < request_limit => match request {
                 Some(request) => {
                     if matches!(request["type"].as_str(), Some("subscribe_terminal_request" | "unsubscribe_terminal_request" | "subscribe_terminals_request" | "unsubscribe_terminals_request" | "terminal_input")) {
-                        if terminal_input.try_send(request).is_err() { break; }
+                        if terminal_input.try_send(OrderedRequest::new(request, metrics.as_ref())).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("subscribe_checkout_diff_request" | "unsubscribe_checkout_diff_request")) {
-                        if diff_input.try_send(request).is_err() { break; }
+                        if diff_input.try_send(OrderedRequest::new(request, metrics.as_ref())).is_err() { break; }
                     } else if matches!(request["type"].as_str(), Some("session.events.set_subscription.request" | "subscription.release.request" | "daemon.clients.list.request"))
                         || (!owned && crate::dispatch::is_directory_subscription(&request))
                     {
                         // Legacy clients can replace or release a known directory
                         // ID before its snapshot arrives. Use the release lane so
                         // a late bootstrap cannot resurrect the old subscription.
-                        if events_input.try_send(request).is_err() { break; }
+                        if events_input.try_send(OrderedRequest::new(request, metrics.as_ref())).is_err() { break; }
                     } else {
                         let dispatcher = dispatcher.clone();
                         let context = context.clone();
                         let metrics = metrics.clone();
+                        slots.acquire();
                         requests.spawn(async move {
                             let started = std::time::Instant::now();
                             let response = dispatcher.dispatch_session(request, &context).await;
@@ -577,9 +619,7 @@ async fn serve_session(
     }
     // Disconnect does not cancel an accepted multi-step mutation. The owning
     // server gives all session tasks a bounded grace period during shutdown.
-    if let Some(metrics) = &metrics {
-        metrics.remove_queue_depth(previous_queue_depth);
-    }
+    drop(slots);
     context.shutdown();
     drop(terminal_input);
     drop(diff_input);
@@ -630,13 +670,18 @@ async fn password_status_changed(changes: &mut Option<watch::Receiver<u64>>) {
 }
 
 async fn serve_ordered_requests(
-    mut inbound: mpsc::Receiver<serde_json::Value>,
+    mut inbound: mpsc::Receiver<OrderedRequest>,
     dispatcher: Arc<SessionDispatcher>,
     context: Arc<crate::session_context::SessionContext>,
     deadline: Duration,
     metrics: Option<Arc<RuntimeMetrics>>,
 ) {
-    while let Some(request) = inbound.recv().await {
+    while let Some(OrderedRequest {
+        message: request,
+        _queued,
+    }) = inbound.recv().await
+    {
+        drop(_queued);
         let started = std::time::Instant::now();
         let result = timeout(deadline, dispatcher.dispatch_session(request, &context)).await;
         if let Some(metrics) = &metrics {

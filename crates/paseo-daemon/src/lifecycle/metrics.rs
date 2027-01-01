@@ -191,6 +191,10 @@ impl RuntimeMetrics {
         self.activity(ActivityKind::ProviderProcess)
     }
 
+    pub(crate) fn queued_request(self: &Arc<Self>) -> ActivityGuard {
+        self.activity(ActivityKind::QueuedRequest)
+    }
+
     fn activity(self: &Arc<Self>, kind: ActivityKind) -> ActivityGuard {
         self.activity_counter(kind).fetch_add(1, Ordering::Relaxed);
         ActivityGuard {
@@ -201,6 +205,7 @@ impl RuntimeMetrics {
 
     fn activity_counter(&self, kind: ActivityKind) -> &AtomicU64 {
         match kind {
+            ActivityKind::QueuedRequest => &self.queue_depth,
             ActivityKind::Session => &self.sessions,
             ActivityKind::Connection => &self.connections,
             ActivityKind::ProviderProcess => &self.provider_processes,
@@ -414,6 +419,7 @@ fn saturating_add(counter: &AtomicU64, count: u64) {
 
 #[derive(Clone, Copy)]
 enum ActivityKind {
+    QueuedRequest,
     Session,
     Connection,
     ProviderProcess,
