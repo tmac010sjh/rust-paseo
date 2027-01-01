@@ -20,7 +20,8 @@ from oracle import isolated_env
 AGENT_ID = 'abcdeff0-0000-4000-8000-00000000000'
 FUTURE = '2099-01-01T00:00:00Z'
 COLUMNS = {
-    'agent': ('id', [('ID', 'shortId'), ('NAME', 'name'), ('PROVIDER', 'provider'), ('THINKING', 'thinking'),
+    # Quiet output uses the same seven characters as the ID column, even on collisions.
+    'agent': ('shortId', [('ID', 'shortId'), ('NAME', 'name'), ('PROVIDER', 'provider'), ('THINKING', 'thinking'),
                      ('STATUS', 'status'), ('CWD', 'cwd'), ('CREATED', 'created')]),
     'project': ('projectId', [('PROJECT ID', 'projectId'), ('NAME', 'name'), ('KIND', 'kind'), ('PATH', 'path')]),
     'workspace': ('workspaceId', [('WORKSPACE ID', 'workspaceId'), ('PROJECT', 'project'), ('NAME', 'name'),

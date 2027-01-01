@@ -147,15 +147,19 @@ pub fn list_fetch_options(args: &ListArgs) -> Result<Value, CliError> {
         filter.insert("includeBackground".into(), json!(true));
     }
     if !args.label.is_empty() {
-        filter.insert(
-            "labels".into(),
-            json!(
-                args.label
-                    .iter()
-                    .map(|(k, v)| (k.clone(), json!(v)))
-                    .collect::<Map<String, Value>>()
-            ),
-        );
+        let mut labels = Map::new();
+        for label in &args.label {
+            let Some((key, value)) = label.split_once('=').filter(|(k, _)| !k.trim().is_empty())
+            else {
+                return Err(CliError {
+                    code: "INVALID_LABEL".into(),
+                    message: format!("Invalid label format: {label}"),
+                    details: Some("Labels must include a non-empty key in key=value format".into()),
+                });
+            };
+            labels.insert(key.to_owned(), json!(value));
+        }
+        filter.insert("labels".into(), Value::Object(labels));
     }
     if let Some(thinking) = &args.thinking {
         if thinking.trim().is_empty() {
@@ -178,14 +182,19 @@ pub fn list_summary(
     now_ms: i64,
     user_home: &str,
 ) -> Value {
-    let labels: std::collections::BTreeMap<_, _> = args.label.iter().cloned().collect();
+    // list_fetch_options validates labels before any connection is opened.
+    let labels: std::collections::BTreeMap<_, _> = args
+        .label
+        .iter()
+        .filter_map(|s| s.split_once('='))
+        .collect();
     let mut agents: Vec<_> = agents
         .iter()
         .filter(|agent| {
             (args.all || agent.archived_at.is_none())
                 && labels
                     .iter()
-                    .all(|(k, v)| agent.labels.get(k).and_then(Value::as_str) == Some(v))
+                    .all(|(k, v)| agent.labels.get(*k).and_then(Value::as_str) == Some(*v))
         })
         .collect();
     fn rank(status: &str) -> u16 {

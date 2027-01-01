@@ -1,5 +1,5 @@
 //! Commander-style help and syntax errors for supported command groups.
-use std::{ffi::OsString, process::ExitCode};
+use std::{ffi::OsString, io::Write, process::ExitCode};
 
 const HOST: &str = "Explicit daemon endpoint: host:port, TCP, socket, SSH, or pairing URL (default: local home). For TLS, use wss://host:port.";
 const PROJECTS: &[(&str, &str)] = &[
@@ -473,10 +473,21 @@ pub(super) fn diagnostic(argv: &[OsString], error: &clap::Error) -> Option<ExitC
             let before_help = rest.split(|w| matches!(*w, "--help" | "-h")).next()?;
             let (action, conflict) = diagnostic_args(before_help);
             let conflict = diagnostic_args(root).1.or(conflict);
-            if group == "project" {
+            if matches!(group, "project" | "onboard") {
                 if let Some(flag) = conflict {
                     eprintln!("Error: Conflicting duplicate {flag} selectors.");
                     return Some(ExitCode::FAILURE);
+                }
+                if group == "onboard" {
+                    if std::io::stdout()
+                        .lock()
+                        .write_all(paseo_cli::onboard::HELP.as_bytes())
+                        .is_err()
+                    {
+                        let _ = writeln!(std::io::stderr().lock(), "Error: Cannot write output");
+                        return Some(ExitCode::FAILURE);
+                    }
+                    return Some(ExitCode::SUCCESS);
                 }
                 return help(group, action);
             }

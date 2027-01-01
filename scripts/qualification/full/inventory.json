@@ -734,8 +734,8 @@
         "5176db3169122bc4978505bfe85710e8029024e1d3ae3dba743fd975088f6ce3"
       ],
       "scripts/product_cases/extensions/test_candidate_regressions.py": [
-        3,
-        "b944382992cf0039f365815c97a3328371e140cc074bc4839aba4f5c42b58dd1"
+        4,
+        "401bff3b77f137290aa92917b093d9bcf8d2ebb044992d42d8f5452453fa47b8"
       ],
       "scripts/product_cases/extensions/test_claims.py": [
         5,

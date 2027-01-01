@@ -57,20 +57,55 @@ fn onboard(home: &Home) -> (Output, Value) {
 #[test]
 fn onboard_help_matches_the_official_cli_0182_oracle() {
     let home = Home::new();
-    let output = Command::new(env!("CARGO_BIN_EXE_rust-paseo"))
-        .env_clear()
-        .env("HOME", home.path())
-        .env("XDG_CONFIG_HOME", home.path().join(".config"))
-        .current_dir(home.path())
-        .args(["onboard", "--help"])
-        .output()
-        .expect("run isolated help command");
-    assert!(output.status.success());
-    assert_eq!(output.stderr, b"");
-    assert_eq!(
-        String::from_utf8(output.stdout).unwrap(),
-        paseo_cli::onboard::HELP
-    );
+    let run = |args: &[&str], raw: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rust-paseo"));
+        command
+            .env_clear()
+            .env("HOME", home.path())
+            .env("XDG_CONFIG_HOME", home.path().join(".config"))
+            .current_dir(home.path());
+        if raw {
+            command.env("RUST_PASEO_HELP_STYLE", "clap");
+        }
+        command
+            .args(args)
+            .output()
+            .expect("run isolated help command")
+    };
+    let expected = paseo_cli::onboard::HELP.as_bytes();
+    for args in [
+        &["onboard", "--help"][..],
+        &["--home", "./new", "onboard", "-h"],
+        &["--host=unreachable.invalid", "onboard", "--help"],
+        &["--host", "onboard", "--json", "onboard", "-h"],
+    ] {
+        let output = run(args, false);
+        assert!(output.status.success(), "{args:?}");
+        assert!(output.stderr.is_empty());
+        assert_eq!(output.stdout, expected, "{args:?}");
+    }
+    for args in [
+        &["onboard", "--", "--help"][..],
+        &["onboard", "--unknown", "-h"],
+        &["--unknown", "onboard", "--help"],
+    ] {
+        let output = run(args, false);
+        assert!(!output.status.success(), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+    }
+    for output in [
+        run(&["--home", "onboard", "-h"], false),
+        run(&["onboard", "--help"], true),
+    ] {
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert_ne!(output.stdout, expected);
+        assert!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .contains("Usage: rust-paseo")
+        );
+    }
     assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
 }
 

@@ -1,4 +1,4 @@
-//! Render missing option operands in the public CLI dialect. The typed
+//! Render rejected arguments in the public CLI dialect. The typed
 //! parser remains responsible for deciding that this invocation is invalid.
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use std::ffi::OsString;
@@ -376,4 +376,100 @@ pub(super) fn required(argv: &[OsString], error: &clap::Error) -> Option<&'stati
         "workspace" if lacks("<ID>") => Some("missing required argument 'workspace-id'"),
         _ => None,
     }
+}
+
+// Keep values from other options (especially connection selectors) out of
+// diagnostics. Only an enum-like identifier is suitable for display.
+fn identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
+fn invalid_choice(option: &str, value: &str, choices: &str) -> String {
+    let value = if identifier(value) {
+        value
+    } else {
+        "<redacted>"
+    };
+    format!("option '{option}' argument '{value}' is invalid. Allowed choices are {choices}.")
+}
+
+pub(super) fn rejection(argv: &[OsString], error: &clap::Error) -> Option<String> {
+    let args = argv.get(1..)?;
+    if error.kind() == ErrorKind::InvalidValue {
+        let ContextValue::String(option) = error.get(ContextKind::InvalidArg)? else {
+            return None;
+        };
+        let ContextValue::String(value) = error.get(ContextKind::InvalidValue)? else {
+            return None;
+        };
+        // The typed send parser identifies the rejected operand even after
+        // a prompt or ID. Missing values are handled by signature first.
+        // Clap can validate the leaf before validating root options. Require
+        // a valid path through send, excluding selectors whose value is send.
+        if option.split_whitespace().next() == Some("--behavior")
+            && !value.is_empty()
+            && args
+                .iter()
+                .enumerate()
+                .take_while(|(_, word)| *word != "--")
+                .any(|(i, word)| {
+                    word == "send"
+                        && matches!(
+                            public_path(&args[..=i], true).as_deref(),
+                            Some(["send"] | ["agent", "send"])
+                        )
+                })
+        {
+            return Some(invalid_choice(
+                "--behavior <behavior>",
+                value,
+                "queue, steer, interrupt",
+            ));
+        }
+        return None;
+    }
+
+    let (last, prefix) = args.split_last()?;
+    let last = last.to_str()?;
+    match error.kind() {
+        ErrorKind::InvalidSubcommand => {
+            // clone has no local action. Diagnose a single invalid protocol
+            // only after checking that everything before it is unambiguous.
+            let protocol = if let Some(value) = last.strip_prefix("--protocol=") {
+                Some((prefix, value))
+            } else if let Some((flag, before)) = prefix.split_last()
+                && flag == "--protocol"
+            {
+                Some((before, last))
+            } else {
+                None
+            };
+            if let Some((before, value)) = protocol
+                && public_path(before, true)?.as_slice() == ["clone"]
+                && !value.is_empty()
+                && !value.starts_with('-')
+                && !matches!(value, "https" | "ssh")
+            {
+                return Some(invalid_choice("--protocol <protocol>", value, "https, ssh"));
+            }
+            if identifier(last)
+                && !last.starts_with('-')
+                && !public_target(&[last], "--home")
+                && public_path(prefix, false)?.is_empty()
+            {
+                return Some(format!("unknown command '{last}'"));
+            }
+        }
+        ErrorKind::UnknownArgument if public_path(prefix, false)?.is_empty() => {
+            let name = last.strip_prefix("--")?.split('=').next()?;
+            if identifier(name) && !name.starts_with('-') {
+                return Some(format!("unknown option '--{name}'"));
+            }
+        }
+        _ => (),
+    }
+    None
 }

@@ -498,8 +498,19 @@ pub async fn execute(
         Command::Run(a) => a.output_schema.as_deref().map(Schema::load).transpose()?,
         _ => None,
     };
-    let mut client = if matches!(&command, Command::Terminal { .. } | Command::Script { .. }) {
-        Client::connect_terminal(&target, auth_home).await?
+    let mut client = if matches!(
+        &command,
+        Command::Terminal { .. }
+            | Command::Script { .. }
+            | Command::Ls(_)
+            | Command::Project {
+                command: ProjectCommand::Ls
+            }
+            | Command::Workspace {
+                command: WorkspaceCommand::Ls { .. }
+            }
+    ) {
+        Client::connect_with_local_identity(&target, auth_home).await?
     } else if matches!(&command, Command::Inspect(_)) {
         Client::connect_inspect(&target, auth_home).await?
     } else {
@@ -523,7 +534,7 @@ pub async fn execute(
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter_map(|v| v["id"].as_str().map(str::to_owned))
+                .filter_map(|v| v["shortId"].as_str().map(str::to_owned))
                 .collect();
             data_output(
                 data,
@@ -706,6 +717,9 @@ pub async fn execute(
             }
             ProjectCommand::Ls => {
                 let projects = project_list(&mut client).await?;
+                if projects.is_empty() && global.effective_format() == Format::Table {
+                    return Ok(());
+                }
                 data_output(
                     json!(
                         projects

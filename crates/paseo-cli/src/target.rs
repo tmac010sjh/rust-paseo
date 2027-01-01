@@ -30,7 +30,9 @@ pub fn resolve(
     env: &TargetEnvironment<'_>,
     local_only: bool,
 ) -> Result<DaemonTarget, CliError> {
-    let home = unique(&args.home, "home")?;
+    // Path equality collapses trailing separators and dot components.
+    // Duplicate selectors must agree before any path normalization.
+    let home = unique(args.home.iter().map(|path| path.as_os_str()), "home")?.map(Path::new);
     let host = unique(&args.host, "host")?;
     if home.is_some_and(|p| p.as_os_str().is_empty()) || host.is_some_and(|s| s.trim().is_empty()) {
         return Err(CliError::new(
@@ -80,9 +82,13 @@ pub fn resolve(
     })
 }
 
-fn unique<'a, T: PartialEq>(values: &'a [T], selector: &str) -> Result<Option<&'a T>, CliError> {
-    let first = values.first();
-    if values.iter().any(|v| Some(v) != first) {
+fn unique<'a, T: PartialEq + ?Sized + 'a>(
+    values: impl IntoIterator<Item = &'a T>,
+    selector: &str,
+) -> Result<Option<&'a T>, CliError> {
+    let mut values = values.into_iter();
+    let first = values.next();
+    if values.any(|v| Some(v) != first) {
         return Err(ambiguous(&format!(
             "Conflicting duplicate --{selector} selectors."
         )));

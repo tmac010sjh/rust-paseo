@@ -278,7 +278,25 @@ async fn supervisor_loop_over_unix_and_ws_with_real_provider_processes() {
         .output()
         .unwrap();
     assert!(quiet.status.success());
-    assert_eq!(String::from_utf8(quiet.stdout).unwrap().lines().count(), 3);
+    let actual = String::from_utf8(quiet.stdout).unwrap();
+    let ids: Vec<_> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let id = row["id"].as_str().unwrap();
+            assert!(id.len() > 7);
+            assert_eq!(row["shortId"], &id[..7]);
+            &id[..7]
+        })
+        .collect();
+    assert_eq!(actual.lines().collect::<Vec<_>>(), ids);
+    let nested = f
+        .command(&["agent", "ls", "--all", "-q", "--json"])
+        .output()
+        .unwrap();
+    assert!(nested.status.success() && nested.stderr.is_empty());
+    assert_eq!(nested.stdout, actual.as_bytes());
     assert_eq!(f.invoke(&["ls", "--json"]), json!([]));
     // Explicit WS uses a password only when supplied. A local credential is sent
     // only after the selected home publishes this very endpoint.
@@ -595,6 +613,24 @@ async fn cli_forwards_unblocked_daemon_capabilities_end_to_end() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn project_create_uses_local_cwd_and_rename_preserves_identity() {
     let f = Fixture::new().await;
+    let identity = f.home.path().join("cli-client-id");
+    assert!(!identity.exists());
+    let empty = f.command(&["project", "ls"]).output().unwrap();
+    assert!(empty.status.success() && empty.stderr.is_empty() && empty.stdout.is_empty());
+    let id = std::fs::read_to_string(&identity).unwrap();
+    assert!(id.starts_with("cid_") && id.len() == 36);
+    let meta = std::fs::metadata(&identity).unwrap();
+    assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    for command in [
+        &["project", "ls", "--json"][..],
+        &["workspace", "ls", "--json"],
+        &["ls", "--json"],
+    ] {
+        assert_eq!(f.invoke(command), json!([]));
+        assert_eq!(std::fs::read_to_string(&identity).unwrap(), id);
+        use std::os::unix::fs::MetadataExt;
+        assert_eq!(std::fs::metadata(&identity).unwrap().ino(), meta.ino());
+    }
     let created = f.invoke(&["project", "create", "--json"]);
     let id = created["projectId"].as_str().unwrap();
     assert_eq!(created["path"], json!(f.cwd.path().canonicalize().unwrap()));

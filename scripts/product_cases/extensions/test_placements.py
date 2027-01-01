@@ -774,7 +774,10 @@ class LivePlacement(unittest.TestCase):
                 print('placements',version,len(rows),len(check['different']),len(check['unproven']),
                       check['execution']['evidence'],flush=True)
                 placements.verify(version,check)
-                previous = placements.replay_project_parser(version, rows, helper)
+                # Replay all 214 prior placements before removing project.rename.
+                before_onboard = placements.replay_parser(
+                    version, rows, cli, {'onboard'}, placements.BEFORE_ONBOARD, inventory=placements.PATHS)
+                previous = placements.replay_project_parser(version, before_onboard, helper)
                 historical = placements.replay_host_parser(version, previous, cli)
                 original = [row for row in historical if row['args'][0] not in ('terminal', 'script')]
                 ledger.verify(audit.baseline()['profiles'][version]['live']['placements'],

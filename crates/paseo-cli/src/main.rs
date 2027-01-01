@@ -17,22 +17,6 @@ fn main() -> ExitCode {
         return ExitCode::from(code as u8);
     }
     let argv: Vec<_> = std::env::args_os().collect();
-    if argv.get(1).is_some_and(|arg| arg == "onboard")
-        && argv
-            .iter()
-            .skip(2)
-            .any(|arg| arg == "--help" || arg == "-h")
-    {
-        if std::io::stdout()
-            .lock()
-            .write_all(paseo_cli::onboard::HELP.as_bytes())
-            .is_err()
-        {
-            let _ = writeln!(std::io::stderr().lock(), "Error: Cannot write output");
-            return ExitCode::FAILURE;
-        }
-        return ExitCode::SUCCESS;
-    }
     let cli = match Cli::try_parse_from(&argv) {
         Ok(cli) => cli,
         Err(error) => {
@@ -47,6 +31,10 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
             if let Some(message) = missing_value::required(&argv, &error) {
+                let _ = writeln!(std::io::stderr().lock(), "error: {message}");
+                return ExitCode::FAILURE;
+            }
+            if let Some(message) = missing_value::rejection(&argv, &error) {
                 let _ = writeln!(std::io::stderr().lock(), "error: {message}");
                 return ExitCode::FAILURE;
             }

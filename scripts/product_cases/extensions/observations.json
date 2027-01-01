@@ -1530,7 +1530,7 @@
     "extensions": {
       "count": 768,
       "order": "04a761108ecff45340a8ac27a36c6c061838efc8326d15f825e33ea50daa972f",
-      "evidence": "0dfef9f9769f9c1e118ba237cc6c9bad5520edc514d755d5d1dda1ade5639dc5",
+      "evidence": "9378388283673975c9b217c388de168c24e6dc2f499815f4ed1d2624b50e34fb",
       "failed": [
         "rp13b.extensions.cli.host.ls.render-json.r1",
         "rp13b.extensions.cli.host.ls.render-yaml.r1",

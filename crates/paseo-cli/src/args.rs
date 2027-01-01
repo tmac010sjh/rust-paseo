@@ -300,8 +300,9 @@ pub struct ListArgs {
     pub global: bool,
     #[arg(long)]
     pub background: bool,
-    #[arg(long, value_parser = parse_key_value)]
-    pub label: Vec<(String, String)>,
+    // Preserve malformed input until the global error format is known.
+    #[arg(long)]
+    pub label: Vec<String>,
     #[arg(long)]
     pub thinking: Option<String>,
 }

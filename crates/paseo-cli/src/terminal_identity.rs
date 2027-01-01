@@ -1,4 +1,4 @@
-//! Stable client identity for local terminal and workspace service sessions.
+//! Stable client identity for local list, terminal and workspace service sessions.
 use std::{
     fs::OpenOptions,
     io::{self, Read, Write},

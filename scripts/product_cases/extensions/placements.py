@@ -22,6 +22,10 @@ LEAF_HELP = frozenset((
     'agent.archive daemon.status daemon.stop project.ls project.delete workspace.ls'
 ).split())
 REVIEWED = {
+    VERSION: '39e007821141a4f65464d85d94c8559af8818860404256a9c84cbc65d3b3f747',
+    LEGACY_VERSION: 'd8263cab49f9c889b5f634aeedab7a3e412016c218a6c594290c9c19943efda0',
+}
+BEFORE_ONBOARD = {
     VERSION: '29f1182f5a1fbd9df7b7d756e9067922bef9968c3f2ab73a86375a7060168795',
     LEGACY_VERSION: 'b3b65f46a3eebd22d758674f95aed4a0574aa579eb1de22873e2e6d06d0462ce',
 }
@@ -148,10 +152,10 @@ def execute(version, profile, cli):
     return rows
 
 
-def replay_parser(version, rows, cli, paths, expected):
+def replay_parser(version, rows, cli, paths, expected, *, inventory=PRIOR_PATHS):
     """Replay the previous public inventory using the actual offline parser."""
     historical = []
-    for (cid, args), row in zip(_plan(version, _pairs(PRIOR_PATHS)), rows, strict=True):
+    for (cid, args), row in zip(_plan(version, _pairs(inventory)), rows, strict=True):
         if row['case_id'] != cid or row['args'] != args:
             raise ValueError('misassigned historical placement')
         if '.'.join(args[:-2]) in paths:
@@ -161,7 +165,7 @@ def replay_parser(version, rows, cli, paths, expected):
                 if (not success(public) or not success(offline) or public['stdout'] == offline['stdout']
                         or dict(offline, stdout=public['stdout']) != public):
                     raise ValueError('help changed more than its presentation')
-                if paths == LEAF_HELP:
+                if paths == LEAF_HELP or paths == {'onboard'}:
                     ledger.verify(row['node'], public)
             else:
                 ledger.verify(offline, row['rust'])

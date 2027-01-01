@@ -78,6 +78,7 @@ def check_inherited(binary, args, help_bytes):
 # Both released CLIs agree on these public screens. Retain
 # the independent clap inventory for the extra post-command placements.
 PUBLIC_HELP = {
+    'onboard': '680e4e5e36af067c49eb67654f8b6d43a390bd91e65a7f491969cf9874c98579',
     'project': 'd3dea108d27839be11e2fc53f694956ca955db8d8872f408aab5e0efb1e9dc2a',
     'project.create': 'd28126431b6761ff53ca3a6e11fc75cad5d15e31e0c7c72facf16f067c69d963',
     'project.rename': 'eeae13dd9463dff930aef413b3f1a75e95ca1df440986c67bf3d65cd625507e3',

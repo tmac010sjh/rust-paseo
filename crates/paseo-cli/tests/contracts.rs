@@ -537,6 +537,8 @@ fn target_precedence_expands_home_without_io() {
 fn duplicate_or_conflicting_targets_are_not_silently_overridden() {
     for argv in [
         vec!["--home", "/fixture/one", "ls", "--home", "/fixture/two"],
+        vec!["--home", "relative", "project", "ls", "--home=relative/."],
+        vec!["--home", "./one", "ls", "--home", "./one/"],
         vec!["--host", "127.0.0.1:0", "ls", "--host", "127.0.0.2:0"],
         vec!["--home", "/fixture/home", "ls", "--host", "127.0.0.1:0"],
     ] {
@@ -842,6 +844,100 @@ fn commander_reports_the_first_missing_public_operand() {
 #[test]
 fn public_syntax_checks_local_options_without_dispatching_actions() {
     let home = tempfile::tempdir().unwrap();
+    for argv in [
+        vec!["--home", ".", "ls", "--label", "broken", "--json"],
+        vec![
+            "--home", ".", "agent", "ls", "--json", "--quiet", "--label", "=x=y",
+        ],
+        vec![
+            "--home",
+            ".",
+            "agent",
+            "ls",
+            "--json",
+            "--label",
+            "   =value",
+        ],
+    ] {
+        let out = binary(home.path(), &argv);
+        assert_eq!(out.status.code(), Some(1), "{argv:?}");
+        assert!(out.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "INVALID_LABEL");
+        assert_eq!(
+            error["error"]["details"],
+            "Labels must include a non-empty key in key=value format"
+        );
+        assert!(!home.path().join("cli-client-id").exists());
+    }
+    let behavior = "error: option '--behavior <behavior>' argument 'later' is invalid. Allowed choices are queue, steer, interrupt.\n";
+    let protocol = "error: option '--protocol <protocol>' argument 'ftp' is invalid. Allowed choices are https, ssh.\n";
+    for (argv, expected) in [
+        (
+            vec!["unlisted-cmd"],
+            "error: unknown command 'unlisted-cmd'\n",
+        ),
+        (vec!["--new-flag"], "error: unknown option '--new-flag'\n"),
+        (
+            vec!["--new-flag=hidden"],
+            "error: unknown option '--new-flag'\n",
+        ),
+        (
+            vec!["--home", "private", "send", "--behavior", "later"],
+            behavior,
+        ),
+        (
+            vec!["agent", "send", "id", "private", "--behavior=later"],
+            behavior,
+        ),
+        (
+            vec![
+                "--home",
+                "send",
+                "agent",
+                "--format=json",
+                "send",
+                "--behavior=later",
+            ],
+            behavior,
+        ),
+        (vec!["clone", "--protocol", "ftp"], protocol),
+        (vec!["--json", "clone", "--protocol=ftp"], protocol),
+    ] {
+        let out = binary(home.path(), &argv);
+        assert_eq!(out.status.code(), Some(1), "{argv:?}");
+        assert!(out.stdout.is_empty());
+        assert_eq!(out.stderr, expected.as_bytes(), "{argv:?}");
+    }
+    for argv in [
+        vec!["clone", "--protocol", "ssh"],
+        vec!["clone", "--protocol=https"],
+        vec!["clone", "--", "--protocol", "ftp"],
+        vec!["unknown", "clone", "--protocol", "ftp"],
+        vec!["agent", "send", "--unknown", "--behavior", "later"],
+        vec!["--format", "bad", "send", "--behavior", "later"],
+        vec![
+            "--home",
+            "send",
+            "--format=bad",
+            "agent",
+            "send",
+            "--behavior=later",
+        ],
+    ] {
+        let out = binary(home.path(), &argv);
+        assert_eq!(out.status.code(), Some(2), "{argv:?}");
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("Allowed choices"));
+    }
+    for command in [
+        ["send", "--behavior", "private/value"],
+        ["clone", "--protocol", "private/value"],
+    ] {
+        let out = binary(home.path(), &command);
+        assert_eq!(out.status.code(), Some(1));
+        let text = String::from_utf8(out.stderr).unwrap();
+        assert!(text.contains("<redacted>") && !text.contains("private"));
+    }
     for (argv, expected) in [
         (
             vec!["clone"],

@@ -107,10 +107,7 @@ fn list_options_cover_scope_filters_labels_thinking_and_validation() {
         all: true,
         global: false,
         background: false,
-        label: vec![
-            ("scope".into(), "one".into()),
-            ("scope".into(), "two".into()),
-        ],
+        label: vec!["scope=one".into(), "scope=two".into()],
         thinking: Some(" max ".into()),
     };
     assert_eq!(
@@ -159,7 +156,7 @@ fn list_summary_filters_archived_labels_sorts_status_and_formats_age() {
     let agents = vec![archived, other, idle, running];
     let args = ListArgs {
         all: true,
-        label: vec![("team".into(), "red".into())],
+        label: vec!["team=red".into()],
         ..Default::default()
     };
     let filtered = list_summary(&agents, &args, 1_767_571_200_000, "/home/user");

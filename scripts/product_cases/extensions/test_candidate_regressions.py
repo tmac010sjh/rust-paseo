@@ -55,6 +55,44 @@ def shared_fields(rows):
 
 
 class CandidateRegressions(unittest.TestCase):
+    def test_quiet_ids_preserve_colliding_rows_and_override_json(self):
+        import extension_lists as lists
+
+        rows = lists.fixture('agent')[-1]
+        self.assertNotEqual(rows[0]['id'], rows[1]['id'])
+        self.assertEqual(lists.render('agent', rows, 'ids'), 'abcdeff\nabcdeff')
+        for row in rows:
+            self.assertIn(row['id'], lists.render('agent', rows, 'json'))
+        cases = [(meta['args'], out) for meta, _, out in lists.cases()
+                 if meta['journey'] == 'render-agent-list' and 'quiet' in meta['scenario']]
+        expected = (0, lists.sha(b'abcdeff\nabcdeff\n'), lists.sha(b''))
+        self.assertEqual(cases, [(['agent', 'ls', '--quiet'], expected),
+                                 (['agent', 'ls', '--json', '-q'], expected)])
+
+    def check_previous_quiet_controls(self, stable):
+        # Compare the previous full-ID control hashes independently of the
+        # live short-ID receipts. This projection is never an execution report.
+        import extension_lists as lists
+
+        previous = {r['case_id']: dict(r) for r in stable}
+        full = lists.sha(b'abcdeff0-0000-4000-8000-000000000002\n'
+                         b'abcdeff0-0000-4000-8000-000000000001\n')
+        for meta, calls, outputs in lists.cases():
+            if meta['journey'] != 'render-agent-list' or meta['scenario'] not in ('quiet', 'short-quiet'):
+                continue
+            row = previous[meta['case_id']]
+            self.assertIs(row['assertion_ok'], True)
+            self.assertEqual(row['stdout_sha256'], lists.sha(b'abcdeff\nabcdeff\n'))
+            self.assertEqual(row['case_sha256'], meta.pop('case_sha256'))
+            (request, response), = calls
+            old_outputs = (outputs[0], full, outputs[2])
+            row.update(stdout_sha256=full, case_sha256=lists.digest([meta, request, response, old_outputs]))
+        prior = list(previous.values())
+        self.assertEqual(ledger.execution(prior)['evidence'],
+                         '0dfef9f9769f9c1e118ba237cc6c9bad5520edc514d755d5d1dda1ade5639dc5')
+        self.assertEqual(ledger.execution(shared_fields(prior))['evidence'],
+                         '17ee52e54cf7f34a5cd44f9ce4b24e70ef7eb321eb067fb4426a575424d97729')
+
     def test_each_verdict_requires_its_own_receipt_and_legacy_gap(self):
         for version in review.VERSIONS:
             items, rows = candidates(version)
@@ -112,8 +150,9 @@ class CandidateRegressions(unittest.TestCase):
                    node_paths_absent_from_candidate=sorted([*missing, *added]))
         historical = audit.baseline()['profiles'][review.VERSION]['live']['extensions']
         stable = [regression.project(r, report['stop_stderr_sha256']) for r in report['results']]
+        self.check_previous_quiet_controls(stable)
         unchanged = ledger.execution(shared_fields(stable))
-        self.assertEqual(unchanged['evidence'], '17ee52e54cf7f34a5cd44f9ce4b24e70ef7eb321eb067fb4426a575424d97729')
+        self.assertEqual(unchanged['evidence'], '06d4d4e13082fdfd0c9edbc2d12a5f3366f60382a645f0e9f73047b4ae934779')
         self.assertEqual(historical['evidence'], '478b7aa3c9627bd9fa06f94d650b32526500e725a71f99415d1afcc735ac8b53')
         self.assertEqual(historical['count'], 741)
         self.assertEqual(observed['count'] - unchanged['count'], 27)

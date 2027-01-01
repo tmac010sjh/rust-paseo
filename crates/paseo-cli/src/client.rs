@@ -239,19 +239,15 @@ impl Client {
         Self::connect_session(target, auth_home, prefer_local, None).await
     }
 
-    pub(crate) async fn connect_terminal(
+    pub(crate) async fn connect_with_local_identity(
         target: &DaemonTarget,
         auth_home: &Path,
     ) -> Result<Self, CliError> {
-        let id = match target {
-            DaemonTarget::Local { home } if home.is_dir() => {
-                Some(terminal_identity::load(home).map_err(|_| {
-                    CliError::new("CLIENT_ID_ERROR", "Cannot load private CLI identity")
-                })?)
-            }
-            _ => None,
+        let identity_home = match target {
+            DaemonTarget::Local { home } => Some(home.as_path()),
+            DaemonTarget::Endpoint { .. } => None,
         };
-        Self::connect_session(target, auth_home, false, id.as_deref()).await
+        Self::connect_session(target, auth_home, false, identity_home).await
     }
 
     pub(crate) async fn terminal_input(&mut self, id: &str, data: &str) -> Result<(), CliError> {
@@ -281,7 +277,7 @@ impl Client {
         target: &DaemonTarget,
         auth_home: &Path,
         prefer_local: bool,
-        client_id: Option<&str>,
+        identity_home: Option<&Path>,
     ) -> Result<Self, CliError> {
         const CONNECT_WINDOW: Duration = Duration::from_secs(5);
         const FIRST_ATTEMPT: Duration = Duration::from_secs(1);
@@ -325,7 +321,7 @@ impl Client {
                     prefer_local,
                     allow_tcp_fallback,
                     None,
-                    client_id,
+                    identity_home,
                 ),
             )
             .await
@@ -383,7 +379,7 @@ impl Client {
         prefer_local: bool,
         allow_tcp_fallback: bool,
         selection: Option<&discovery::Selection<'_>>,
-        client_id: Option<&str>,
+        identity_home: Option<&Path>,
     ) -> Result<Self, ConnectFailure> {
         let (address, preferred_unix) = match selection {
             Some(selected) => (
@@ -493,10 +489,18 @@ impl Client {
             retain_events: false,
             request_interrupted: false,
         };
+        // Endpoint discovery and a failed WebSocket upgrade are read-only.
+        // Publish the private identity only when a local hello can be sent.
+        let client_id = match identity_home {
+            Some(home) => terminal_identity::load(home).map_err(|_| ConnectFailure {
+                error: CliError::new("CLIENT_ID_ERROR", "Cannot load private CLI identity"),
+                retryable: false,
+            })?,
+            None => format!("rust-cli-{}", std::process::id()),
+        };
         let mut hello = json!({
             "type": "hello",
-            "clientId": client_id.map(str::to_owned)
-                .unwrap_or_else(|| format!("rust-cli-{}", std::process::id())),
+            "clientId": client_id,
             "clientType": "cli",
             "protocolVersion": 1,
             "capabilities": {
