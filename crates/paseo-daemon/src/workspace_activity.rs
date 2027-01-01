@@ -6,6 +6,37 @@ use serde_json::{Value, json};
 
 use crate::{discovery_page::timestamp, sharded::ShardedIndex};
 
+/// Internal input for aggregation only. Resolving provider session files and
+/// constructing mode menus, metadata and capabilities belongs to agent discovery.
+pub(super) fn snapshot(
+    record: &paseo_storage::AgentRecord,
+    status: &str,
+    pending: Vec<Value>,
+) -> Value {
+    let mut snapshot = json!({
+        "id": record.id,
+        "workspaceId": record.workspace_id,
+        "updatedAt": record.updated_at,
+        "archivedAt": record.archived_at,
+        "status": status,
+        "labels": {"paseo.parent-agent-id": record.labels.get("paseo.parent-agent-id")},
+    });
+    snapshot["pendingPermissions"] = Value::Array(pending);
+    for key in [
+        "lastUserMessageAt",
+        "requiresAttention",
+        "attentionReason",
+        "attentionTimestamp",
+        "backgroundWork",
+        "waitingOn",
+    ] {
+        if let Some(value) = record.extra.get(key) {
+            snapshot[key] = value.clone();
+        }
+    }
+    snapshot
+}
+
 pub(crate) fn waiting_on(agent: &Value) -> u64 {
     agent["waitingOn"]
         .as_u64()
@@ -294,6 +325,70 @@ mod tests {
             }
         }
     }
+    #[tokio::test]
+    async fn activity_inputs_match_full_agent_discovery() {
+        let home = tempfile::tempdir().unwrap();
+        let cwd = tempfile::tempdir().unwrap();
+        let dispatcher = crate::dispatch::SessionDispatcher::open(home.path())
+            .await
+            .unwrap();
+        let workspace = dispatcher.dispatch(json!({"type":"workspace.create.request","requestId":"workspace","source":{"kind":"directory","path":cwd.path()}})).await;
+        let ws = &workspace["payload"]["workspace"]["id"];
+        let created = dispatcher.dispatch(json!({"type":"agent.create.request","requestId":"create","workspaceId":ws,"config":{"provider":"pi","cwd":cwd.path()}})).await;
+        let id = created["payload"]["agent"]["id"].as_str().unwrap();
+        let mut record = (*dispatcher.storage().agents.get(id).unwrap()).clone();
+        record
+            .labels
+            .insert("paseo.parent-agent-id".into(), "parent".into());
+        record
+            .metadata
+            .insert("payload".into(), json!("large".repeat(8192)));
+        for (key, value) in [
+            ("lastUserMessageAt", json!("2026-03-02T00:00:00Z")),
+            ("attentionTimestamp", json!("2026-03-01T00:00:00Z")),
+            ("requiresAttention", json!(true)),
+            ("attentionReason", json!("error")),
+            ("backgroundWork", json!({"count":7, "heartbeatCount":8})),
+            ("waitingOn", json!(3)),
+        ] {
+            record.extra.insert(key.into(), value);
+        }
+        for archived in [false, true] {
+            record.archived_at = archived.then(|| "2026-03-03T00:00:00Z".into());
+            let mut full = dispatcher.agent_snapshot(&record).await.unwrap();
+            let pending = vec![json!({"id":"permission"})];
+            full["pendingPermissions"] = json!(pending);
+            let lean = snapshot(&record, full["status"].as_str().unwrap(), pending);
+            for key in ["metadata", "persistence", "availableModes", "capabilities"] {
+                assert!(lean.get(key).is_none());
+            }
+            assert_eq!(lean["labels"], full["labels"]);
+            let mut descriptors = Vec::new();
+            for input in [lean, full] {
+                let activity = WorkspaceActivity::new(vec![input]);
+                let mut descriptor = json!({});
+                activity
+                    .apply(
+                        &json!({"workspaceId":ws}),
+                        &mut descriptor,
+                        &History::new(16),
+                        "now",
+                    )
+                    .await;
+                descriptors.push(descriptor);
+            }
+            assert_eq!(descriptors[0], descriptors[1]);
+            assert_eq!(
+                descriptors[0]["lastUserMessageAt"],
+                record.extra["lastUserMessageAt"]
+            );
+            assert_eq!(
+                descriptors[0]["status"],
+                if archived { "done" } else { "needs_input" }
+            );
+        }
+    }
+
     #[tokio::test]
     async fn waiting_status_is_mapped_only_after_paging_for_legacy_connections() {
         use crate::{

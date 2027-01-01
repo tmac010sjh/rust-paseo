@@ -405,7 +405,8 @@ class NativePackageTests(unittest.TestCase):
     def test_failed_ci_pair_pins_real_elf_bytes_separately_from_local_diagnostics(self):
         for source, run_id in [
                 ('977e235c', '52970126889'), ('4261fd8c', '52989781571'), ('1843dc39', '52993515012'),
-                ('d342045f', '53051352672'), ('d9b5fc60', '53069153125')]:
+                ('d342045f', '53051352672'), ('d9b5fc60', '53069153125'),
+                ('e45bd8f8', '53079539054')]:
             record = run.load_json(HERE / f'evidence/measured-ci-{source}.json')
             self.assertEqual((record['run_id'], record['run_attempt']), (run_id, 1))
             self.assertTrue(record['sha'].startswith(source))
@@ -418,18 +419,27 @@ class NativePackageTests(unittest.TestCase):
                 self.assertNotIn(package['archive_sha256'], measured_binaries())
                 self.assertIsNone(package['formal_load_report'])
                 load = package['load']
-                if source == 'd9b5fc60':
+                if source in ('d9b5fc60', 'e45bd8f8'):
                     self.assertEqual((load['total'], load['skipped']), (33, 0))
                     self.assertEqual(load['failed'], len(load['reported_labels']))
-                    if target == 'x86_64-unknown-linux-gnu':
+                    passed_target = ('x86_64-unknown-linux-gnu' if source == 'd9b5fc60'
+                                     else 'aarch64-unknown-linux-gnu')
+                    if target == passed_target:
                         self.assertEqual((load['exit_code'], load['passed'], load['failed']), (0, 33, 0))
                         self.assertRegex(load['report_sha256'], r'^[0-9a-f]{64}$')
                         self.assertRegex(package['load_artifact']['zip_sha256'], r'^[0-9a-f]{64}$')
                     else:
-                        self.assertEqual((load['exit_code'], load['passed'], load['failed']), (1, 24, 9))
                         self.assertNotIn('load_artifact', package)
-                        self.assertIn('kernel_usage_mismatch', load['cli_children'])
-                        self.assertEqual((load['persistent_succeeded'], load['cli_succeeded']), (15000, 5999))
+                        if source == 'd9b5fc60':
+                            self.assertEqual((load['exit_code'], load['passed'], load['failed']), (1, 24, 9))
+                            self.assertIn('kernel_usage_mismatch', load['cli_children'])
+                            self.assertEqual((load['persistent_succeeded'], load['cli_succeeded']), (15000, 5999))
+                        else:
+                            self.assertEqual((load['exit_code'], load['passed'], load['failed']), (1, 29, 4))
+                            self.assertEqual((load['persistent_succeeded'], load['cli_succeeded']), (15000, 6000))
+                            self.assertEqual(load['stream_errors'], 0)
+                            self.assertIn('threshold:persistent_each_operation_p99_lt_50ms', load['reported_labels'])
+                            self.assertGreaterEqual(load['ws_success_p99_ms']['logs'], 50)
                         self.assertGreaterEqual(load['ws_success_p99_ms']['workspace_ls'], 50)
                         for op, elapsed in load['ws_success_p99_ms'].items():
                             self.assertAlmostEqual(load['ws_p99_before_dispatch_ms'][op] +

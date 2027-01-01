@@ -1,5 +1,6 @@
 """Independent offline Pi heartbeat evidence. None of these controls qualifies a release."""
 from contextlib import ExitStack
+import asyncio
 import fcntl
 import json
 import os
@@ -16,6 +17,7 @@ sys.path.insert(0, str(HERE))
 from checks import FROZEN, PEER, peer_progress, summarize_peers, validate_report
 from benchlib.integrity import atomic_epoch
 from benchlib.process import isolated_env
+from benchlib.release import ReleaseTarget, WebSocketError
 from observe import PeerObserver
 
 
@@ -86,6 +88,54 @@ def blocked_pipe_control(root):
     windows = list(zip(times, times[1:]))
     return (summarize_peers(observer.samples, windows, final),
             summarize_peers(observer.samples[-1:], windows[-1:], final))
+
+
+class PeerShutdownTests(unittest.IsolatedAsyncioTestCase):
+    async def test_final_state_precedes_directory_removal(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = ReleaseTarget("rust")
+            target.root = Path(tmp) / "probe"
+            target.root.mkdir()
+            peer = await asyncio.create_subprocess_exec(
+                sys.executable, "-I", "-S", "-c",
+                "import sys; from pathlib import Path; sys.stdin.read(1); "
+                "Path('peer-state-0.json').write_text('done')",
+                cwd=target.root, stdin=asyncio.subprocess.PIPE)
+            try:
+                journal = target.root / "peer-processes.jsonl"
+                journal.write_text(json.dumps({"kind": "spawn", "pid": peer.pid}) + "\n")
+                cleanup = asyncio.create_task(target.stop())
+                try:
+                    await asyncio.sleep(0.05)
+                    self.assertTrue(target.root.is_dir())
+                    peer.stdin.close()
+                    self.assertEqual(await asyncio.wait_for(peer.wait(), 2), 0)
+                finally:
+                    await cleanup
+                self.assertFalse(target.root.exists())
+            finally:
+                if peer.returncode is None:
+                    peer.kill()
+                    await peer.wait()
+
+    async def test_live_peer_fails_without_removing_or_signalling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = ReleaseTarget("rust")
+            target.root = Path(tmp) / "probe"
+            target.root.mkdir()
+            target.peer_pids = [os.getpid()]
+            (target.root / "peer-processes.jsonl").write_text("")
+            with self.assertRaisesRegex(WebSocketError, "provider_process_leaked"):
+                await asyncio.wait_for(target.stop(), 5)
+            self.assertTrue(target.root.is_dir())
+
+    async def test_no_peer_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = ReleaseTarget("rust")
+            target.root = Path(tmp) / "probe"
+            target.root.mkdir()
+            await target.stop()
+            self.assertFalse(target.root.exists())
 
 
 class PeerProgressTests(unittest.TestCase):

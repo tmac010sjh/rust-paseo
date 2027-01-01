@@ -1,0 +1,103 @@
+{
+  "kind": "candidate_archives_and_job_diagnostics",
+  "admissible": false,
+  "sha": "e45bd8f8f7c4be534eb2fa9f1b1bb217e0594548",
+  "run_id": "53079539054",
+  "run_attempt": 1,
+  "packages": {
+    "aarch64-unknown-linux-gnu": {
+      "archive_sha256": "6e2e78f8cea3a76f96766ad67120898c18ff4902b4c77fb4eb3a80a186a25a2f",
+      "binary_sha256": "f165aa81fd7255df2631445210ac8f2c78e34851707f3835acf18bc99cf676bb",
+      "runner": "ubuntu-24.04-arm",
+      "build_job": 164365720536,
+      "qualification_job": 164369298923,
+      "smoke_job": 164369298851,
+      "package_artifact": {
+        "artifact_id": 18378315733,
+        "zip_sha256": "015c2e88ee64d05539e4f220395aefe91d15f8f9ad3a4a35622b09ee640afa3d"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18378060791,
+        "zip_sha256": "099a7438d5ee166cf5ba0f49baa8c3373d82177cf9cfb6a64ddce685c6b7a949"
+      },
+      "smoke_passed": 21,
+      "formal_load_report": null,
+      "load_artifact": {
+        "artifact_id": 18378685598,
+        "zip_sha256": "78d30175dd741eae2ce4ccd355d731cd94b5e9abe03d31c9d4e51057ad610375"
+      },
+      "load": {
+        "exit_code": 0,
+        "total": 33,
+        "passed": 33,
+        "failed": 0,
+        "skipped": 0,
+        "report_sha256": "719093a6bad97b03528e074c58862e3c90975af9f8e3c6cbc5b9faceb21d018e",
+        "reported_labels": []
+      }
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive_sha256": "20549086d66249a5442b0a9cee8257fa35feea4a0973593c4d534518cf86e62c",
+      "binary_sha256": "b22b3bdc56d5e3f24fbce4b8f29ee13fb6c90fc1eb3c966f6caf2f2dc412ce82",
+      "runner": "ubuntu-24.04",
+      "build_job": 164365720287,
+      "qualification_job": 164369298877,
+      "smoke_job": 164369298858,
+      "package_artifact": {
+        "artifact_id": 18377957421,
+        "zip_sha256": "333a347b3368fa3a2486884e97bfb17e6d1274af9f2678d0612ce4d51eee8f20"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18377368881,
+        "zip_sha256": "ac836d1aadbfd14cc2621783814446dbcaa1f83395a5ee030d99521c9e760e94"
+      },
+      "smoke_passed": 21,
+      "formal_load_report": null,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 29,
+        "failed": 4,
+        "skipped": 0,
+        "reported_labels": [
+          "acceptance_passed",
+          "benchmark_exit_zero",
+          "measured_thresholds",
+          "threshold:persistent_each_operation_p99_lt_50ms"
+        ],
+        "rss_medians_kib": [
+          53508,
+          53568,
+          53672
+        ],
+        "stream_errors": 0,
+        "persistent_succeeded": 15000,
+        "cli_succeeded": 6000,
+        "persistent_errors": 0,
+        "persistent_timeouts": 0,
+        "persistent_overload": 0,
+        "cli_errors": 0,
+        "cli_timeouts": 0,
+        "cli_overload": 0,
+        "ws_success_p99_ms": {
+          "inspect": 5.957,
+          "logs": 85.757,
+          "project_ls": 4.952,
+          "workspace_ls": 124.9
+        },
+        "ws_p99_before_dispatch_ms": {
+          "inspect": 3.884,
+          "logs": 1.561,
+          "project_ls": 4.662,
+          "workspace_ls": 1.056
+        },
+        "ws_p99_after_dispatch_ms": {
+          "inspect": 2.073,
+          "logs": 84.196,
+          "project_ls": 0.289,
+          "workspace_ls": 123.844
+        }
+      }
+    }
+  }
+}

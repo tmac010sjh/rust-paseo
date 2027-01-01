@@ -68,6 +68,11 @@ CI_FAILED_BINARIES = {
         ("d9b5fc6069046c7f0d3dcacdbf3e943debefdec1", "aarch64-unknown-linux-gnu"),
     "2f25b997c463ac38b2c3c3146e8286c960f5d83f65d022d683caffdbef236d30":
         ("d9b5fc6069046c7f0d3dcacdbf3e943debefdec1", "x86_64-unknown-linux-gnu"),
+    # Both packages were measured. Only the aarch64 load passed in this batch.
+    "f165aa81fd7255df2631445210ac8f2c78e34851707f3835acf18bc99cf676bb":
+        ("e45bd8f8f7c4be534eb2fa9f1b1bb217e0594548", "aarch64-unknown-linux-gnu"),
+    "b22b3bdc56d5e3f24fbce4b8f29ee13fb6c90fc1eb3c966f6caf2f2dc412ce82":
+        ("e45bd8f8f7c4be534eb2fa9f1b1bb217e0594548", "x86_64-unknown-linux-gnu"),
 }
 
 

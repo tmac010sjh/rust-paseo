@@ -409,7 +409,7 @@ class ProbeTarget:
         if expected not in stdout or len(stdout) > 200:
             raise WebSocketError("invalid_version_response")
 
-    async def stop(self):
+    async def _stop_processes(self):
         if self.control:
             await self.control.close()
         await asyncio.gather(*(session.close() for session in self.sessions), return_exceptions=True)
@@ -419,6 +419,11 @@ class ProbeTarget:
             self.drain_task.cancel()
             await asyncio.gather(self.drain_task, return_exceptions=True)
         self.token = None
+
+    async def stop(self):
+        # A provider may still be publishing its last diagnostics after the
+        # leader exits. Let the owner verify shutdown before removing its cwd.
+        await self._stop_processes()
         if self.root:
             shutil.rmtree(self.root)
 

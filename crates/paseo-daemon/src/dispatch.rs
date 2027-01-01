@@ -2975,9 +2975,27 @@ impl SessionDispatcher {
     async fn workspace_activity(&self) -> Result<crate::workspace_activity::WorkspaceActivity> {
         let mut snapshots = Vec::new();
         for record in self.storage().agents.list_all() {
-            if let Some(snapshot) = self.directory_agent(&record).await? {
-                snapshots.push(snapshot);
+            // Keep the weak directory read's missing-cell semantics. Resolve
+            // liveness before including even an archived agent's prompt time.
+            let status = match self.agent_status(&record).await {
+                Ok(status) => status,
+                Err(error) if error.code == "NOT_FOUND" => continue,
+                Err(error) => return Err(error),
+            };
+            if record.workspace_id.is_none()
+                || record.extra.get("internal") == Some(&Value::Bool(true))
+                || record.extra.get("background") == Some(&Value::Bool(true))
+            {
+                continue;
             }
+            let pending = if record.archived_at.is_none() {
+                self.providers.pending_permissions(&record.id).await
+            } else {
+                Vec::new()
+            };
+            snapshots.push(crate::workspace_activity::snapshot(
+                &record, status, pending,
+            ));
         }
         let mut activity = crate::workspace_activity::WorkspaceActivity::new(snapshots);
         activity.apply_children(self.timeline.child_activity().await?);

@@ -486,18 +486,20 @@ class ReleaseTarget(ProbeTarget):
                 'rust_tokio_workers': 4 if self.backend == 'rust' else None,
                 'cli_version': '0.18.2' if self.backend == 'node' else 'rust-paseo release'}
 
-    async def stop(self):
+    async def _stop_processes(self):
         self.tree_clock.close()
         if self.lifecycle_workers is not None:
             await self.lifecycle_workers.close()
-        if self.root and (self.root / 'peer-processes.jsonl').exists():
-            self.peer_pids = [row['pid'] for row in
-                             map(json.loads, (self.root / 'peer-processes.jsonl').read_text().splitlines())
-                             if row['kind'] == 'spawn']
         try:
-            # Graceful daemon shutdown owns the provider supervisor/process groups.
-            await super().stop()
+            await super()._stop_processes()
         finally:
+            # Include peers recorded during daemon shutdown. Retain previously
+            # observed identities if the journal was replaced or truncated.
+            peers = set(self.peer_pids)
+            if self.root and (self.root / 'peer-processes.jsonl').exists():
+                records = (self.root / 'peer-processes.jsonl').read_text().splitlines()
+                peers.update(row['pid'] for row in map(json.loads, records) if row['kind'] == 'spawn')
+            self.peer_pids = sorted(peers)
             for _ in range(100):
                 if not any(Path(f'/proc/{pid}').exists() for pid in self.peer_pids):
                     break
