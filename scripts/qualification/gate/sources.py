@@ -58,6 +58,12 @@ MANUAL_PROBES = {
 # Pi 0.60 rewrites the v3 header on the first reply to a reserved file.
 # Keep the real CLI and both transcript readers on the same persistence contract.
 FULL_TOOLS = {"@earendil-works/pi-coding-agent": "1.10.0", "playwright": "1.56.1"}
+OPENCODE_VERSION = "1.19.6"
+OPENCODE_INTEGRITY = {
+    "arm64": "sha512-WnlZe6BgxKMeauniWrfiKNSq2tkz4FGwAdsBMeN5WPwsxURVu6Qm2eQuv1SvmJYGEmNKxyVfX3m1worvcP+c9Q==",
+    "x64": "sha512-SUQS023u46+2+wMUej1Cm8VSFpHUd2c6cO4m2r7suRaCgrdIjR1iXr7ebl31xb/gHzaYS65xnj1fxRqHpzhU1A==",
+}
+OPENCODE_PACKAGES = {f"opencode-linux-{cpu}": OPENCODE_VERSION for cpu in OPENCODE_INTEGRITY}
 FULL_NODE = "scripts/qualification/full/.node-version"
 FULL_RUNTIME = "scripts/qualification/full/runtime.py"
 # tests/node_compat/oracle.mjs reads this JSON at module initialization.
@@ -718,6 +724,16 @@ def source_dependencies(root: Path, name: str, files: set[str]):
                 and manifest.get("dependencies") == packages.get("", {}).get("dependencies") == FULL_TOOLS
                 and all(packages.get(f"node_modules/{k}", {}).get("version") == v for k, v in FULL_TOOLS.items()),
                 "full: missing or unreviewed fixture versions")
+        # npm selects the host CPU. Both Linux archives must remain in the lock.
+        require(manifest.get("optionalDependencies") == packages[""].get("optionalDependencies") == OPENCODE_PACKAGES,
+                "full: missing or unreviewed OpenCode packages")
+        for cpu, integrity in OPENCODE_INTEGRITY.items():
+            package = f"opencode-linux-{cpu}"
+            pin = packages.get(f"node_modules/{package}", {})
+            url = f"https://registry.npmjs.org/{package}/-/{package}-{OPENCODE_VERSION}.tgz"
+            require(pin.get("version") == OPENCODE_VERSION and pin.get("cpu") == [cpu] and pin.get("os") == ["linux"]
+                    and pin.get("optional") is True and pin.get("resolved") == url and pin.get("integrity") == integrity,
+                    "full: missing or unreviewed OpenCode archive")
         engines = {"node": full_node_version(tracked_input(root, FULL_NODE, files))}
         require(manifest.get("engines") == engines, "full: package.json disagrees with .node-version")
         require(packages[""].get("engines") == engines, "full: package-lock.json disagrees with .node-version")

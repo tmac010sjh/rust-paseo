@@ -13,7 +13,8 @@ from unittest.mock import patch
 from evidence import ROOT, GateError
 from full_plan import inventory_digest, unit_cases
 from sources import (CATALOG, COMMON, FULL, FULL_NODE, FULL_RUNTIME, FULL_TOOLS, HISTORY, HISTORY_ARCHIVE,
-                     HISTORY_LOADER, INVENTORY, PLAN_EXPORT, PROFILE_ASSETS, PROFILES, PUBLIC_HISTORY,
+                     HISTORY_LOADER, INVENTORY, OPENCODE_INTEGRITY, OPENCODE_PACKAGES,
+                     PLAN_EXPORT, PROFILE_ASSETS, PROFILES, PUBLIC_HISTORY,
                      PUBLISH, REPORT_AUDIT, REVERSE_DRIVERS, SHARED_DRIVERS, SUITE_INPUTS, source_graph, verify_npm)
 from test_gate import INTEROP_ENTRY, INTEROP_FILES, INTEROP_PINS, INTEROP_VARIANTS
 
@@ -756,10 +757,17 @@ class PublicInputsTests(unittest.TestCase):
     def test_full_tool_lock_must_cover_exact_public_fixtures(self):
         path = f"{FULL}/package-lock.json"
         manifest = f"{FULL}/package.json"
-        package = {"dependencies": FULL_TOOLS, "engines": {"node": "26.13.1"}}
+        package = {"dependencies": FULL_TOOLS, "engines": {"node": "26.13.1"},
+                   "optionalDependencies": OPENCODE_PACKAGES}
         self.put(manifest, package)
         (self.root / FULL_NODE).write_text("26.13.1\n")
         entries = {"": package}
+        for cpu, integrity in OPENCODE_INTEGRITY.items():
+            name = "opencode-linux-" + cpu
+            version = OPENCODE_PACKAGES[name]
+            entries["node_modules/" + name] = {
+                "version": version, "cpu": [cpu], "os": ["linux"], "integrity": integrity, "optional": True,
+                "resolved": f"https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"}
         for name, version in FULL_TOOLS.items():
             entries["node_modules/" + name] = {"version": version, "integrity": "sha512-" + "A" * 86 + "==",
                                                "resolved": "https://registry.npmjs.org/tool.tgz"}
@@ -767,7 +775,7 @@ class PublicInputsTests(unittest.TestCase):
         files = {path, manifest, FULL_NODE}
         self.assertEqual(source_graph(self.root, files, files), files)
         for engines in (None, {}, {"node": "26.x"}, {"node": "26.13.2"}, {"node": "26.13.1", "npm": "*"}):
-            changed = {"dependencies": FULL_TOOLS}
+            changed = {"dependencies": FULL_TOOLS, "optionalDependencies": OPENCODE_PACKAGES}
             if engines is not None:
                 changed["engines"] = engines
             for name in (manifest, path):
@@ -783,6 +791,17 @@ class PublicInputsTests(unittest.TestCase):
         with self.assertRaisesRegex(GateError, "disagrees"):
             source_graph(self.root, files, files)
         (self.root / FULL_NODE).write_text("26.13.1\n")
+        for name in OPENCODE_PACKAGES:
+            key = "node_modules/" + name
+            for field, bad in (("cpu", []), ("os", ["darwin"]), ("optional", False), ("version", "latest"),
+                               ("resolved", "https://registry.npmjs.org/unrelated.tgz"),
+                               ("integrity", "sha512-" + "A" * 86 + "==")):
+                self.put(path, {"packages": entries | {key: entries[key] | {field: bad}}})
+                with self.subTest(name=name, field=field), self.assertRaisesRegex(GateError, "OpenCode archive"):
+                    source_graph(self.root, files, files)
+            self.put(path, {"packages": {k: v for k, v in entries.items() if k != key}})
+            with self.assertRaisesRegex(GateError, "OpenCode archive"):
+                source_graph(self.root, files, files)
         for name in FULL_TOOLS:
             key = "node_modules/" + name
             for patch in ({"version": "latest"}, {"resolved": "file:local"}, {"integrity": ""}):

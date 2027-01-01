@@ -471,6 +471,25 @@ class Tree:
         (self.root / 'target/shared-dev').symlink_to(self.target)
         (self.root / 'target/debug').symlink_to(self.debug)
 
+    def opencode_env(self):
+        # Keep the executable off PATH, including for the missing-provider case.
+        cpu, machine = {'aarch64': ('arm64', 183), 'x86_64': ('x64', 62)}[os.uname().machine]
+        package = self.tools / f'opencode-linux-{cpu}'
+        binary = package / 'bin/opencode'
+        check(binary.is_file() and os.access(binary, os.X_OK) and binary.resolve() == binary,
+              'opencode_unavailable')
+        with binary.open('rb') as stream:
+            header = stream.read(20)
+        check(header[:6] == b'\x7fELF\x02\x01' and int.from_bytes(header[18:20], 'little') == machine,
+              'opencode_architecture')
+        version = decode((package / 'package.json').read_bytes())['version']
+        check(version == '1.19.6', 'opencode_version')
+        probe = self.run([binary, '--version'], seconds=30,
+                         extra={'OPENCODE_DISABLE_MODELS_FETCH': '1', 'OPENCODE_DISABLE_AUTOUPDATE': '1',
+                                'OPENCODE_DISABLE_DEFAULT_PLUGINS': '1'})
+        check(not probe.returncode and probe.stdout.strip() == version.encode(), 'opencode_version')
+        return {'OPENCODE_BIN': str(binary), 'PASEO_SDK_MODULES': str(self.current)}
+
     def prepare_browser(self):
         from browser import VERSION
 

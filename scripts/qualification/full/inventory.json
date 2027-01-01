@@ -168,6 +168,8 @@
       "scripts/metrics_gaps/replay.py",
       "scripts/metrics_series/series.py",
       "scripts/metrics_window/window.py",
+      "scripts/opencode/client.mjs",
+      "scripts/opencode/verify.py",
       "scripts/parity/agent_missing.py",
       "scripts/parity/archive_cli.py",
       "scripts/parity/cli_behavior.py",
@@ -3373,5 +3375,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "4947081cc6d8578e1370022ead5591011d79bfe7f75ad183bf512fcee0c0579f"
+  "rust_declarations": "601defa324c373d7b5dbbfd94b6410c1b4a0772616eb1964d406af7c0d29f3bf"
 }

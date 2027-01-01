@@ -357,7 +357,9 @@ def native(tree, binary, cwd, excluded, include, daemon, shard):
             # Match ProviderRuns initialization before Pi spawns. Its own
             # reap_group must collect the children of the fake provider.
             args = [*PY, Path(__file__).resolve(), '--pi-integration', *args]
-        result = tree.run(['sh', '-c', 'exec "$@" 2>&1', 'libtest', *args], cwd=cwd, seconds=1200, capture=True)
+        extra = tree.opencode_env() if shard == 'rust:paseo-cli:test:opencode_e2e' else None
+        result = tree.run(['sh', '-c', 'exec "$@" 2>&1', 'libtest', *args], cwd=cwd, seconds=1200,
+                          extra=extra, capture=True)
     text = result.stdout.decode(errors='replace')
     evidence = native_evidence(result.returncode, text, excluded)
     return evidence.with_process(result)
