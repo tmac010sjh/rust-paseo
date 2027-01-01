@@ -3,6 +3,7 @@ import os
 import unittest
 
 from scripts.product_cases.extensions import audit, ledger, profiles, regression, review, test_recount
+from scripts.product_cases.extensions.test_placements import TERMINAL_PATHS
 
 
 NAMES = ('doctor', 'daemon-serve', 'force', 'kill-timeout', 'format-cli', 'version-V')
@@ -66,7 +67,18 @@ class CandidateRegressions(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
     def test_reviewed_checks_against_live_rust_receipts(self):
         report = regression.execute(profiles.public_plan(), os.environ['RP13L_TEST_CLI'])
-        ledger.verify(audit.observations()[review.VERSION]['extensions'], regression.fingerprint(report))
+        observed = regression.fingerprint(report)
+        ledger.verify(audit.observations()[review.VERSION]['extensions'], observed)
+        # Only the ten new CLI registrations distinguish this replay's inventory.
+        # All 741 original witnesses, including the 59 failures, must still agree.
+        inventory = report['inventory']
+        missing = inventory['node_paths_absent_from_candidate']
+        self.assertTrue(set(TERMINAL_PATHS).isdisjoint(missing))
+        self.assertEqual(inventory['candidate_cli_count'], 53)
+        old = dict(inventory, candidate_cli_count=43,
+                   node_paths_absent_from_candidate=sorted([*missing, *TERMINAL_PATHS]))
+        historical = audit.baseline()['profiles'][review.VERSION]['live']['extensions']
+        ledger.verify(historical, dict(observed, inventory=ledger.digest(old)))
         for version in review.VERSIONS:
             items, _ = candidates(version)
             test_recount.check_rust_regressions(version, items, report['results'])

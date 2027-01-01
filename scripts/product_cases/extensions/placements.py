@@ -6,18 +6,19 @@ from .node_batch import admitted_node
 from .profiles import VERSION, LEGACY_VERSION, catalog
 
 # Inputs are explicit. Never turn a newly discovered command into a subprocess.
-PATHS = tuple(('agent agent.archive agent.import agent.inspect agent.logs agent.ls agent.run agent.send agent.stop '
+ORIGINAL_PATHS = tuple(('agent agent.archive agent.import agent.inspect agent.logs agent.ls agent.run agent.send agent.stop '
                'archive daemon daemon-serve daemon.restart daemon.set-password daemon.start daemon.status daemon.stop '
                'doctor host host.add host.disable host.enable host.inspect host.ls host.rm host.update import inspect '
                'logs ls onboard project project.create project.delete project.ls run send status stop workspace '
                'workspace.archive workspace.ls').split())
-# Pending independent registration review. Never mix these probes with the frozen plan.
+# Keep the incremental probes addressable independently of the original 170 pairs.
 TERMINAL_PATHS = ('script', 'script.ls', 'script.start', 'script.stop', 'terminal', 'terminal.capture',
                   'terminal.create', 'terminal.kill', 'terminal.ls', 'terminal.send-keys')
+PATHS = tuple(sorted((*ORIGINAL_PATHS, *TERMINAL_PATHS)))
 EMPTY = hashlib.sha256(b'').hexdigest()
 REVIEWED = {
-    VERSION: 'c0ebb3e305794cca7bd012befb557fffa725721dd2bca9aaea5d00618d2ffcff',
-    LEGACY_VERSION: '416e2e0e8b229a0b1219ab04a0754443b4e7b7d8e859cea02c225ecee39ab1a1',
+    VERSION: 'e5fd808a43ba6bae81d39f24bd4ed7aae76f68c9bea5324994bd0e4fa9ca0e37',
+    LEGACY_VERSION: '15005ce324bb9760e93a62eafaa2768b8e18925bf976f21ec108ff5ffb0391bc',
 }
 
 
@@ -78,9 +79,17 @@ def _alias_pairs(paths):
             yield name, path + '.' + name, path.split('.'), flag, control
 
 
-def pairs():
-    yield from _alias_pairs(PATHS)
+def _pairs(paths):
+    yield from _alias_pairs(paths)
     yield 'cli:plugin.install', 'plugin.add', ['plugin'], 'add', 'install'
+
+
+def pairs():
+    yield from _pairs(PATHS)
+
+
+def original_plan(version):
+    yield from _plan(version, _pairs(ORIGINAL_PATHS))
 
 
 def _plan(version, specs):

@@ -142,10 +142,44 @@ impl TimelineWriter {
         expected_head: Option<u64>,
         expected_generation: Option<u64>,
     ) -> Result<(Vec<TimelineRow>, TimelineSnapshot)> {
+        Self::validate_batch(&entries)?;
+        let local = self.local.clone().lock_owned().await;
+        let mut files = self.files.clone().lock_owned().await;
+        let writer = self.clone();
+        blocking(move || {
+            let _local = local;
+            writer.append_locked(&mut files, entries, expected_head, expected_generation)
+        })
+        .await
+    }
+
+    /// For callers already on a blocking worker. Only a busy async lock
+    /// returns None, with every entry intact for normal async admission.
+    /// Some consumes the batch even on error: a failed sync can be ambiguous.
+    pub fn try_append_batch_if_version_blocking(
+        &self,
+        entries: &mut Vec<TimelineEntry>,
+        expected_head: u64,
+        expected_generation: u64,
+    ) -> Option<Result<(Vec<TimelineRow>, TimelineSnapshot)>> {
+        let _local = self.local.try_lock().ok()?;
+        let mut files = self.files.try_lock().ok()?;
+        let entries = std::mem::take(entries);
+        Some(Self::validate_batch(&entries).and_then(|()| {
+            self.append_locked(
+                &mut files,
+                entries,
+                Some(expected_head),
+                Some(expected_generation),
+            )
+        }))
+    }
+
+    fn validate_batch(entries: &[TimelineEntry]) -> Result<()> {
         if entries.is_empty() || entries.len() > TIMELINE_BATCH_ROWS {
             return Err(StorageError::Invalid("invalid timeline batch size"));
         }
-        for entry in &entries {
+        for entry in entries {
             if ["seq", "timestamp", "item"]
                 .iter()
                 .any(|key| entry.extra.contains_key(*key))
@@ -155,42 +189,43 @@ impl TimelineWriter {
                 ));
             }
         }
-        let local = self.local.clone().lock_owned().await;
-        let mut files = self.files.clone().lock_owned().await;
-        let path = self.path.clone();
-        let readers = self.readers.clone();
-        let archives = self.archives.clone();
-        blocking(move || {
-            let _local = local;
-            if files.is_none() {
-                *files = Some(WriterFiles {
-                    transaction: open_history(&path.with_extension("txn.lock"))?,
-                    cached: None,
-                    #[cfg(test)]
-                    reloads: 0,
-                    #[cfg(test)]
-                    syncs: 0,
-                    #[cfg(test)]
-                    fault_after_bytes: None,
-                });
-            }
-            let files = files.as_mut().expect("initialized writer");
-            let result = files.append(
-                &path,
-                &archives,
-                &readers,
-                entries,
-                expected_head,
-                expected_generation,
-            );
-            if result.is_err() {
-                // Includes failed writes, failed sync and post-commit metadata
-                // errors. Never reuse a speculative head or byte boundary.
-                files.cached = None;
-            }
-            result
-        })
-        .await
+        Ok(())
+    }
+
+    fn append_locked(
+        &self,
+        files: &mut Option<WriterFiles>,
+        entries: Vec<TimelineEntry>,
+        expected_head: Option<u64>,
+        expected_generation: Option<u64>,
+    ) -> Result<(Vec<TimelineRow>, TimelineSnapshot)> {
+        if files.is_none() {
+            *files = Some(WriterFiles {
+                transaction: open_history(&self.path.with_extension("txn.lock"))?,
+                cached: None,
+                #[cfg(test)]
+                reloads: 0,
+                #[cfg(test)]
+                syncs: 0,
+                #[cfg(test)]
+                fault_after_bytes: None,
+            });
+        }
+        let files = files.as_mut().expect("initialized writer");
+        let result = files.append(
+            &self.path,
+            &self.archives,
+            &self.readers,
+            entries,
+            expected_head,
+            expected_generation,
+        );
+        if result.is_err() {
+            // Includes failed writes, failed sync and post-commit metadata
+            // errors. Never reuse a speculative head or byte boundary.
+            files.cached = None;
+        }
+        result
     }
 }
 

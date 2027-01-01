@@ -675,3 +675,85 @@ fn writer_child_process() {
         }
     });
 }
+
+#[tokio::test]
+async fn blocking_append_defers_busy_locks_and_never_retries_ambiguous_errors() {
+    let home = tempfile::tempdir().unwrap();
+    let store = TimelineStore::new(home.path());
+    let writer = store.writer("agent").unwrap();
+    let mut batch = vec![entry("first")];
+    for local in [true, false] {
+        let _local = local.then(|| writer.local.try_lock().unwrap());
+        let _files = (!local).then(|| writer.files.try_lock().unwrap());
+        assert!(
+            writer
+                .try_append_batch_if_version_blocking(&mut batch, 0, 0)
+                .is_none()
+        );
+        assert_eq!(batch.len(), 1);
+        assert!(!writer.path.exists());
+    }
+    writer.append_batch_if_version(batch, 0, 0).await.unwrap();
+    tokio::task::spawn_blocking(move || {
+        let mut stale = vec![entry("stale")];
+        assert!(
+            writer
+                .try_append_batch_if_version_blocking(&mut stale, 1, 1)
+                .unwrap()
+                .is_err()
+        );
+        assert!(stale.is_empty());
+        let mut invalid = vec![entry("invalid")];
+        invalid[0].extra.insert("seq".into(), json!(9));
+        assert!(
+            writer
+                .try_append_batch_if_version_blocking(&mut invalid, 1, 0)
+                .unwrap()
+                .is_err()
+        );
+        let mut valid = vec![entry("next")];
+        let (rows, snapshot) = writer
+            .try_append_batch_if_version_blocking(&mut valid, 1, 0)
+            .unwrap()
+            .unwrap();
+        assert_eq!((rows[0].seq, snapshot.head), (2, 2));
+        assert!(valid.is_empty());
+        writer
+            .files
+            .try_lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .fault_after_bytes = Some(usize::MAX);
+        let mut ambiguous = vec![entry("ambiguous")];
+        assert!(
+            writer
+                .try_append_batch_if_version_blocking(&mut ambiguous, 2, 0)
+                .unwrap()
+                .is_err()
+        );
+        assert!(ambiguous.is_empty());
+        assert!(
+            writer
+                .files
+                .try_lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .cached
+                .is_none()
+        );
+    })
+    .await
+    .unwrap();
+    let reopened = TimelineStore::new(home.path());
+    let snapshot = reopened.snapshot("agent").await.unwrap();
+    assert_eq!(snapshot.head, 3);
+    let (rows, _) = reopened
+        .writer("agent")
+        .unwrap()
+        .append_batch_if_head(vec![entry("final")], 3)
+        .await
+        .unwrap();
+    assert_eq!(rows[0].seq, 4);
+}

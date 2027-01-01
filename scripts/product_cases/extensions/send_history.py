@@ -17,7 +17,7 @@ def rust_streams(case):
     fields = prompt.receipt(case)
     if not fields['accepted']:
         return b'', encode(dict(error=dict(code='DAEMON_REQUEST_FAILED', message=fields['error'])))
-    data = dict(agentId=prompt.AGENT[:7], status=case['receipt'],
+    data = dict(agentId=prompt.AGENT, status=case['receipt'],
                 message=fields.get('guidance', 'Message sent, not waiting for completion'))
     if 'activeTurnBehavior' in fields:
         data['activeTurnBehavior'] = fields['activeTurnBehavior']

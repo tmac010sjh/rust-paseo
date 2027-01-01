@@ -281,6 +281,7 @@
       "scripts/product_cases/extensions/claims.py",
       "scripts/product_cases/extensions/cli_peer.py",
       "scripts/product_cases/extensions/companions.py",
+      "scripts/product_cases/extensions/connection_hint.mjs",
       "scripts/product_cases/extensions/evidence.py",
       "scripts/product_cases/extensions/exercise.py",
       "scripts/product_cases/extensions/host_actions.py",
@@ -564,6 +565,10 @@
       "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
     },
     "node": {
+      "scripts/product_cases/extensions/test_connection_hint.mjs": [
+        2,
+        "ce53dc5b5315f4ae26779aefef06f21f8c2b5391331198a908bf8b3d90856d1a"
+      ],
       "scripts/product_cases/extensions/test_timestamp.mjs": [
         2,
         "21fa0e4108d4c504eb857fbf13a198df0439687beff8892bb4daf547a8d3656f"
@@ -883,8 +888,8 @@
         "8a71f9e63f0d01f5d5eb71759a5bf06a932c83797409cd32e2b4c89ec83fc653"
       ],
       "scripts/product_cases/extensions/test_placements.py": [
-        21,
-        "22640228e3beaffaa1b023794c2b0e6f58af6a9f97464580e2f33a7ea10667b9"
+        22,
+        "2d2c620ad00ff2618e3b164b67fc6d9aca1f75abce7e9e49dd2db95de5c8989f"
       ],
       "scripts/product_cases/extensions/test_queue_replies.py": [
         2,
@@ -3368,5 +3373,5 @@
     741,
     "68348e935f4206d85aebe5225a7499a9054b4259be6072d2eef9eba1c7a5f21d"
   ],
-  "rust_declarations": "f6c4c81c2af3f5898b6b362b277ac2ffffd9e40146e09ed7bff20ecc448822b6"
+  "rust_declarations": "4947081cc6d8578e1370022ead5591011d79bfe7f75ad183bf512fcee0c0579f"
 }

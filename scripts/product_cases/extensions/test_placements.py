@@ -138,14 +138,14 @@ class Placement(unittest.TestCase):
         for version, frozen in audit.registrations().items():
             groups = frozen['groups']
             args = list(placements.plan(version))
-            self.assertEqual(len(args), 170)
+            self.assertEqual(len(args), 210)
             self.assertEqual(len({cid for cid, _ in args}), len(args))
             self.assertTrue(all(argv[-1] == '--help' for _,argv in args))
             self.assertEqual([a for _,a in args[-2:]], [['plugin','add','--help'],['plugin','install','--help']])
             for surface, flag, control in [('alias','-V','-v'),('value-alias','--format=cli','--format=table')]:
                 paths = {row.split(':')[0] for row in groups[surface]['rust_only']
                          if surface != 'alias' or row.endswith(':-V')}
-                self.assertEqual(len(paths), 43)
+                self.assertEqual(len(paths), 53)
                 for spelling in (flag, control):
                     positions = {'.'.join(a[:-2]) for _,a in args if a[-2] == spelling}
                     self.assertEqual(positions, paths - {'root'})
@@ -161,7 +161,14 @@ class Placement(unittest.TestCase):
             actual = list(placements.terminal_plan(version))
             with self.subTest(version=version):
                 self.assertEqual(actual, expected)
-                self.assertTrue(set(dict(actual)).isdisjoint(dict(placements.plan(version))))
+                full = list(placements.plan(version))
+                selected = [(cid, argv) for cid, argv in full if argv[0] in ('terminal', 'script')]
+                self.assertEqual(selected, expected)
+                original = [(cid, argv) for cid, argv in full if argv[0] not in ('terminal', 'script')]
+                self.assertEqual(len(original), 170)
+                self.assertEqual(original, list(placements.original_plan(version)))
+                reviewed = audit.baseline()['profiles'][version]['live']['placements']
+                self.assertEqual(ledger.digest([cid for cid, _ in original]), reviewed['order'])
 
     def test_duplicate_home_ids_identify_the_exact_selector_positions(self):
         for version, tag in (('0.21.0', 'v021'), ('0.18.2', 'v0182')):
@@ -189,12 +196,51 @@ class Placement(unittest.TestCase):
                                if key.endswith(suffix)})
         return node, rust
 
+    def test_terminal_alias_scope_and_controls(self):
+        for version in review.VERSIONS:
+            node, rust = self.registered_spellings(version)
+            placements.check(node, rust)
+            for path in TERMINAL_PATHS:
+                command = ('cli', path)
+                for side, source in (('node', node), ('rust', rust)):
+                    changed = source.copy()
+                    del changed[command]
+                    left, right = (changed, rust) if side == 'node' else (node, changed)
+                    with self.subTest(version=version, path=path, side=side), self.assertRaises(ValueError):
+                        placements.check(left, right)
+                for kind, suffix, target in (('alias', ':-V', 'version'),
+                                              ('value-alias', ':--format:cli', 'table')):
+                    key = kind, path + suffix
+                    missing = rust.copy()
+                    self.assertEqual(missing.pop(key), target)
+                    for label, left, right in (
+                            ('missing', node, missing), ('reversed', {**node, key: target}, missing),
+                            ('shared', {**node, key: target}, rust), ('target', node, {**rust, key: 'other'})):
+                        with self.subTest(version=version, key=key, change=label), self.assertRaises(ValueError):
+                            placements.check(left, right)
+                for kind, suffix, expected in (('option', ':--version', ['v', False]),
+                                               ('option', ':--format', ['o', False]),
+                                               ('default', ':--format', ['table']),
+                                               ('option', ':--help', ['h', False])):
+                    key = kind, path + suffix
+                    self.assertEqual(rust[key], expected)
+                    self.assertEqual(key in node, '.' not in path or suffix == ':--help')
+                    changed = node.copy()
+                    if key in changed:
+                        del changed[key]
+                    else:
+                        changed[key] = expected
+                    with self.subTest(version=version, key=key, side='node'), self.assertRaises(ValueError):
+                        placements.check(changed, rust)
+                    with self.subTest(version=version, key=key, side='rust'), self.assertRaises(ValueError):
+                        placements.check(node, {**rust, key: ['wrong']})
+
     def test_unchanged_aliases_cannot_hide_command_drift(self):
         for version in review.VERSIONS:
             node, rust = self.registered_spellings(version)
             placements.check(node, rust)
             for missing, added in ((None, 'unexpected'), ('root', None), ('daemon-serve', None),
-                                   ('agent.logs', 'agent.unexpected')):
+                                   ('agent.logs', 'agent.unexpected'), ('terminal.kill', 'terminal.extra')):
                 changed = rust.copy()
                 if missing:
                     del changed['cli', missing]
@@ -295,10 +341,12 @@ class Placement(unittest.TestCase):
             profile = sample(version, rows)
             for cid, args in placements.terminal_plan(version):
                 # Preserve the flag, control variant, version, count and output.
-                # Replace just the location and recompute the submitted digest.
+                # Exchange the locations, keeping every ID present exactly once.
                 index = next(i for i, row in enumerate(rows) if row['args'][-2] == args[-2])
+                other = next(i for i, row in enumerate(rows) if row['case_id'] == cid)
                 altered = rows.copy()
                 altered[index] = dict(rows[index], case_id=cid, args=args)
+                altered[other] = dict(rows[other], case_id=rows[index]['case_id'], args=rows[index]['args'])
                 with self.subTest(case_id=cid, gate='collector'), self.assertRaises(ValueError):
                     placements.summary(version, altered)
                 profile['placements']['results'] = altered
@@ -314,11 +362,11 @@ class Placement(unittest.TestCase):
         version = profiles.VERSION
         rows = self.rows(version)
         expected = placements.summary(version, rows)
-        self.assertEqual(len(expected['different']),170)
-        self.assertEqual(len(expected['controls']),85)
+        self.assertEqual(len(expected['different']),210)
+        self.assertEqual(len(expected['controls']),105)
         self.assertEqual(expected['controls'][-1]['owner'], 'cli:plugin.install')
         for name in ('version-V','format-cli'):
-            self.assertEqual(len([r for r in expected['controls'] if r['owner']==name]),42)
+            self.assertEqual(len([r for r in expected['controls'] if r['owner']==name]),52)
         for bad in (rows[:-1], rows[::-1], rows[1:]+rows[:1], rows+[rows[0]], self.rows(profiles.LEGACY_VERSION)):
             with self.assertRaises(ValueError):
                 placements.summary(version, bad)
@@ -383,7 +431,7 @@ class Placement(unittest.TestCase):
         placements.attach(static,result)
         for name, candidate in candidates.items():
             self.assertEqual(candidate['compatibility_cases'],['root',*candidate['placement_cases']])
-            self.assertEqual(len(candidate['incompatible']),84)
+            self.assertEqual(len(candidate['incompatible']),104)
             self.assertTrue(all('.'+name+'.' in cid for cid in candidate['incompatible']))
         self.assertEqual(len(plugin['placement_differences']),2)
         self.assertEqual(plugin['case_ids'],[])
@@ -725,6 +773,9 @@ class LivePlacement(unittest.TestCase):
                 print('placements',version,len(rows),len(check['different']),len(check['unproven']),
                       check['execution']['evidence'],flush=True)
                 placements.verify(version,check)
+                original = [row for row in rows if row['args'][0] not in ('terminal', 'script')]
+                ledger.verify(audit.baseline()['profiles'][version]['live']['placements'],
+                              ledger.execution(original))
                 check_swaps(self, version, rows)
                 check_mutations(self, version, rows)
                 placement_reasons(version, sample(version, rows))

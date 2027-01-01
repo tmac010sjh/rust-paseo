@@ -1,5 +1,6 @@
 // Same official SDK, same initial files, separate daemon and SDK processes per boot.
 import assert from 'node:assert/strict';
+import {checkedIndex} from './connection_hint.mjs';
 import {providerTime} from './timestamp.mjs';
 import {createHash} from 'node:crypto';
 import {lstatSync, readFileSync, statSync} from 'node:fs';
@@ -43,12 +44,8 @@ async function http(address, path) {
       assert.equal(new Date(health.timestamp).toISOString(), health.timestamp);
       body = body.replace(JSON.stringify(health.timestamp), '"$time"');
     }
-    const marker = '<script>window.__PASEO_INITIAL_DAEMON_CONNECTION__=';
-    if (body.startsWith(marker)) {
-      const hint = JSON.parse(body.slice(marker.length, body.indexOf('</script>')));
-      assert.equal(hint.listen, address);
-      assert.equal(hint.useTls, false);
-      body = body.replace(JSON.stringify(address), '"$listen"');
+    if (target === 'reference' && boot === '2' && path !== '/api/health') {
+      body = checkedIndex(body, address, hostname());
     }
     return {status: r.status, content: r.headers.get('content-type'), body: hash(body),
       index: body.endsWith('<html>rp13l</html>')};

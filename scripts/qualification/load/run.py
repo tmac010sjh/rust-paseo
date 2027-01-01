@@ -78,6 +78,11 @@ CI_FAILED_BINARIES = {
         ("39be3848e0fd30187727212581b9557f302ded08", "aarch64-unknown-linux-gnu"),
     "a3ed5ba08db1cb73b3fb837137cf8dfaba5e753e71c44c927ab11c3a2deba136":
         ("39be3848e0fd30187727212581b9557f302ded08", "x86_64-unknown-linux-gnu"),
+    # Both architectures missed the persistent per-operation P99 in the same batch.
+    "474f0d8b67251023db38b5cb9317a7bd83db540acc1ebffa020bc3ff5a0a8167":
+        ("d8ed2b2c712127da8ac49b5897cae7385f43720f", "aarch64-unknown-linux-gnu"),
+    "a80925a79d498b8e4753bdd9183b96d37ee82ab7a98c97c3d226c5fe2e9dda5e":
+        ("d8ed2b2c712127da8ac49b5897cae7385f43720f", "x86_64-unknown-linux-gnu"),
 }
 
 

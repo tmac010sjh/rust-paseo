@@ -1,6 +1,6 @@
 {
   "0.21.0": {
-    "cases": "b7b019b302f8bff1cddf6a86645e4f0e0a4124202cd73ed14462112c42e1d93e",
+    "cases": "5309efdf0bbd6796bc1831b140cedbf9dd2b19fd5ed19c7d4e9a8c9252f37150",
     "mcp": "7f931bdc2b1745330fa92c6d719d571fc0564afa1c3f0c6494be6e0b7817bd83",
     "groups": {
       "advertised-provider": {
@@ -1505,7 +1505,7 @@
           "session.2.greeting",
           "session.3.greeting"
         ],
-        "sha256": "63f43ec2552265224355668dd9b23d430142caebe77282df1eff31b77eef0301"
+        "sha256": "84d108648600c597a8e45c706e63b539741fc9a4a6a0f7238e8c1e87067f63b9"
       },
       "sequence": {
         "shared": [
@@ -1593,11 +1593,11 @@
         "rp13b.extensions.cli.agent.stop.action-refused.r1"
       ],
       "unimplemented": [],
-      "inventory": "16f08d368e6f97c6c2b81cdc9268c5a163e34aed9cc803b9c2d1aef121d0123e"
+      "inventory": "ecfb8bc0216ab8155799acc8d5ff572a1ead02d186b8501d38528c42767b86b1"
     }
   },
   "0.18.2": {
-    "cases": "bc01929458c81942a4ad8678b99baae225ab2c9005c086e26e7248850369928f",
+    "cases": "372d709a0bbf81f6c01b347cfcdeca4368f5e80ac45ab85e6ee0ee573c854e61",
     "mcp": "1db0e9f07e7f160c548454a549e1ee32af2d80c9ebe4f5fbc8630cfaec0aa0c3",
     "groups": {
       "advertised-provider": {
@@ -3008,7 +3008,7 @@
           "session.2.greeting",
           "session.3.greeting"
         ],
-        "sha256": "54710f00a893dd2601c3a7e64f550eebc34e1768303dc7d2297dbe2507f438b1"
+        "sha256": "0e7668142fd4ce15347d7ddf352a12345effd7fc37a7b88248066e9ecd3d6d35"
       },
       "sequence": {
         "shared": [

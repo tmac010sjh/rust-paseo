@@ -62,7 +62,7 @@ def check_history(cases, dual):
         if case['scenario'] == 'prompt-file-refused':
             check_rejection(row)
             continue
-        target = args[3][:7]
+        target = args[3]
         if case['scenario'] == 'prompt-file-queued':
             expected = dict(agentId=target, status='queued', message='已排队，等待当前轮次结束',
                             activeTurnBehavior='queue')
@@ -111,17 +111,26 @@ class SendHistory(unittest.TestCase):
         for version, (items, cases, dual) in self.batches.items():
             self.assertTrue(send_history.blocked(version, dual))
             self.assertIn('prompt-file-difference', dual_reasons(items, dual))
+            target = cases[7]['args'][3]
+            other = target[:-1] + ('1' if target.endswith('0') else '0')
+            sent = dict(status='sent', message='Message sent, not waiting for completion')
             for index, field, data in (
                 (6, 'stderr_sha256', dict(error=dict(code='DAEMON_REQUEST_FAILED', message='Changed'))),
-                (7, 'stdout_sha256', dict(agentId='0000001', status='sent',
-                                          message='Message sent, not waiting for completion')),
+                (7, 'stdout_sha256', dict(sent, agentId='0000001')),
+                (7, 'stdout_sha256', dict(sent, agentId=target[:7])),
+                (7, 'stdout_sha256', dict(sent, agentId=other)),
+                (5, 'stdout_sha256', dict(agentId=target[:7], status='queued',
+                                          message='已排队，等待当前轮次结束', activeTurnBehavior='queue')),
             ):
                 with self.subTest(version=version, field=field):
                     changed = deepcopy(dual)
                     row = changed['results'][index]
                     row['rust'][field] = fingerprint(encode(data))
                     delta = profiles.run.differences(row['node'], row['rust'], cases[index])
-                    self.assertEqual(row['differences'], delta)
+                    # Recompute the comparison so the independent output check
+                    # must reject a wrong ID even when both verdicts say different.
+                    self.assertTrue(delta)
+                    row['differences'] = delta
                     with self.assertRaises(ValueError):
                         send_history.blocked(version, changed)
                     with self.assertRaises(ValueError):

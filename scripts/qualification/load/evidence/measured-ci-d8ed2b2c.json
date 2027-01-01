@@ -1,0 +1,135 @@
+{
+  "kind": "candidate_archives_and_job_diagnostics",
+  "admissible": false,
+  "sha": "d8ed2b2c712127da8ac49b5897cae7385f43720f",
+  "run_id": "53093432753",
+  "run_attempt": 1,
+  "packages": {
+    "aarch64-unknown-linux-gnu": {
+      "archive_sha256": "596a886e8f3f1faa265b00eae26948ef8dec37a885a677c7894d87f28f9feb67",
+      "binary_sha256": "474f0d8b67251023db38b5cb9317a7bd83db540acc1ebffa020bc3ff5a0a8167",
+      "runner": "ubuntu-24.04-arm",
+      "build_job": 164409987666,
+      "qualification_job": 164413222848,
+      "smoke_job": 164413222843,
+      "package_artifact": {
+        "artifact_id": 18384075052,
+        "zip_sha256": "61034d3f7dcac8573e6b0e22ae2cc20d9586459d4c3429e69086881e0857a4b5"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18383109735,
+        "zip_sha256": "509e6e95106666786456e8979422d8d07ba15a82b1f696cd80762b6c72cbfda0"
+      },
+      "smoke_passed": 21,
+      "formal_load_report": null,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 29,
+        "failed": 4,
+        "skipped": 0,
+        "reported_labels": [
+          "acceptance_passed",
+          "benchmark_exit_zero",
+          "measured_thresholds",
+          "threshold:persistent_each_operation_p99_lt_50ms"
+        ],
+        "rss_medians_kib": [
+          46544,
+          46616,
+          46664
+        ],
+        "stream_errors": 0,
+        "persistent_succeeded": 15000,
+        "cli_succeeded": 6000,
+        "persistent_errors": 0,
+        "persistent_timeouts": 0,
+        "persistent_overload": 0,
+        "cli_errors": 0,
+        "cli_timeouts": 0,
+        "cli_overload": 0,
+        "ws_success_p99_ms": {
+          "inspect": 4.826,
+          "logs": 65.122,
+          "project_ls": 4.609,
+          "workspace_ls": 92.4
+        },
+        "ws_p99_before_dispatch_ms": {
+          "inspect": 3.371,
+          "logs": 0.825,
+          "project_ls": 1.823,
+          "workspace_ls": 0.811
+        },
+        "ws_p99_after_dispatch_ms": {
+          "inspect": 1.455,
+          "logs": 64.297,
+          "project_ls": 2.786,
+          "workspace_ls": 91.589
+        }
+      }
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive_sha256": "0333ceb0b78aeff88a8fe1e9a4b5a85d76ee3b9b7e2ccc92dba4bc0dab846d07",
+      "binary_sha256": "a80925a79d498b8e4753bdd9183b96d37ee82ab7a98c97c3d226c5fe2e9dda5e",
+      "runner": "ubuntu-24.04",
+      "build_job": 164409987291,
+      "qualification_job": 164413222757,
+      "smoke_job": 164413222784,
+      "package_artifact": {
+        "artifact_id": 18383527020,
+        "zip_sha256": "567d90bee021cedddd686d0161fdc5589aa9e4eda218c953129b33478191d408"
+      },
+      "smoke_artifact": {
+        "artifact_id": 18383307586,
+        "zip_sha256": "86f87b45266c139e5fd8cdf93b084c388ab207df5571ab1485a144a12a1e57ae"
+      },
+      "smoke_passed": 21,
+      "formal_load_report": null,
+      "load": {
+        "exit_code": 1,
+        "total": 33,
+        "passed": 29,
+        "failed": 4,
+        "skipped": 0,
+        "reported_labels": [
+          "acceptance_passed",
+          "benchmark_exit_zero",
+          "measured_thresholds",
+          "threshold:persistent_each_operation_p99_lt_50ms"
+        ],
+        "rss_medians_kib": [
+          54040,
+          54040,
+          53952
+        ],
+        "stream_errors": 0,
+        "persistent_succeeded": 15000,
+        "cli_succeeded": 6000,
+        "persistent_errors": 0,
+        "persistent_timeouts": 0,
+        "persistent_overload": 0,
+        "cli_errors": 0,
+        "cli_timeouts": 0,
+        "cli_overload": 0,
+        "ws_success_p99_ms": {
+          "inspect": 7.657,
+          "logs": 165.907,
+          "project_ls": 7.627,
+          "workspace_ls": 226.336
+        },
+        "ws_p99_before_dispatch_ms": {
+          "inspect": 1.631,
+          "logs": 2.074,
+          "project_ls": 5.489,
+          "workspace_ls": 0.375
+        },
+        "ws_p99_after_dispatch_ms": {
+          "inspect": 6.026,
+          "logs": 163.833,
+          "project_ls": 2.138,
+          "workspace_ls": 225.961
+        }
+      }
+    }
+  }
+}

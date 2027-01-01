@@ -45,7 +45,7 @@ class Diagnostics(unittest.TestCase):
             row['stderr_sha256'] = ledger.digest('changed error details')
             del row['evidence_sha256']
             row['evidence_sha256'] = regression.digest(row)
-            regression.reverse.summarize_extensions(report['inventory'], report['results'])
+            render_history.summarize(regression.reverse, report['inventory'], report['results'])
             live[profiles.VERSION]['extensions'] = regression.fingerprint(report)
             log = StringIO()
             with redirect_stderr(log), self.assertRaisesRegex(ValueError, 'unreviewed ledger drift'):

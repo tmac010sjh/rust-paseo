@@ -87,6 +87,10 @@ impl State {
         self.loaded = false;
         let snapshot = self.manifest.clone().expect("loaded timeline manifest");
         let agent_id = id.to_owned();
+        let writer = self.writer.clone();
+        let gauge = self.gauge.clone();
+        let head = self.head;
+        let generation = self.control.generation;
         let prepared = tokio::task::spawn_blocking(move || {
             let mut prepared: Vec<Result<Prepared>> = Vec::with_capacity(events.len());
             let mut isolate = false;
@@ -120,26 +124,40 @@ impl State {
             if let Some(view) = Arc::get_mut(&mut candidate) {
                 view.trim_live_assistant_tail(HISTORY);
             }
-            Ok::<_, DispatchError>((candidate, prepared))
+            // A hot, uncontended writer can finish here. Never park a worker
+            // waiting for a Tokio mutex held by a different storage operation.
+            let mut entries = prepared
+                .iter()
+                .filter_map(|result| {
+                    result
+                        .as_ref()
+                        .ok()?
+                        .row
+                        .as_ref()
+                        .map(|row| row.entry.clone())
+                })
+                .collect::<Vec<_>>();
+            let append = if entries.is_empty() {
+                None
+            } else {
+                gauge.as_ref().map(|gauge| gauge.durable_append())
+            };
+            let committed = if entries.is_empty() {
+                None
+            } else {
+                writer.and_then(|writer| {
+                    writer.try_append_batch_if_version_blocking(&mut entries, head, generation)
+                })
+            };
+            Ok::<_, DispatchError>((candidate, prepared, entries, append, committed))
         })
         .await;
-        let (candidate, prepared) = match prepared {
+        let (candidate, prepared, entries, mut append, committed) = match prepared {
             Ok(Ok(prepared)) => prepared,
             Ok(Err(error)) => return errors(count, error),
             Err(_) => return errors(count, DispatchError::internal("Timeline reduction failed")),
         };
-        let entries = prepared
-            .iter()
-            .filter_map(|result| {
-                result
-                    .as_ref()
-                    .ok()?
-                    .row
-                    .as_ref()
-                    .map(|row| row.entry.clone())
-            })
-            .collect::<Vec<_>>();
-        if entries.is_empty() {
+        if committed.is_none() && entries.is_empty() {
             self.view = candidate;
             self.loaded = true;
             return prepared
@@ -158,13 +176,16 @@ impl State {
                 }
             }
         }
-        let mut append = self.gauge.as_ref().map(|gauge| gauge.durable_append());
-        let committed = self
-            .writer
-            .as_ref()
-            .expect("active writer")
-            .append_batch_if_version(entries, self.head, self.control.generation)
-            .await;
+        let committed = match committed {
+            Some(result) => result,
+            None => {
+                self.writer
+                    .as_ref()
+                    .expect("active writer")
+                    .append_batch_if_version(entries, head, generation)
+                    .await
+            }
+        };
         if committed.is_ok()
             && let Some(guard) = &mut append
         {
