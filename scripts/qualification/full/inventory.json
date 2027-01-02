@@ -3215,6 +3215,7 @@
     "crates/paseo-storage/src/io_recovery_child.rs#child": "subprocess entry point for scripts/io_recovery/verify.py",
     "crates/paseo-storage/src/timeline_archive_segments_tests.rs#archive_v3_million_window_io": "release-only multi-million row filesystem measurement",
     "crates/paseo-storage/tests/config_owner_exit.rs#config_child": "subprocess entry point for the two owner-exit tests",
+    "crates/paseo-storage/tests/home_identity_race/fixture.rs#identity_child": "subprocess entry point for the identity races",
     "crates/paseo-storage/tests/timeline_commit_latency.rs#r17_warmup_diagnostic": "explicit rp-12d storage replay, one window per writer count",
     "crates/paseo-storage/tests/timeline_scale.rs#million_row_advance_reopen_writers_and_pages": "writes and trims ~110 MiB twice; run explicitly for PRD §3.1.1",
     "crates/paseo-storage/tests/timeline_scale.rs#million_row_archive_index_vs_full_scan": "writes ~210 MiB; run explicitly for the PRD §3.1.1 cold-index measurement",
@@ -3395,6 +3396,10 @@
       "rust:paseo-storage:test:config_owner_exit#config_child",
       "config_owner_exit parent tests"
     ],
+    "crates/paseo-storage/tests/home_identity_race/fixture.rs#identity_child": [
+      "rust:paseo-storage:test:home_identity_race#fixture::identity_child",
+      "home_identity_race parent tests explicitly launch this subprocess with --ignored"
+    ],
     "crates/paseo-storage/tests/timeline_commit_latency.rs#r17_warmup_diagnostic": [
       "rust:paseo-storage:test:timeline_commit_latency#r17_warmup_diagnostic",
       "manual performance or volume matrix"
@@ -3424,7 +3429,7 @@
     768,
     "6ed7ff7ed0ee6b534f2257b48b61a58a18a4bbe00864f45ef634657e41e6f216"
   ],
-  "rust_declarations": "af506fa5ba45ee577f80f62b953e1d1e51e7e226618bce6044c718d44f8b6445",
+  "rust_declarations": "5792dd99909eddd5e74cfe4e93a52bc15a6a1aa44e84137cbe4fd7e683784b33",
   "sdk_trace_sources": {
     "scripts/qualification/full/sdk-order.json": "4e80f39ace9571562bdc81f1ac9549385db9ae4f791e80b92aa6502f297efc71",
     "scripts/sdk_inflight/expected.json": "c6c8204b886b5dc2fbfe85cd176fff547940d457b1dd00b312aec97ddecff252",

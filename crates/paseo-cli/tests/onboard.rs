@@ -211,34 +211,49 @@ fn enabled_relay_returns_a_real_pairing_offer_over_the_daemon_rpc() {
 
 #[test]
 fn pairing_rpc_failure_is_redacted_to_a_stable_onboard_error() {
-    let home = Home::new();
-    let relay_port = unused_loopback_port();
-    std::fs::write(
-        home.path().join("config.json"),
-        serde_json::to_vec(&serde_json::json!({
-            "version": 1,
-            "app": {"baseUrl": "   "},
-            "daemon": {
-                "relay": {
-                    "enabled": true,
-                    "endpoint": format!("127.0.0.1:{relay_port}"),
-                    "useTls": false
+    for (base_url, code, message) in [
+        (
+            "   ",
+            "ONBOARD_START_FAILED",
+            "Daemon did not become ready for onboarding",
+        ),
+        (
+            "///",
+            "ONBOARD_RPC_FAILED",
+            "Daemon pairing offer request failed",
+        ),
+    ] {
+        let home = Home::new();
+        let relay = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let relay_port = relay.local_addr().unwrap().port();
+        std::fs::write(
+            home.path().join("config.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "version": 1,
+                "app": {"baseUrl": base_url},
+                "daemon": {
+                    "relay": {
+                        "enabled": true,
+                        "endpoint": format!("127.0.0.1:{relay_port}"),
+                        "useTls": false
+                    }
                 }
-            }
-        }))
-        .unwrap(),
-    )
-    .unwrap();
+            }))
+            .unwrap(),
+        )
+        .unwrap();
 
-    let output = home.run(&["--json", "onboard", "--relay", "--timeout", "15"]);
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error document");
-    assert_eq!(error["error"]["code"], "ONBOARD_RPC_FAILED");
-    assert_eq!(
-        error["error"]["message"],
-        "Daemon pairing offer request failed"
-    );
+        let output = home.run(&["--json", "onboard", "--relay", "--timeout", "15"]);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error document");
+        assert_eq!(error["error"]["code"], code);
+        assert_eq!(error["error"]["message"], message);
+        // Only the RPC case may reach a ready daemon. Inspect through the real
+        // instance reader without printing its per-home credentials.
+        let instance = paseo_cli::client::read_instance(home.path()).unwrap();
+        assert_eq!(instance.is_some(), code == "ONBOARD_RPC_FAILED");
+    }
 }
 
 #[test]
