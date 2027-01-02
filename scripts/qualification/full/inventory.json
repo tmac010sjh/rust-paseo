@@ -3198,6 +3198,7 @@
     "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_inline_plain": "release throughput and peak RSS; run individually",
     "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_matrix": "release only: 12 independent 128 MiB samples, backlog and cancellation",
     "crates/paseo-daemon/src/mcp_gateway/wire_tests.rs#wire_release_plain": "release throughput and peak RSS; run individually",
+    "crates/paseo-daemon/src/schedule_tests.rs#schedule_history_matches_both_sdks": "requires the rust-paseo CLI and both pinned Node SDK installations",
     "crates/paseo-daemon/tests/release_load_diag.rs#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence": "requires a pinned historical Linux ARM64 package via RP13N_BINARY",
     "crates/paseo-daemon/tests/workspace_script_tunnels.rs#official_v021_node_sdk_and_tunnel_manager": "requires the read-only upstream v0.21.0 Node installation",
     "crates/paseo-git/tests/managed_worktrees.rs#upstream_fixture": "manual RP-10K: requires Node and the local v0.21 SDK fixture",
@@ -3341,6 +3342,10 @@
       "rust:paseo-daemon:lib:paseo_daemon#mcp_gateway::wire_tests::wire_release_plain",
       "manual performance or volume matrix"
     ],
+    "crates/paseo-daemon/src/schedule_tests.rs#schedule_history_matches_both_sdks": [
+      "rust:paseo-daemon:lib:paseo_daemon#schedule_tests::schedule_history_matches_both_sdks",
+      "dual-SDK schedule journey: separate pinned-CLI schedule-sdk integration gate"
+    ],
     "crates/paseo-daemon/tests/release_load_diag.rs#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence": [
       "rust:paseo-daemon:test:release_load_diag#release_profile_records_rpc_stream_queue_and_disconnect_rss_evidence",
       "manual historical load diagnostic"
@@ -3414,7 +3419,7 @@
     768,
     "6ed7ff7ed0ee6b534f2257b48b61a58a18a4bbe00864f45ef634657e41e6f216"
   ],
-  "rust_declarations": "0d4a1f51bb1237613d611f646f47a25b0456b08283c35476fa92c98fecf4f118",
+  "rust_declarations": "c8045511dde31ebc2abfe54d177adaf34622c7823be8d4d89dfb3d2c28f9464e",
   "sdk_trace_sources": {
     "scripts/qualification/full/sdk-order.json": "4e80f39ace9571562bdc81f1ac9549385db9ae4f791e80b92aa6502f297efc71",
     "scripts/sdk_inflight/expected.json": "c6c8204b886b5dc2fbfe85cd176fff547940d457b1dd00b312aec97ddecff252",

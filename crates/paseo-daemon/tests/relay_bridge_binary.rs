@@ -181,26 +181,32 @@ async fn enabled_relay_rejects_invalid_configuration_or_identity_without_echoing
     wrong_pair["publicKeyB64"] = json!(paseo_relay::crypto::export_public_key(
         &KeyPair::generate().public_key
     ));
-    for (relay, material) in [
+    for (relay, material, expected_diagnostic) in [
         (
             json!({"enabled":true,"endpoint":"invalid-endpoint-secret"}),
             json!({"secretKeyB64":"key-document-secret"}),
+            // The public daemon-config snapshot validates pairing endpoints
+            // during dispatcher construction, before relay identity loading.
+            "paseo-daemon: dispatcher initialization failed\n",
         ),
         (
             json!({"enabled":true,"endpoint":endpoint,"useTls":false}),
             json!({"v":2,"publicKeyB64":"invalid","secretKeyB64":"key-document-secret"}),
+            "paseo-daemon: relay initialization failed\n",
         ),
-        (json!({"endpoint":endpoint,"useTls":false}), wrong_pair),
+        (
+            json!({"endpoint":endpoint,"useTls":false}),
+            wrong_pair,
+            "paseo-daemon: relay initialization failed\n",
+        ),
     ] {
         let home = tempfile::tempdir().unwrap();
         let secret = material["secretKeyB64"].as_str().unwrap().to_owned();
         let document = serde_json::to_vec(&material).unwrap();
-        tokio::fs::write(
-            home.path().join("config.json"),
-            serde_json::to_vec(&json!({"daemon":{"relay":relay}})).unwrap(),
-        )
-        .await
-        .unwrap();
+        let config = serde_json::to_vec(&json!({"daemon":{"relay":relay}})).unwrap();
+        tokio::fs::write(home.path().join("config.json"), &config)
+            .await
+            .unwrap();
         tokio::fs::write(home.path().join("daemon-keypair.json"), &document)
             .await
             .unwrap();
@@ -211,9 +217,22 @@ async fn enabled_relay_rejects_invalid_configuration_or_identity_without_echoing
         assert!(!result.status.success());
         assert!(result.stdout.is_empty());
         let diagnostic = String::from_utf8(result.stderr).unwrap();
-        assert_eq!(diagnostic, "paseo-daemon: relay initialization failed\n");
+        assert_eq!(diagnostic, expected_diagnostic);
         assert!(!diagnostic.contains(&secret));
         assert!(!diagnostic.contains("invalid-endpoint-secret"));
+        assert!(
+            timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err(),
+            "invalid relay must fail before dialing"
+        );
+        assert!(
+            tokio::fs::read(home.path().join("config.json"))
+                .await
+                .unwrap()
+                == config,
+            "invalid configuration must not be silently replaced"
+        );
         assert!(
             tokio::fs::read(home.path().join("daemon-keypair.json"))
                 .await
