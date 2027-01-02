@@ -140,26 +140,44 @@ async fn expired_stop_at_lock_handoff_does_not_block_the_next_no_wait_send() {
 async fn no_wait_send_expires_while_an_admitted_stop_still_owns_cleanup() {
     let f = Fixture::new("").await;
     let runs = f.dispatcher.provider_runs();
+    let before = f.dispatcher.storage().agents.get(&f.agent).unwrap();
     let gate = runs.queue().stall_for_test(&f.agent).await.unwrap();
     let mut stop = Box::pin(f.dispatcher.dispatch(json!({
         "type":"cancel_agent_request", "agentId":f.agent, "requestId":"stop"
+    })));
+    let mut follow_up = Box::pin(f.dispatcher.dispatch(json!({
+        "type":"cancel_agent_request", "agentId":f.agent, "requestId":"follow-up"
     })));
     let (out, rx) = SessionOutput::channel(2);
     let session = SessionContext::new(out, false);
     let mut send = Box::pin(f.dispatcher.dispatch_session(message(&f.agent), &session));
 
     tokio::time::pause();
+    let started = Instant::now();
     assert!(poll!(&mut stop).is_pending());
     assert!(poll!(&mut send).is_pending());
     tokio::time::advance(Duration::from_secs(8)).await;
     let stopped = stop.await;
+    // A second stop queues behind the send. Its own timeout must neither
+    // release the first owner's lock nor restart the waiting send's budget.
+    assert!(poll!(&mut follow_up).is_pending());
+    tokio::time::advance(Duration::from_secs(8)).await;
+    let second = follow_up.await;
+    assert_eq!(second["payload"]["code"], "STOP_TIMEOUT");
+    assert!(
+        second["payload"]["error"]
+            .as_str()
+            .unwrap()
+            .contains("agent_lock")
+    );
+    // Anchor the check to the original dispatch even if either stop timer
+    // rounded up to the next millisecond.
+    tokio::time::advance(Duration::from_millis(19_999) - started.elapsed()).await;
     assert!(poll!(&mut send).is_pending());
-    let response = timeout(Duration::from_secs(13), send)
+    let response = timeout(Duration::from_millis(2), send)
         .await
-        .expect("send exceeded the 20s acknowledgement budget")
+        .expect("send exceeded the original 20s acknowledgement budget")
         .unwrap();
-    tokio::time::resume();
-
     assert_eq!(stopped["payload"]["code"], "STOP_TIMEOUT");
     assert!(
         stopped["payload"]["error"]
@@ -167,27 +185,483 @@ async fn no_wait_send_expires_while_an_admitted_stop_still_owns_cleanup() {
             .unwrap()
             .contains("queue_hold")
     );
+    assert_eq!(response["type"], "rpc_error");
     assert_eq!(response["payload"]["code"], "SEND_ADMISSION_TIMEOUT");
+    assert_eq!(response["payload"]["requestId"], "first");
     assert!(
         response["payload"]["error"]
             .as_str()
             .unwrap()
             .contains("agent_lock")
     );
+    // Disconnect after the error. The original stop must still own the lock
+    // at the caller's 30s deadline and release it only after cleanup.
+    session.shutdown();
+    let mut lock = Box::pin(runs.inner.agent_locks.lock(f.agent.clone()));
+    tokio::time::advance(Duration::from_secs(30) - started.elapsed()).await;
+    assert!(poll!(&mut lock).is_pending());
+    assert_eq!(rx.len(), 0);
+    assert_eq!(runs.admission_snapshot()["total_admitted"], 0);
+    tokio::time::resume();
     drop(gate);
-    // Wait for the detached cleanup to finish before checking for late delivery.
-    drop(
-        timeout(
-            Duration::from_secs(5),
-            runs.inner.agent_locks.lock(f.agent.clone()),
-        )
-        .await
-        .unwrap(),
-    );
+    drop(timeout(Duration::from_secs(5), lock).await.unwrap());
     assert!(runs.queue().list(&f.agent).await.unwrap().is_empty());
     assert_eq!(runs.admission_snapshot()["total_admitted"], 0);
     assert_eq!(rx.len(), 0);
+    f.assert_source_unchanged(&before).await;
+    assert!(f.logs("spawn").await.is_empty());
     f.dispatcher.shutdown().await;
+}
+
+#[test]
+fn no_wait_send_replays_a_held_message_after_stop_without_rescanning_history() {
+    check_queued_retry(QueuedRetry::Held);
+}
+
+#[test]
+fn no_wait_send_replays_an_unclaimed_message_after_stop_fails_to_persist_hold() {
+    check_queued_retry(QueuedRetry::HoldFailed);
+}
+
+#[test]
+fn no_wait_send_replays_a_queued_message_while_the_active_timeline_is_writing() {
+    check_queued_retry(QueuedRetry::Active);
+}
+
+#[test]
+fn no_wait_send_replays_an_active_claim_after_queue_completion_fails() {
+    check_queued_retry(QueuedRetry::ActiveClaim);
+}
+
+#[test]
+fn no_wait_send_replays_an_unclaimed_message_behind_an_interrupted_claim() {
+    check_queued_retry(QueuedRetry::ClaimedPrefix);
+}
+
+#[derive(PartialEq, Eq)]
+enum QueuedRetry {
+    Active,
+    ActiveClaim,
+    Held,
+    HoldFailed,
+    ClaimedPrefix,
+}
+
+// Preserve the last committed queue while failing the next atomic write.
+async fn fail_queue_write<T>(f: &Fixture, operation: impl Future<Output = T>) -> T {
+    let path = f.home.path().join("agent-queues");
+    let saved = f.home.path().join("saved-queues");
+    std::fs::rename(&path, &saved).unwrap();
+    std::fs::write(&path, b"not a directory").unwrap();
+    let result = operation.await;
+    std::fs::remove_file(&path).unwrap();
+    std::fs::rename(saved, path).unwrap();
+    result
+}
+
+async fn fail_queue_completion(f: &Fixture, request: &Value) {
+    let runs = f.dispatcher.provider_runs();
+    let (out, rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    // Pause after the durable claim. Only the completion write fails,
+    // leaving the live turn in both queue and timeline.
+    let slot = runs.inner.processes.clone().try_acquire_owned().unwrap();
+    let mut send = Box::pin(f.dispatcher.dispatch_session(request.clone(), &session));
+    wait_for_capacity(&runs, send.as_mut()).await;
+    drop(slot);
+    let failed = fail_queue_write(f, send).await.unwrap();
+    assert_eq!(failed["payload"]["accepted"], false, "{failed}");
+    assert_eq!(failed["payload"]["error"], "Queue persistence failed");
+    assert_eq!(rx.len(), 0);
+    assert!(runs.has_active_run(&f.agent).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_wait_send_replays_an_active_claim_then_drains_the_next_message_on_completion() {
+    check_claim_handoff(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_wait_send_replays_an_active_claim_then_promotes_the_next_message() {
+    check_claim_handoff(true).await;
+}
+
+async fn check_claim_handoff(promote: bool) {
+    timeout(Duration::from_secs(20), async {
+        let f = Fixture::with_limit(1, "").await;
+        let runs = f.dispatcher.provider_runs();
+        let mut permissions = runs.inner.timeline.permission_events();
+        let mut request = message(&f.agent);
+        request["activeTurnBehavior"] = json!("queue");
+        request["text"] = json!("perm-request");
+        fail_queue_completion(&f, &request).await;
+        let permission = permissions.recv().await.unwrap();
+        let key = permission["payload"]["request"]["id"].as_str().unwrap();
+        let owner = runs.inner.active.read(&f.agent, |r| r.unwrap().token).await;
+
+        let (out, rx) = SessionOutput::channel(2);
+        let session = SessionContext::new(out, false);
+        request["requestId"] = json!("retry");
+        let replay = f
+            .dispatcher
+            .dispatch_session(request.clone(), &session)
+            .await
+            .unwrap();
+        assert_eq!(replay["payload"]["messageId"], "once");
+        assert!(replay["payload"]["guidance"].is_string());
+        request["requestId"] = json!("enqueue-next");
+        request["messageId"] = json!("next");
+        request["text"] = json!("follow-up");
+        let queued = f
+            .dispatcher
+            .dispatch_session(request, &session)
+            .await
+            .unwrap();
+        assert_eq!(queued["payload"]["deliveryStatus"], "queued");
+        let pending = runs.queue().list(&f.agent).await.unwrap();
+        assert_eq!(pending.len(), 2);
+        assert!(pending[0].dispatching && !pending[1].dispatching);
+        assert_eq!(rx.len(), 0);
+
+        if promote {
+            let promoted = f
+                .dispatcher
+                .dispatch(json!({
+                    "type":"agent.queue.promote.request","agentId":f.agent,"requestId":"promote",
+                    "messageId":"next","activeTurnBehavior":"interrupt"
+                }))
+                .await;
+            assert_eq!(
+                promoted["payload"]["dispatchedIds"],
+                json!(["next"]),
+                "{promoted}"
+            );
+        } else {
+            // Finish naturally without a sync, stop or retry that could
+            // repair the queue on behalf of the automatic drain.
+            runs.reply_permission(&f.agent, key, json!({"behavior":"deny"}))
+                .await
+                .unwrap();
+            while runs
+                .inner
+                .active
+                .read(&f.agent, |r| r.is_some_and(|r| r.token == owner))
+                .await
+            {
+                tokio::task::yield_now().await;
+            }
+        }
+        // Removal from the active registry precedes the automatic claim.
+        // Acquiring the same lock fences the entire drain and its disk writes.
+        let guard = runs.inner.agent_locks.lock(f.agent.clone()).await;
+        let disk = DurableQueue::new(f.home.path().join("agent-queues"));
+        assert!(
+            disk.list(&f.agent).await.unwrap().is_empty(),
+            "stale claim blocked the next turn"
+        );
+        drop(guard);
+        f.dispatcher.shutdown().await;
+        f.reaped().await;
+        let prompts = f.logs("prompt").await;
+        assert_eq!(prompts.len(), 2);
+        assert_eq!(prompts[0]["text"], "perm-request");
+        assert_eq!(prompts[1]["text"], "follow-up");
+    })
+    .await
+    .expect("failed queue completion retained the agent lock or process permit");
+}
+
+fn check_queued_retry(state: QueuedRetry) {
+    tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let active_claim = state == QueuedRetry::ActiveClaim;
+            let f = if active_claim {
+                Fixture::with_limit(1, "").await
+            } else {
+                Fixture::new("").await
+            };
+            // Exceed the writer's retained window before starting the live turn.
+            let dir = f.home.path().join("timelines");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut history = Vec::new();
+            for seq in 1..=600 {
+                serde_json::to_writer(
+                    &mut history,
+                    &json!({
+                        "seq":seq,"timestamp":"2026-12-09T00:00:00Z","provider":"claude",
+                        "turnId":"previous","item":{"type":"assistant_message","text":"earlier"}
+                    }),
+                )
+                .unwrap();
+                history.push(b'\n');
+            }
+            std::fs::write(dir.join(format!("{}.jsonl", f.agent)), history).unwrap();
+            let runs = f.dispatcher.provider_runs();
+            let queue = runs.queue();
+            let (out, rx) = SessionOutput::channel(2);
+            let session = SessionContext::new(out, false);
+            let mut request = message(&f.agent);
+            request["activeTurnBehavior"] = json!("queue");
+            let mut first = request.clone();
+            first["requestId"] = json!("enqueue-earlier");
+            first["messageId"] = json!("earlier");
+            first["text"] = json!("earlier prompt");
+            let mut permissions = runs.inner.timeline.permission_events();
+            if active_claim {
+                request["text"] = json!("perm-request");
+                fail_queue_completion(&f, &request).await;
+            } else {
+                let started = f
+                    .dispatcher
+                    .dispatch(json!({
+                        "type":"send_agent_message_request","agentId":f.agent,"requestId":"start",
+                        "messageId":"running","text":"perm-request"
+                    }))
+                    .await;
+                assert_eq!(started["payload"]["accepted"], true);
+                if state == QueuedRetry::ClaimedPrefix {
+                    let queued = f.dispatcher.dispatch(first.clone()).await;
+                    assert_eq!(queued["payload"]["deliveryStatus"], "queued");
+                }
+                let queued = f.dispatcher.dispatch(request.clone()).await;
+                assert_eq!(queued["payload"]["deliveryStatus"], "queued");
+            }
+            // Wait for the peer to park before blocking disk. Otherwise a late
+            // first output can stall the writer ahead of the warm receipt check.
+            timeout(Duration::from_secs(5), permissions.recv())
+                .await
+                .expect("offline peer never reached its permission wait")
+                .unwrap();
+            let stop = || {
+                f.dispatcher.dispatch(json!({
+                    "type":"cancel_agent_request","requestId":"stop","agentId":f.agent
+                }))
+            };
+            let after_stop = !matches!(state, QueuedRetry::Active | QueuedRetry::ActiveClaim);
+            if after_stop {
+                if state == QueuedRetry::HoldFailed {
+                    let stopped = fail_queue_write(&f, stop()).await;
+                    assert_eq!(stopped["type"], "rpc_error", "{stopped}");
+                    assert_eq!(stopped["payload"]["error"], "Queue persistence failed");
+                } else {
+                    assert_eq!(stop().await["type"], "cancel_agent_response");
+                }
+                f.reaped().await;
+            }
+
+            if state == QueuedRetry::ClaimedPrefix {
+                // Interrupt a promotion after the claim commits but before launch.
+                queue.promote(&f.agent, "earlier").await.unwrap().unwrap();
+                let claimed = queue.claim_batch(&f.agent, Some("earlier")).await.unwrap();
+                assert_eq!(claimed.len(), 1);
+                assert_eq!(claimed[0].id, "earlier");
+            }
+            // Keep disk work blocked across both warm and cold history lookups.
+            let _live = runs.inner.timeline.subscribe(&f.agent, None).await.unwrap();
+            let (release, wait) = std::sync::mpsc::channel::<()>();
+            let (started, ready) = oneshot::channel();
+            let disk = tokio::task::spawn_blocking(move || {
+                started.send(()).unwrap();
+                let _ = wait.recv();
+            });
+            ready.await.unwrap();
+            // Only the active claim has reached the timeline.
+            let queued = queue.receipt(&f.agent, "once").await.unwrap().unwrap();
+            assert_eq!(queued.dispatching, active_claim);
+            let receipt = runs
+                .inner
+                .timeline
+                .receipt(&f.agent, "once", &queued.fingerprint);
+            assert_eq!(
+                timeout(Duration::from_secs(5), receipt)
+                    .await
+                    .expect("loaded timeline rescanned history")
+                    .unwrap(),
+                active_claim
+            );
+            // Block the writer on a cold history load after stop or a live
+            // append during the turn. Neither changes the queued receipt.
+            let mut append = Box::pin(runs.inner.timeline.publish(
+                &f.agent,
+                json!({"type":"timeline","provider":"claude",
+                    "item":{"type":"assistant_message","text":"in progress"}}),
+            ));
+            if after_stop {
+                runs.inner.timeline.retire(&f.agent).await;
+            } else {
+                assert!(poll!(&mut append).is_pending());
+            }
+            let retry = async |mut input: Value, id: &str| {
+                input["requestId"] = json!(id);
+                input["sendAckTimeoutMs"] = json!(500);
+                timeout(
+                    Duration::from_secs(5),
+                    f.dispatcher.dispatch_session(input, &session),
+                )
+                .await
+                .expect("retry blocked while holding the agent lock")
+                .unwrap()
+            };
+            // A queue miss must still check history. Leave that read stalled
+            // while retrying the queued message under the same agent lock.
+            let mut fresh = request.clone();
+            fresh["messageId"] = json!("new");
+            let missed = retry(fresh, "miss").await;
+            let check_conflict = async |mut input: Value, id: &str| {
+                input["text"] = json!("different");
+                let conflict = retry(input, id).await;
+                assert_eq!(conflict["payload"]["requestId"], id);
+                assert_eq!(conflict["payload"]["accepted"], false, "{conflict}");
+                assert_eq!(
+                    conflict["payload"]["error"],
+                    "Message ID was used with different input"
+                );
+            };
+            if state == QueuedRetry::ClaimedPrefix {
+                // A conflicting retry must not start recovery or hold the agent
+                // lock while the interrupted claim's history is unavailable.
+                check_conflict(first.clone(), "claimed-conflict").await;
+            }
+            check_conflict(request.clone(), "conflict").await;
+            let reply = retry(request.clone(), "retry").await;
+            drop(release);
+            disk.await.unwrap();
+            if !after_stop {
+                append.await.unwrap();
+            }
+            // Idle recovery can write to disk. Use the original acknowledgement
+            // budget now that the stalled writer has been released.
+            let recover = async |mut input: Value| {
+                input["requestId"] = json!("recover");
+                let replay = timeout(
+                    Duration::from_secs(5),
+                    f.dispatcher.dispatch_session(input.clone(), &session),
+                )
+                .await
+                .unwrap()
+                .unwrap();
+                assert_eq!(replay["payload"]["accepted"], true, "{replay}");
+                assert_eq!(replay["payload"]["messageId"], input["messageId"]);
+                queue.list(&f.agent).await.unwrap()
+            };
+            let pending = queue.list(&f.agent).await.unwrap();
+            let pending = if state == QueuedRetry::ClaimedPrefix {
+                assert_eq!(pending.len(), 2);
+                assert_eq!(pending[0].id, "earlier");
+                assert!(pending[0].dispatching);
+                // A claim without a timeline receipt must remain held.
+                let recovered = recover(first).await;
+                assert_eq!(recovered.len(), 2);
+                assert_eq!(recovered[0].id, "earlier");
+                assert!(recovered[0].held && !recovered[0].dispatching);
+                assert_eq!(recovered[1].payload(), pending[1].payload());
+                &pending[1..]
+            } else {
+                &pending[..]
+            };
+            if active_claim {
+                let owner = runs.inner.active.read(&f.agent, |r| r.unwrap().token).await;
+                assert_eq!(stop().await["type"], "cancel_agent_response");
+                // A delayed drain no longer owns the stopped turn.
+                runs.clone().drain_next_queued(f.agent.clone(), owner).await;
+                let stopped = queue.list(&f.agent).await.unwrap();
+                assert_eq!(stopped.len(), 1);
+                assert!(stopped[0].held && stopped[0].dispatching);
+                // A second persistence failure must leave the claim recoverable
+                // both in memory and on disk, and release the agent lock.
+                let failed =
+                    fail_queue_write(&f, f.dispatcher.dispatch_session(request.clone(), &session))
+                        .await
+                        .unwrap();
+                assert_eq!(failed["payload"]["accepted"], false, "{failed}");
+                assert_eq!(failed["payload"]["error"], "Queue persistence failed");
+                let disk = DurableQueue::new(f.home.path().join("agent-queues"));
+                for saved in [queue.as_ref(), &disk] {
+                    let items = saved.list(&f.agent).await.unwrap();
+                    assert_eq!(items.len(), 1);
+                    assert_eq!(items[0].payload(), stopped[0].payload());
+                    assert_eq!(items[0].fingerprint, queued.fingerprint);
+                }
+                assert!(recover(request.clone()).await.is_empty());
+            }
+            f.dispatcher.shutdown().await;
+            f.reaped().await;
+            assert_eq!(
+                missed["payload"]["code"], "SEND_ADMISSION_TIMEOUT",
+                "{missed}"
+            );
+            assert!(
+                missed["payload"]["error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("timeline_receipt")
+            );
+            assert_eq!(reply["payload"]["accepted"], true, "{reply}");
+            assert_eq!(reply["payload"]["messageId"], "once");
+            assert_eq!(reply["payload"]["requestId"], "retry");
+            assert!(reply["payload"]["guidance"].is_string());
+            assert_eq!(rx.len(), 0);
+            assert_eq!(pending.len(), 1);
+            assert_eq!(pending[0].id, "once");
+            assert_eq!(pending[0].text, request["text"]);
+            assert_eq!(
+                pending[0].held,
+                matches!(state, QueuedRetry::Held | QueuedRetry::ClaimedPrefix)
+            );
+            assert_eq!(pending[0].dispatching, queued.dispatching);
+            assert_eq!(pending[0].fingerprint, queued.fingerprint);
+            assert_eq!(f.logs("prompt").await.len(), 1);
+        });
+}
+
+#[tokio::test]
+async fn no_wait_send_replays_an_active_message_while_the_queue_is_locked() {
+    let f = Fixture::new("").await;
+    let mut request = message(&f.agent);
+    request["text"] = json!("hang");
+    let started = f.dispatcher.dispatch(request.clone()).await;
+    assert_eq!(started["payload"]["accepted"], true, "{started}");
+
+    // The active turn's receipt is already durable in the timeline. A queue
+    // writer must not delay either replay or conflict detection for that ID.
+    let runs = f.dispatcher.provider_runs();
+    let gate = runs.queue().stall_for_test(&f.agent).await.unwrap();
+    let (out, rx) = SessionOutput::channel(2);
+    let session = SessionContext::new(out, false);
+    let retry = async |id: &str, text: &str| {
+        let mut input = request.clone();
+        input["requestId"] = json!(id);
+        input["text"] = json!(text);
+        input["sendAckTimeoutMs"] = json!(500);
+        timeout(
+            Duration::from_secs(5),
+            f.dispatcher.dispatch_session(input, &session),
+        )
+        .await
+        .expect("retry stalled on the queue")
+        .unwrap()
+    };
+    let replay = retry("retry", "hang").await;
+    let conflict = retry("conflict", "different").await;
+    drop(gate);
+    f.dispatcher.shutdown().await;
+    f.reaped().await;
+    assert_eq!(replay["payload"]["accepted"], true, "{replay}");
+    assert_eq!(replay["payload"]["requestId"], "retry");
+    assert_eq!(replay["payload"]["messageId"], "once");
+    assert_eq!(conflict["payload"]["accepted"], false, "{conflict}");
+    assert_eq!(conflict["payload"]["requestId"], "conflict");
+    assert_eq!(
+        conflict["payload"]["error"],
+        "Message ID was used with different input"
+    );
+    assert_eq!(rx.len(), 0);
+    assert!(runs.queue().list(&f.agent).await.unwrap().is_empty());
+    assert_eq!(f.logs("prompt").await.len(), 1);
 }
 
 #[tokio::test]

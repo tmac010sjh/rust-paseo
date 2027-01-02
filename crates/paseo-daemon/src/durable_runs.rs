@@ -1,22 +1,56 @@
 //! Lifecycle operations executed only by the owning timeline writer.
 use super::*;
 use paseo_protocol::host_operator::delivery::agent_receipt;
+use std::hash::{DefaultHasher, Hash, Hasher};
 
-/// A missing fingerprint on a legacy human receipt must still conflict.
-/// Tool calls, however, are not receipts without a writer-owned fingerprint.
-fn receipt_fingerprint(row: &TimelineRow, key: &str) -> Option<Value> {
+fn receipt_key(row: &TimelineRow) -> Option<&str> {
     let entry = &row.entry;
-    if entry.item["type"] == "user_message" && entry.item["clientMessageId"] == key {
-        return Some(
-            entry
-                .extra
-                .get("messageFingerprint")
-                .cloned()
-                .unwrap_or(Value::Null),
-        );
+    if entry.item["type"] == "user_message" {
+        // A legacy human receipt without a fingerprint must still conflict.
+        return entry.item["clientMessageId"].as_str();
     }
-    let (id, fingerprint) = agent_receipt(&entry.item, &entry.extra)?;
-    (id == key).then(|| json!(fingerprint))
+    agent_receipt(&entry.item, &entry.extra).map(|(id, _)| id)
+}
+
+fn receipt_fingerprint(row: &TimelineRow, key: &str) -> Option<Value> {
+    (receipt_key(row)? == key).then(|| {
+        row.entry
+            .extra
+            .get("messageFingerprint")
+            .cloned()
+            .unwrap_or(Value::Null)
+    })
+}
+
+/// Only a miss is conclusive. Collisions still go through the exact lookup.
+/// Bound memory to 1 KiB per loaded history with receipts, regardless of age.
+#[derive(Default)]
+pub(super) struct ReceiptFilter(Option<Box<[u64; RECEIPT_WORDS]>>);
+
+const RECEIPT_WORDS: usize = 128;
+
+impl ReceiptFilter {
+    fn bits(key: &str) -> (usize, u64) {
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        let hash = hasher.finish();
+        let mask = (1 << (hash & 63)) | (1 << ((hash >> 6) & 63));
+        ((hash >> 12) as usize % RECEIPT_WORDS, mask)
+    }
+
+    pub(super) fn observe(&mut self, row: &TimelineRow) {
+        if let Some(key) = receipt_key(row) {
+            let (index, mask) = Self::bits(key);
+            self.0.get_or_insert_with(|| Box::new([0; RECEIPT_WORDS]))[index] |= mask;
+        }
+    }
+
+    fn may_contain(&self, key: &str) -> bool {
+        let (index, mask) = Self::bits(key);
+        self.0
+            .as_ref()
+            .is_some_and(|words| words[index] & mask == mask)
+    }
 }
 
 impl State {
@@ -27,6 +61,11 @@ impl State {
         key: String,
         fingerprint: String,
     ) -> Result<bool> {
+        // A fresh send holds the agent lock here. Avoid a second full scan of
+        // the writer's pinned history just to prove its message ID is new.
+        if !self.receipts.may_contain(&key) {
+            return Ok(false);
+        }
         let mut found = None;
         for frozen in self.rows.iter().rev() {
             // A plain assistant message cannot be a user or tool receipt.

@@ -35,6 +35,12 @@ pub(crate) struct QueuedTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_mode: Option<String>,
 }
+
+pub(crate) struct QueueReceipt {
+    pub fingerprint: String,
+    pub dispatching: bool,
+}
+
 impl QueuedTurn {
     pub fn payload(&self) -> Value {
         let mut payload = json!({"id":self.id,"seq":self.seq,"enqueuedAt":self.enqueued_at,
@@ -272,6 +278,21 @@ impl DurableQueue {
     pub async fn list(&self, id: &str) -> Result<Vec<QueuedTurn>> {
         let cell = self.cell(id).await?;
         Ok(cell.lock().await.saved.items.iter().cloned().collect())
+    }
+    /// Look up one committed receipt without copying prompts or attachments.
+    /// The receipt stays valid when the turn is held or released.
+    pub async fn receipt(&self, id: &str, key: &str) -> Result<Option<QueueReceipt>> {
+        let cell = self.cell(id).await?;
+        let cell = cell.lock().await;
+        Ok(cell
+            .saved
+            .items
+            .iter()
+            .find(|item| item.message_id.as_deref() == Some(key))
+            .map(|item| QueueReceipt {
+                fingerprint: item.fingerprint.clone(),
+                dispatching: item.dispatching,
+            }))
     }
     pub async fn enqueue(&self, id: &str, mut turn: QueuedTurn) -> Result<()> {
         let cell = self.cell(id).await?;

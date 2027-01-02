@@ -728,6 +728,67 @@ impl ProviderRuns {
         self.send_validated(request, key, true, None).await
     }
 
+    async fn has_send_receipt(
+        &self,
+        id: &str,
+        key: &str,
+        fingerprint: &str,
+        ack: Option<&SendAck>,
+    ) -> Result<bool> {
+        SendAck::before(ack, SendPhase::Preparing("queue_reconcile"))?;
+        let active = self.has_active_run(id).await;
+        if active {
+            SendAck::before(ack, SendPhase::Waiting("queue_receipt"))?;
+        }
+        let queue = async {
+            let receipt = self.inner.queues.receipt(id, key).await?;
+            // Claiming a turn never changes its committed input. Reject a
+            // conflicting retry before it can wait for history or recover claims.
+            if receipt
+                .as_ref()
+                .is_some_and(|item| item.fingerprint != fingerprint)
+            {
+                return Err(DispatchError::conflict(
+                    "Message ID was used with different input",
+                ));
+            }
+            Ok(receipt)
+        };
+        let history = async {
+            SendAck::before(ack, SendPhase::Waiting("timeline_receipt"))?;
+            self.inner.timeline.receipt(id, key, fingerprint).await
+        };
+        tokio::pin!(queue, history);
+        let queued = tokio::select! {
+            biased;
+            receipt = &mut queue => {
+                let receipt = receipt?;
+                // The queue already proves admission, even if a live turn's
+                // completion write failed and left its claim in place.
+                if receipt.is_none() && history.await? {
+                    return Ok(true);
+                }
+                // Only idle claims need recovery. An unclaimed retry must not
+                // wait for unrelated claims, even if stop failed to hold it.
+                if !active && receipt.as_ref().is_none_or(|item| item.dispatching) {
+                    SendAck::before(ack, SendPhase::Preparing("queue_reconcile"))?;
+                    self.reconcile_claims(id).await?;
+                }
+                receipt
+            }
+            // A live turn can also be replayed while a queue write is pending.
+            // A miss still needs both lookups before any new admission.
+            replayed = &mut history, if active => {
+                if replayed? {
+                    return Ok(true);
+                }
+                SendAck::before(ack, SendPhase::Waiting("queue_receipt"))?;
+                queue.await?
+            }
+        };
+        Ok(queued.is_some())
+    }
+
     async fn send_validated(
         &self,
         request: &Value,
@@ -747,8 +808,6 @@ impl ProviderRuns {
             Some(_) => return Err(DispatchError::invalid("Invalid active turn behavior")),
         };
         self.visible_queue_agent(id)?;
-        SendAck::before(ack, SendPhase::Preparing("queue_reconcile"))?;
-        self.reconcile_queue(id).await?;
         if request.get("sessionMode").is_some()
             || request["attachments"]
                 .as_array()
@@ -773,26 +832,7 @@ impl ProviderRuns {
         fields.remove("messageId");
         fields.insert("activeTurnBehavior".into(), json!(behavior_str));
         let fingerprint = request_fingerprint(&fingerprint);
-        // Check durable timeline receipts AND pending queued receipts before any
-        // interrupt or launch side effect.
-        SendAck::before(ack, SendPhase::Waiting("timeline_receipt"))?;
-        if self.inner.timeline.receipt(id, key, &fingerprint).await? {
-            return Ok(SendOutcome::Replayed);
-        }
-        SendAck::before(ack, SendPhase::Waiting("queue_receipt"))?;
-        if let Some(queued) = self
-            .inner
-            .queues
-            .list(id)
-            .await?
-            .iter()
-            .find(|item| item.message_id.as_deref() == Some(key))
-        {
-            if queued.fingerprint != fingerprint {
-                return Err(DispatchError::conflict(
-                    "Message ID was used with different input",
-                ));
-            }
+        if self.has_send_receipt(id, key, &fingerprint, ack).await? {
             return Ok(SendOutcome::Replayed);
         }
         let record = self
@@ -860,7 +900,7 @@ impl ProviderRuns {
             self.inner.queues.hold(id, false).await?;
             if !running || behavior == TurnBehavior::Interrupt {
                 self.stop_active(id).await?;
-                let batch = self.inner.queues.claim_batch(id, None).await?;
+                let batch = self.claim_after_run(id, None).await?;
                 self.dispatch_batch(id, &batch).await?;
             }
             return Ok(SendOutcome::Queued {
@@ -898,7 +938,7 @@ impl ProviderRuns {
             self.inner.queues.enqueue(id, turn).await?;
             SendAck::committed(ack, SendPhase::Queued(behavior_str));
             self.inner.queues.hold(id, false).await?;
-            let batch = self.inner.queues.claim_batch(id, Some(key)).await?;
+            let batch = self.claim_after_run(id, Some(key)).await?;
             self.dispatch_batch(id, &batch).await?;
         }
         Ok(SendOutcome::Started { behavior: None })
@@ -1208,14 +1248,14 @@ impl ProviderRuns {
                         map.remove(&id);
                         true
                     } else {
-                        map.get(&id).is_none()
+                        false
                     }
                 })
                 .await;
             if !still_ours {
                 return;
             }
-            let Ok(batch) = self.inner.queues.claim_batch(&id, None).await else {
+            let Ok(batch) = self.claim_after_run(&id, None).await else {
                 return;
             };
             if !batch.is_empty() {
@@ -1354,9 +1394,21 @@ impl ProviderRuns {
         // A direct human promotion releases the prefix even for non-steering
         // providers (upstream sweepsHumanQueued / allowReplace).
         self.stop_active(id).await?;
-        let batch = self.inner.queues.claim_batch(id, target.as_deref()).await?;
+        let batch = self.claim_after_run(id, target.as_deref()).await?;
         let dispatched = self.dispatch_batch(id, &batch).await?;
         Ok(json!({"promoted":true,"dispatchedIds":dispatched,"reason":null,"error":null}))
+    }
+
+    /// Under the agent lock, after the old owner has finished or been joined.
+    /// A failed completion write can leave a dispatched prefix blocking FIFO.
+    /// Retry the claim once if recovery removed such a prefix. An unconfirmed
+    /// turn stays held and must not be redelivered automatically.
+    async fn claim_after_run(&self, id: &str, through: Option<&str>) -> Result<Vec<QueuedTurn>> {
+        let batch = self.inner.queues.claim_batch(id, through).await?;
+        if batch.is_empty() && self.reconcile_claims(id).await? {
+            return self.inner.queues.claim_batch(id, through).await;
+        }
+        Ok(batch)
     }
 
     async fn dispatch_batch(&self, id: &str, batch: &[QueuedTurn]) -> Result<Vec<String>> {
@@ -1391,17 +1443,24 @@ impl ProviderRuns {
         Ok(dispatched)
     }
 
-    /// Called under this agent's request lock. Reconcile only interrupted queue
-    /// dispatches; an active run owns its current admission.
-    async fn reconcile_queue(&self, id: &str) -> Result<()> {
-        if self
-            .inner
+    async fn has_active_run(&self, id: &str) -> bool {
+        self.inner
             .active
             .read(&id.to_owned(), |run| run.is_some())
             .await
-        {
-            return Ok(());
+    }
+
+    async fn reconcile_queue(&self, id: &str) -> Result<()> {
+        if !self.has_active_run(id).await {
+            self.reconcile_claims(id).await?;
         }
+        Ok(())
+    }
+
+    /// Called under the agent lock when no active run owns the claims.
+    /// Returns whether a confirmed delivery was removed from the queue.
+    async fn reconcile_claims(&self, id: &str) -> Result<bool> {
+        let mut removed = false;
         for turn in self.inner.queues.list(id).await? {
             if !turn.dispatching {
                 continue;
@@ -1417,11 +1476,12 @@ impl ProviderRuns {
                 .await?
             {
                 self.inner.queues.complete(id, &turn.id).await?;
+                removed = true;
             } else {
                 self.inner.queues.retry(id, &turn.id).await?;
             }
         }
-        Ok(())
+        Ok(removed)
     }
 
     pub(crate) async fn clear_queue(&self, id: &str) -> Result<()> {

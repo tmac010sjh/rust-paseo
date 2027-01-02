@@ -154,6 +154,7 @@ struct State {
     head: u64,
     bytes: usize,
     rows: VecDeque<FrozenRow>,
+    receipts: runs::ReceiptFilter,
     writer: Option<paseo_storage::TimelineWriter>,
     last_commit: Option<tokio::time::Instant>,
     sender: broadcast::Sender<Arc<StreamCapsule>>,
@@ -183,6 +184,7 @@ impl State {
             head: 0,
             bytes: 0,
             rows: VecDeque::new(),
+            receipts: runs::ReceiptFilter::default(),
             writer: None,
             last_commit: None,
             sender: broadcast::channel(LIVE_EVENTS).0,
@@ -278,6 +280,7 @@ impl State {
         } else {
             None
         };
+        self.receipts.observe(&row);
         let frozen = FrozenRow::encode(row, evicted);
         self.head = frozen.seq;
         self.bytes += frozen.encoded_len();
@@ -300,6 +303,7 @@ impl State {
             "unknown".into(),
         ));
         self.rows.clear();
+        self.receipts = runs::ReceiptFilter::default();
         self.bytes = 0;
         self.loaded = false;
         self.refresh_metrics();
@@ -338,11 +342,13 @@ impl State {
             .get(id)
             .map_or_else(|| "unknown".into(), |record| record.provider.clone());
         let snapshot = manifest.clone();
-        let (view, rows) = tokio::task::spawn_blocking(move || {
+        let (view, rows, receipts) = tokio::task::spawn_blocking(move || {
             let mut view = snapshot.replay(provider)?;
             view.trim_live_assistant_tail(HISTORY);
             let mut page = Page::new("tail", None, HISTORY, HISTORY_BYTES);
+            let mut receipts = runs::ReceiptFilter::default();
             snapshot.scan(|row| {
+                receipts.observe(row);
                 page.push(row)
                     .map(|_| ())
                     .map_err(|_| paseo_storage::StorageError::Invalid("invalid canonical timeline"))
@@ -353,6 +359,7 @@ impl State {
                     .into_iter()
                     .map(|(row, _, _)| row)
                     .collect::<Vec<_>>(),
+                receipts,
             ))
         })
         .await
@@ -374,6 +381,7 @@ impl State {
         }
         self.head = head;
         self.control = control;
+        self.receipts = receipts;
         self.view = Arc::new(view);
         self.manifest = Some(manifest);
         self.loaded = true;

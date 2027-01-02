@@ -255,6 +255,206 @@ fn single_send_completion<'a>(events: &'a [Value], ack: &Value) -> &'a Value {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_wait_send_during_stop_cleanup_expires_once_and_allows_a_fresh_send() {
+    use std::process::Stdio;
+
+    const CALLER_TIMEOUT: Duration = Duration::from_secs(30);
+
+    let f = Fixture::new(true).await;
+    let id = f.create("pi").await;
+    let prompt = f.cwd.path().join("prompt.txt");
+    let send = [
+        "send",
+        &id,
+        "--prompt-file",
+        "prompt.txt",
+        "--no-wait",
+        "--json",
+    ];
+    let stop = ["stop", &id, "--json"];
+    let timed = async |args: &[&str]| {
+        let start = Instant::now();
+        let child = f
+            .command(args)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The first request resolves the full ID, the second is the mutation.
+        let request = format!("cli-{}-2", child.id().unwrap());
+        let output = tokio::time::timeout_at(start + CALLER_TIMEOUT, child.wait_with_output())
+            .await
+            .expect("CLI exceeded the caller deadline")
+            .unwrap();
+        let elapsed = start.elapsed();
+        eprintln!(
+            "{} request_id={request} elapsed_ms={}",
+            args[0],
+            elapsed.as_millis()
+        );
+        let budget = if args[0] == "stop" { 15 } else { 25 };
+        assert!(
+            elapsed < Duration::from_secs(budget),
+            "{request} took {elapsed:?}"
+        );
+        (request, output)
+    };
+
+    // Establish a normal send/stop cycle before stalling the next cleanup.
+    std::fs::write(&prompt, "hang").unwrap();
+    assert_eq!(success(timed(&send).await.1)["status"], "sent");
+    f.records("descendant", 1).await;
+    assert_eq!(success(timed(&stop).await.1)["stoppedCount"], 1);
+    assert_eq!(success(timed(&send).await.1)["status"], "sent");
+    f.records("descendant", 2).await;
+
+    // Hold only this agent's registry writer. Cancellation must persist idle
+    // before the cleanup owner can release the per-agent mutation lock.
+    let agents = f.dispatcher.storage().agents.clone();
+    let target = id.clone();
+    let (entered, ready) = tokio::sync::oneshot::channel();
+    let (release, gate) = std::sync::mpsc::channel::<()>();
+    let write = tokio::spawn(async move {
+        agents
+            .update(&target, move |_| {
+                entered.send(()).unwrap();
+                let _ = gate.recv_timeout(Duration::from_secs(45));
+                Ok(())
+            })
+            .await
+            .unwrap()
+            .unwrap()
+    });
+    timeout(Duration::from_secs(5), ready)
+        .await
+        .unwrap()
+        .unwrap();
+    std::fs::write(&prompt, "must not arrive").unwrap();
+    let probe_status = async || {
+        let start = Instant::now();
+        let probe = timeout(
+            Duration::from_secs(5),
+            f.invoke(&["daemon", "status", "--json"]),
+        )
+        .await
+        .expect("daemon status stalled behind agent cleanup");
+        assert_eq!(success(probe)["connectedDaemon"], "reachable");
+        eprintln!(
+            "daemon status reachable elapsed_ms={}",
+            start.elapsed().as_millis()
+        );
+    };
+    let blocked = async {
+        timeout(
+            Duration::from_secs(5),
+            f.wait_for_control(2, |row| {
+                row["event"] == "agent_stop"
+                    && row["agent_id"] == id
+                    && row["phase"] == "timeline_cancel"
+                    && row["outcome"] == "started"
+            }),
+        )
+        .await
+        .expect("stop did not enter timeline cancellation");
+        let watchdog = Instant::now() + CALLER_TIMEOUT;
+        let result = timed(&send).await;
+        // Keep the same cleanup blocked through the caller's entire window.
+        // The CLI must already have exited and daemon status must still work.
+        tokio::time::sleep_until(watchdog).await;
+        probe_status().await;
+        result
+    };
+    let stopping = async {
+        let owner = timed(&stop).await;
+        // The stop CLI has left, but cleanup and the queued send are still live.
+        probe_status().await;
+        (owner, timed(&stop).await)
+    };
+    let ((owner, follow_up), (send_id, rejected)) = tokio::join!(stopping, blocked);
+    release
+        .send(())
+        .expect("cleanup gate expired before the probe");
+    write.await.unwrap();
+    let (stop_id, stopped) = owner;
+    let (retry_id, retry) = follow_up;
+    for (output, code, phase) in [
+        (stopped, "STOP_TIMEOUT", "timeline_cancel"),
+        (retry, "STOP_TIMEOUT", "agent_lock"),
+        (rejected, "SEND_ADMISSION_TIMEOUT", "agent_lock"),
+    ] {
+        assert!(output.stdout.is_empty());
+        let error = failure(output, code);
+        assert!(
+            error["error"]["message"].as_str().unwrap().contains(phase),
+            "{error}"
+        );
+    }
+
+    // A new command must get through after cleanup. The expired send must
+    // never reach the provider or the durable user timeline, even later.
+    std::fs::write(&prompt, "hang").unwrap();
+    assert_eq!(success(timed(&send).await.1)["status"], "sent");
+    f.records("descendant", 3).await;
+    assert_eq!(success(timed(&stop).await.1)["stoppedCount"], 1);
+    let logs = success(f.invoke(&["logs", &id, "--filter", "user", "--json"]).await);
+    let messages = logs["items"].as_array().unwrap();
+    let mut ids = std::collections::HashSet::new();
+    assert_eq!(messages.len(), 3);
+    for row in messages {
+        assert_eq!(row["text"], "hang");
+        assert!(ids.insert(row["messageId"].as_str().unwrap()));
+    }
+    let prompts = f.records("prompt", 3).await;
+    assert_eq!(prompts.len(), 3);
+    assert!(prompts.iter().all(|row| row["text"] == "hang"));
+    gone(&f.records("spawn", 3).await);
+    gone(&f.records("descendant", 3).await);
+    let events = f.finish().await;
+    let mut send_events = events.iter().filter(|row| row["request_id"] == send_id);
+    let ack = send_events.next().unwrap();
+    assert!(send_events.next().is_none());
+    assert_eq!(ack["event"], "agent_send_ack");
+    assert_eq!(ack["request_id"], send_id);
+    assert_eq!(ack["agent_id"], id);
+    assert_eq!(ack["outcome"], "admission_timeout");
+    assert_eq!(ack["phase"], "agent_lock");
+    assert!(ack["elapsed_ms"].as_u64().unwrap() >= 20_000);
+    for (request, phase) in [(&stop_id, "timeline_cancel"), (&retry_id, "agent_lock")] {
+        let expired = events
+            .iter()
+            .find(|row| {
+                row["event"] == "agent_stop"
+                    && row["request_id"] == *request
+                    && row["agent_id"] == id
+                    && row["outcome"] == "timeout"
+            })
+            .unwrap();
+        assert_eq!(expired["phase"], phase);
+        assert!(expired["elapsed_ms"].as_u64().unwrap() >= 8_000);
+        eprintln!(
+            "stop request_id={request} phase={phase} phase_ms={}",
+            expired["phase_ms"]
+        );
+    }
+    let cleanups: Vec<_> = events
+        .iter()
+        .filter(|row| {
+            (row["request_id"] == stop_id || row["request_id"] == retry_id)
+                && row["outcome"] == "cleanup_complete"
+        })
+        .collect();
+    assert_eq!(cleanups.len(), 1);
+    assert_eq!(cleanups[0]["request_id"], stop_id);
+    let cleanup_ms = cleanups[0]["elapsed_ms"].as_u64().unwrap();
+    assert!(Duration::from_millis(cleanup_ms) >= CALLER_TIMEOUT);
+    eprintln!("stop request_id={stop_id} cleanup_complete elapsed_ms={cleanup_ms}");
+    eprintln!(
+        "send request_id={send_id} phase=agent_lock phase_ms={}",
+        ack["phase_ms"]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_wait_send_acknowledges_durable_admission_while_provider_startup_is_pending() {
     let f = Fixture::new(false).await;
     let id = f.create("pi").await;
