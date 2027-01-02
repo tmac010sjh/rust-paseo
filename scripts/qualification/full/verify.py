@@ -2289,6 +2289,7 @@ def fixture_controls(tree):
           jobs['fixtures:workspace'].args[2] == {'paseo-daemon': tree.daemon}, 'wrong_queue_fixtures')
     prefix = 'python:scripts/product_cases/extensions/'
     for file, job in [('test_sdk_status.py', 'fixtures:sdk'),
+                      ('test_node_launcher.py', 'fixtures:sdk'),
                       ('test_live_mutations.py', 'fixtures:registration'),
                       ('test_alias_actions.py', 'fixtures:registration'),
                       ('test_placements.py', 'fixtures:registration'),

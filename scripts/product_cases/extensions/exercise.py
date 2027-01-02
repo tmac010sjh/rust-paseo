@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .profiles import VERSION, run
 from . import aliases
 from .journey import side
+from .node_batch import admitted_node
 from .root_probe import node_commands, root_help, rust_commands, summary
 
 
@@ -69,9 +70,12 @@ def public(profile, binary, identity, version, progress):
 
 
 def extra(profile, binary, version):
-    rust = summary(root_help(binary), rust_commands)
-    node, base = profile['oracle']
-    names = summary(root_help(node, base / 'cli/dist/index.js'), node_commands)
-    return dict(root=dict(node=names, rust=rust),
-                node=side(version, profile), rust=side(version, profile, binary),
-                aliases=aliases.cases(profile, binary))
+    launcher, base = profile['oracle']
+    # Both daemons use the Node observer. Queue before any probe deadline starts.
+    with admitted_node(launcher) as node:
+        local = dict(profile, oracle=(node, base))
+        rust = summary(root_help(binary), rust_commands)
+        names = summary(root_help(node, base / 'cli/dist/index.js'), node_commands)
+        return dict(root=dict(node=names, rust=rust),
+                    node=side(version, local), rust=side(version, local, binary),
+                    aliases=aliases.cases(local, binary))

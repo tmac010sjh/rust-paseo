@@ -801,10 +801,11 @@ def check_public_doctor(public, results):
         dict(name='relay', status='skipped',
              message='Relay state was skipped because the daemon protocol is incompatible.'),
     ]
-    # Complete reviewed JSON templates with home and disk quantities normalized.
+    # The empty PATH must report pi, claude, codex and opencode as missing.
+    # Only home and disk quantities are normalized in the reviewed JSON.
     templates = {
-        'json-ok': '03839dd16e62df79ff511fd9b439f45bb809470504f98fb35e98990de7bb816d',
-        'json-low': 'dcd0e85a165b6861dbf874c4c5c98e23211970e5f897922f3ab50e9e9fd30ae0',
+        'json-ok': '439c6740e61cefeb4da252a2c20df5dbb62244027401c7e55041e7311c4e9a2b',
+        'json-low': 'd0c8f801c816eaa04a6da51b2758f8b8b723f9db92871656ed474eb36dc9703a',
     }
     for row in (public, repeats[0]):
         _require(isinstance(row, dict) and row.get('observation') in tuple(templates),

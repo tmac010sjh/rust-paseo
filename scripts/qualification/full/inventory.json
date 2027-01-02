@@ -751,8 +751,8 @@
         "82057d2c50f1a7774aba25bd2e34cbea198628aad9e9a7888231bc424f4d5e11"
       ],
       "scripts/product_cases/extensions/test_cli_peer.py": [
-        5,
-        "0784d126aad271e359fd246b3c5dae59c9f740b1debeb1d9f9994facd758d96d"
+        6,
+        "3b6f01ddabb257e8447570ed9ea6b933c2460c7fc799c345db8da9453bfd8968"
       ],
       "scripts/product_cases/extensions/test_conditional_emits.py": [
         3,
@@ -779,8 +779,8 @@
         "18fe2f2f454975acde372fb14e332cbc9e743aca6536a47da4cdcaf5d729249f"
       ],
       "scripts/product_cases/extensions/test_frozen.py": [
-        1,
-        "6c4fc64f474f01c81417dd7d7af389e50aceebb9035387aad355d69ec7661362"
+        5,
+        "9b5c72756afa9af88e51d27c9442b8f470b46b06f0075ed7dd4b9049161d7753"
       ],
       "scripts/product_cases/extensions/test_gate.py": [
         6,
@@ -867,12 +867,12 @@
         "a8f4e39d9d1e2487085c2d17fc8fe0a906c61ed4c970312c03fbb4a8b4cbdaa5"
       ],
       "scripts/product_cases/extensions/test_ledger.py": [
-        28,
-        "cef7887252ba7ac58c8b04b0209ef9720e87f9bd43debabd26c94e31527df1ee"
+        29,
+        "887700795ebc77bfbb58a2b87149c10bade9d7c9796422dfbaf77f1124725f1c"
       ],
       "scripts/product_cases/extensions/test_live_mutations.py": [
-        3,
-        "d181585c0353d71b6dc579178cff66a85eb04a4b7ae4e4f717479d5398eaad31"
+        6,
+        "a39b47becd87e5f4efe10331b4fb615ddcc5112e9d4adb946e85f17477e652c1"
       ],
       "scripts/product_cases/extensions/test_live_order.py": [
         4,
@@ -883,16 +883,16 @@
         "868affbbb5b6caf471c6cfab3aada25033a68d59df09e2e3c99b0b4498aa1098"
       ],
       "scripts/product_cases/extensions/test_node_launcher.py": [
-        21,
-        "54e4c3f49f99404af9ecdd28b43860b86a966dfeea7a0d096593703bd8889a36"
+        24,
+        "dac1119ac7bdece248df9ac50c348fd26d34a9a0319ff4c1cd010b347c026d85"
       ],
       "scripts/product_cases/extensions/test_observations.py": [
         7,
         "4015c541886475fece74192597c9880a571fd2f5f87c49b50941073e0eeefdf7"
       ],
       "scripts/product_cases/extensions/test_pending.py": [
-        1,
-        "828cb3b1f04d0d3f3dd8cd68b2080af45da60273d43e7653672b32108b8332a9"
+        2,
+        "5d4df9fb0e34c8c08e895dd78dc4881f5a93ed9e08a84fabc817258642aa1f2a"
       ],
       "scripts/product_cases/extensions/test_ping_pair.py": [
         4,
@@ -931,8 +931,8 @@
         "a561761d58eb8685b911e4e8b2973ee37137fba22c263c0b6c5dbd7897144fc6"
       ],
       "scripts/product_cases/extensions/test_scope_outcomes.py": [
-        2,
-        "8eb47a3fe2efdbc79cbd263855696198a050ce5abc4462c154de5bfe8a7044ed"
+        3,
+        "202ccad557a0fd06cbedd4c00f58960d9583a8abb8394cbcf0570707e2897840"
       ],
       "scripts/product_cases/extensions/test_sdk_events.py": [
         11,

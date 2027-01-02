@@ -272,7 +272,7 @@ def publish(current, report, *, draft_dir=None):
                           sha256=file_hash(out / 'review.json'), draft=draft)))
     if draft:
         return 2
-    ledger.guard(baseline(), current)
+    ledger.guard(baseline(), current, require_current=True)
     return int(bool(report['blockers']))
 
 

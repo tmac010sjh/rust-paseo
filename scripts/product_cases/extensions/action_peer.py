@@ -1,4 +1,5 @@
 """Private WS receipts for CLI actions. No daemon, model or session dispatch."""
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ import tempfile
 import time
 
 from . import host_peer
+from .node_batch import admitted_node
 from .profiles import catalog, unique
 from cli_config import encode, fingerprint
 from cli_list import classify, file_state, transition
@@ -219,8 +221,10 @@ def bind_timeout_home(err, home):
 
 
 def execute(program, version, side, cases, *, render_exchange=None, seen_ids=None):
-    with tempfile.TemporaryDirectory(prefix='rp13l-action-') as tmp, socket.create_server(
-            ('127.0.0.1', 0), backlog=1) as listener:
+    # Admit the launcher once before the connection deadline and the private PATH.
+    launcher = admitted_node(program[0]) if side == 'node' else nullcontext(program[0])
+    with (launcher as executable, tempfile.TemporaryDirectory(prefix='rp13l-action-') as tmp,
+          socket.create_server(('127.0.0.1', 0), backlog=1) as listener):
         root = Path(tmp)
         home, user = root / 'home', root / 'user'
         for path in (home, user):
@@ -247,7 +251,7 @@ def execute(program, version, side, cases, *, render_exchange=None, seen_ids=Non
             # Keep the original inode live through multiple atomic renames by onboard.
             tty = render_exchange is not None and case['tty']
             with config.open('rb'), terminal(tty) as (master, stdout), subprocess.Popen(
-                    [*program, *case['args']], cwd=root, env=env, start_new_session=True,
+                    [executable, *program[1:], *case['args']], cwd=root, env=env, start_new_session=True,
                     umask=0o077, stdin=subprocess.DEVNULL, stdout=stdout, stderr=subprocess.PIPE) as proc:
                 try:
                     keys, observed, identity = [], [], None

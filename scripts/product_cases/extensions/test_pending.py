@@ -6,6 +6,7 @@ import unittest
 
 from scripts.artifact_pin.pin import pinned_cli
 from scripts.product_cases.extensions import ledger, profiles
+from scripts.product_cases.extensions.node_batch import admitted_node, node_batch
 
 
 def pending_rows(plan):
@@ -28,10 +29,26 @@ def pending_rows(plan):
 
 
 def check_pending(plan, dual):
+    version = dual.get('upstream_version')
+    legacy = version == profiles.LEGACY_VERSION
+    snapshot = profiles.run.LEGACY_SHA256 if legacy else profiles.run.SNAPSHOT_SHA256
+    if (version not in (profiles.VERSION, profiles.LEGACY_VERSION)
+            or dual.get('snapshot_sha256') != snapshot
+            or any(item['behavior_id'].startswith('legacy:') != legacy for item in plan)):
+        raise ValueError('wrong pending profile')
+
+    # Recheck the catalog binding even if the plan and report changed together.
+    profiles.obligations.check_subset(plan, legacy, ledger.digest)
     expected = pending_rows(plan)
-    count = sum(len(row['pending_case_ids']) for row in expected)
-    if type(dual.get('unimplemented_count')) is not int or dual['unimplemented_count'] != count:
-        raise ValueError('wrong pending case count')
+    # Owners with no runs still count. Node-only references have no dual run.
+    counts = {
+        'behavior_count': len(plan),
+        'case_count': sum(len(item['cases']) for item in plan),
+        'unimplemented_count': sum(len(row['pending_case_ids']) for row in expected),
+    }
+    for key, count in counts.items():
+        if type(dual.get(key)) is not int or dual[key] != count:
+            raise ValueError('wrong pending report count: ' + key)
     if ledger.digest(dual.get('unimplemented')) != ledger.digest(expected):
         raise ValueError('changed pending obligations')
 
@@ -52,24 +69,49 @@ def check_pending(plan, dual):
                 raise ValueError('misassociated pending evidence: ' + key)
 
 
-@unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
+def execute_pending(items, binary, oracle):
+    # Wait for the profile's Node slot before starting any peer deadlines.
+    launcher, base = oracle
+    with admitted_node(launcher) as node:
+        selected = (node, base)
+        rows = profiles.run.execute(items, binary, selected)
+        return rows, profiles.run.run_references(items, selected)
+
+
 class Pending(unittest.TestCase):
+    def test_failed_launcher_stops_before_pending_probes(self):
+        with self.assertRaisesRegex(RuntimeError, 'Node launcher did not report its executable'):
+            execute_pending([], None, ('/bin/false', profiles.CATALOG))
+
+    @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
     def test_recount_preserves_open_work_and_its_witnesses(self):
         from scripts.product_cases.extensions.test_recount import dual_reasons
 
+        # Keep the same launcher slot for catalog export and both serial replays.
+        self.enterContext(node_batch())
         plans, _ = profiles.profiles()
+        self.assertEqual(set(plans), {profiles.VERSION, profiles.LEGACY_VERSION})
         run = profiles.run
+        reports = {}
         with pinned_cli(os.environ['RP13L_TEST_CLI']) as cli:
             for version, profile in plans.items():
                 items = [i for i in profile['plan'] if i.get('reference_cases')
                          or i['behavior_id'].removeprefix('legacy:').startswith('history:')]
-                rows = run.execute(items, cli.path, profile['oracle'])
-                refs = run.run_references(items, profile['oracle'])
+                # Pin the selected rows before execution can change the shared plan.
+                current = pending_rows(profile['plan'])
+                self.assertEqual(ledger.digest(current), ledger.PUBLIC_PENDING[version])
+                owners = {item['behavior_id'] for item in items}
+                expected = ledger.digest([row for row in current if row['behavior_id'] in owners])
+                rows, refs = execute_pending(items, cli.path, profile['oracle'])
                 dual = run.summarize(items, 'all', dict(sha256=cli.sha256), rows, references=refs,
                                      focused=True, legacy=version == profiles.LEGACY_VERSION)
+                self.assertEqual(dual['upstream_version'], version)
+                self.assertEqual(dual['snapshot_sha256'], profile['snapshot'])
+                self.assertEqual(ledger.digest(dual['unimplemented']), expected)
                 # Include the 42 reserved historical replays even when their owners have no runs.
                 self.assertEqual((len(rows), len(refs), dual['unimplemented_count']), (23, 5, 48))
                 self.assertIn('unimplemented', dual_reasons(items, dual))
+                reports[version] = items, dual
                 print(version, 'dual', len(rows), 'different', dual['unresolved_differences'],
                       'Node references', len(refs), 'pending', dual['unimplemented_count'], flush=True)
                 for change, altered in mutations(dual):
@@ -79,6 +121,31 @@ class Pending(unittest.TestCase):
                 for change, altered in inspect_mutations(items, dual):
                     with self.subTest(version=version, change=change), self.assertRaisesRegex(ValueError, 'inspect'):
                         dual_reasons(items, altered)
+
+        # Both versions have identical counts. Swapping any one collection must still fail.
+        for version, (items, dual) in reports.items():
+            other, = [report for v, (_, report) in reports.items() if v != version]
+            for keys in (('upstream_version',), ('snapshot_sha256',), ('upstream_version', 'snapshot_sha256')):
+                altered = dict(dual, **{key: other[key] for key in keys})
+                with self.subTest(version=version, swapped=keys), self.assertRaisesRegex(
+                        ValueError, 'wrong pending profile'):
+                    check_pending(items, altered)
+            for key in ('unimplemented', 'results', 'reference_only'):
+                altered = dict(dual, **{key: other[key]})
+                error = ('changed pending obligations' if key == 'unimplemented'
+                         else 'misassociated pending evidence: ' + key)
+                with self.subTest(version=version, swapped=key), self.assertRaisesRegex(ValueError, error):
+                    check_pending(items, altered)
+
+            # An unexecuted reservation can change on both sides without changing any count or run.
+            source = 'bug-20261221-08e96c.md'
+            foreign, = [row for row in other['unimplemented'] if row.get('source') == source]
+            changed = [dict(item, pending_case_ids=foreign['pending_case_ids'])
+                       if item.get('source') == source else item for item in items]
+            altered = dict(dual, unimplemented=pending_rows(changed))
+            with self.subTest(version=version, swapped='plan and report'), self.assertRaisesRegex(
+                    ValueError, 'unreviewed behavior, owner or pending obligation'):
+                check_pending(changed, altered)
 
 
 def inspect_mutations(items, dual):
@@ -122,8 +189,12 @@ def mutations(dual):
     def replace(target, **fields):
         return dict(dual, unimplemented=[dict(r, **fields) if r is target else r for r in gaps])
 
+    executed = {row['behavior_id'] for row in dual['results']}
+    yield 'count-only-executed-owners', dict(dual, behavior_count=len(executed))
+    yield 'count-references-as-dual', dict(dual, case_count=len(dual['results']) + len(dual['reference_only']))
     yield 'count-rows', dict(dual, unimplemented_count=len(gaps))
-    yield 'count-type', dict(dual, unimplemented_count=float(dual['unimplemented_count']))
+    for key in ('behavior_count', 'case_count', 'unimplemented_count'):
+        yield 'count-type-' + key, dict(dual, **{key: float(dual[key])})
     yield 'omitted', dict(dual, unimplemented=gaps[:-1])
     yield 'duplicate', dict(dual, unimplemented=[*gaps[:-1], gaps[0]])
     yield 'reordered', dict(dual, unimplemented=gaps[::-1])

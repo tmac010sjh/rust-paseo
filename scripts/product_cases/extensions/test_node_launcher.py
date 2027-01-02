@@ -11,7 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.product_cases.extensions import aliases, audit, inventory, ledger, placements, profiles
+from scripts.product_cases.extensions import (action_peer, aliases, audit, build, exercise, inventory,
+                                              journey, ledger, placements, profiles, rust_status)
 from scripts.product_cases.extensions.node_batch import load_in_batch, node_batch
 from scripts.product_cases.extensions.test_terminal_help import help_output
 from oracle import resolve_oracle
@@ -309,6 +310,46 @@ class NodeLauncher(unittest.TestCase):
                 exit=0, clean=True, stdout=hashlib.sha256(expected).hexdigest(), stderr=hashlib.sha256(b'').hexdigest()))
         with self.subTest(probe='help'):
             self.assertEqual(help_output(program, args), expected)
+
+    def test_render_action_preserves_empty_path_and_arguments(self):
+        probe = ("if (process.env.PATH !== process.cwd() + '/empty' || process.env.TERM !== 'xterm-256color'"
+                 " || 'NO_COLOR' in process.env) process.exit(125);"
+                 " process.stdout.write(JSON.stringify(process.argv.slice(1)));")
+        case = dict(path='send', tty=False, args=['--home', './home', 'send', '--prompt', 'a b'])
+        row, = action_peer.execute([self.launcher, '-e', probe, '--'], profiles.VERSION, 'node', [case],
+                                   render_exchange=action_peer.exchange)
+        self.assertEqual(row['exit'], 0)
+        self.assertEqual(row['stderr'], action_peer.fingerprint(b''))
+        self.assertEqual(row['stdout'], action_peer.fingerprint(b'["--home","./home","send","--prompt","a b"]'))
+
+    @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
+    def test_local_probes_share_one_node_admission_across_both_daemons(self):
+        cli = Path(os.environ['RP13L_TEST_CLI']).resolve(strict=True)
+        before = os.environ['PATH']
+        entry, calls = self.recording_launcher()
+        oracle = resolve_oracle(profiles.reviewed_snapshot(False)['packages'])
+        profile = dict(oracle=oracle, runtime=profiles.runtime_base(oracle[1]))
+        with patch.dict(os.environ, PATH=before):
+            observed = exercise.extra(profile, cli, profiles.VERSION)
+        self.assertEqual(calls.read_text().splitlines(), ['-e'])
+        self.assertEqual(Path(profile['oracle'][0]), entry)
+        for peer in ('node', 'rust'):
+            self.assertEqual([boot['initial_sha256'] for boot in observed[peer]],
+                             [journey.initial_hash(i) for i in (1, 2, 3)])
+        self.assertEqual(list(observed['aliases']), list(aliases.arguments()))
+
+    @unittest.skipUnless(os.environ.get('RP13L_STATUS_DIR'), 'requires staged Rust SDK status')
+    def test_status_reuses_one_node_admission_across_restarts(self):
+        status = Path(os.environ['RP13L_STATUS_DIR']).resolve(strict=True) / build.STATUS
+        entry, calls = self.recording_launcher()
+        oracle = resolve_oracle(profiles.reviewed_snapshot(False)['packages'])
+        self.assertEqual(Path(oracle[0]), entry)
+        profile = dict(oracle=oracle, runtime=profiles.runtime_base(oracle[1]))
+        rows = rust_status.peer(profile, status)
+        self.assertEqual(calls.read_text().splitlines(), ['-e'])
+        self.assertEqual(list(rows), ['first', 'retry', 'reopen'])
+        for row in rows.values():
+            self.assertEqual(row['version'], profiles.VERSION)
 
     def test_launcher_failure_cannot_supply_a_rejection(self):
         for code in (126, 127):

@@ -32,6 +32,10 @@ PUBLIC_ORDERS = {
     },
 }
 
+# Canonical digest of the historical frozen.json. Only this complete reference
+# predates the current contracts. Copying its pending fields cannot opt a draft out.
+HISTORICAL_LEDGER = '9f2c59fb894bae7b10c0bed5a6631cc54b799aac887872ce08302ac15d42907d'
+
 # Ordered open obligations projected from each reviewed plan, including reserved IDs,
 # historical sources, dual case links and separate Node-only references.
 PUBLIC_PENDING = {
@@ -374,26 +378,34 @@ def require_execution(record):
         raise ValueError('missing ordered execution')
 
 
-def guard(frozen, actual):
+def guard(frozen, actual, *, require_current=False):
     from . import placements
 
-    for data in (frozen, actual):
+    historical = digest(frozen) == HISTORICAL_LEDGER
+    for data, archived in ((frozen, historical), (actual, historical and not require_current)):
         if (set(data) != {'schema','inputs','profiles'} or set(data['profiles']) != set(review.VERSIONS)
                 or type(data['schema']) is not int or data['schema'] != 1 or not data['inputs']
                 or any(set(parts) != {'static','live'} or not all(part.get('groups') for part in parts.values())
                        for parts in data['profiles'].values())):
             raise ValueError('incomplete frozen ledger')
+        # An old execution receipt in one profile must not mask a stale
+        # checklist in the other when a historical ledger is resubmitted.
+        for version in review.VERSIONS:
+            pending = frozen['profiles'][version]['live']['pending'] if archived else PUBLIC_PENDING[version]
+            if data['profiles'][version]['live'].get('pending') != pending:
+                raise ValueError(f'{version} pending obligation drift')
         for version, parts in data['profiles'].items():
             live = parts['live']
             if not all(fingerprint(live.get(k)) for k in ('cases','mcp','links')):
                 raise ValueError('missing review or local evidence')
-            if live.get('pending') != PUBLIC_PENDING[version]:
-                raise ValueError(f'{version} pending obligation drift')
             if not all(fingerprint(live.get(k)) for k in ('sdk_events', 'sdk_repeat')):
                 raise ValueError('missing SDK event or repeat digest')
             # The repeat wraps rows, an event index and a summary, even for identical runs.
             if live['sdk_events'] == live['sdk_repeat']:
                 raise ValueError('SDK event index reused as repeat report')
+            if archived:
+                # The final comparison binds every historical receipt to the pinned reference.
+                continue
             for key, expected in PUBLIC_ORDERS[version].items():
                 record = live.get(key)
                 require_execution(record)

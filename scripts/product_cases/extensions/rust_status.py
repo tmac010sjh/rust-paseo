@@ -1,4 +1,5 @@
 """Run the same standalone Rust client against the two isolated daemons."""
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import subprocess
 import tempfile
 
 from . import evidence, journey
+from .node_batch import admitted_node
 from .profiles import HERE, unique
 from sdk import child, endpoint
 from oracle import isolated_env
@@ -77,7 +79,9 @@ def blocked(version, rows):
 
 
 def peer(profile, status, cli=None):
-    with tempfile.TemporaryDirectory(prefix='rp13l-status-') as tmp:
+    # Start both Node boots directly so the PID in each receipt belongs to the daemon.
+    launcher = admitted_node(profile['oracle'][0]) if cli is None else nullcontext(cli)
+    with launcher as executable, tempfile.TemporaryDirectory(prefix='rp13l-status-') as tmp:
         root = Path(tmp)
         home = root / '.paseo'
         for folder in (home, root / 'empty', root / 'static'):
@@ -89,8 +93,8 @@ def peer(profile, status, cli=None):
         config.write_bytes(initial)
         config.chmod(0o600)
         key = home / 'local-credential'
-        args = ([profile['oracle'][0], HERE / 'rust_status.mjs', profile['runtime']]
-                if cli is None else [cli, '--home', home, 'daemon', 'start', '--foreground',
+        args = ([executable, HERE / 'rust_status.mjs', profile['runtime']]
+                if cli is None else [executable, '--home', home, 'daemon', 'start', '--foreground',
                                      '--listen', '127.0.0.1:0', '--json'])
         rows = {}
         for labels in (('first','retry'), ('reopen',)):

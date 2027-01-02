@@ -277,7 +277,7 @@ def sdk_example(tree):
 def extension_fixtures(tree, selector):
     directory = 'scripts/product_cases/extensions/'
     selected = selector.partition('#')[0] if selector else ''
-    if selected == 'python:' + directory + 'test_sdk_status.py':
+    if selected in {'python:' + directory + name for name in ('test_sdk_status.py', 'test_node_launcher.py')}:
         yield 'fixtures:sdk', partial(sdk_example, tree)
     if not selected or selected in {'python:' + directory + name for name in (
             'test_live_mutations.py', 'test_alias_actions.py', 'test_placements.py', 'test_sdk_repeat.py')}:

@@ -133,6 +133,19 @@ class Drift(unittest.TestCase):
                         ValueError, f'{version} pending obligation drift'):
                     ledger.guard(data, deepcopy(data))
 
+    def test_current_ledgers_reject_copied_historical_pending(self):
+        historical = audit.baseline()
+        for version in review.VERSIONS:
+            current = deepcopy(self.frozen)
+            current['profiles'][version]['live']['pending'] = historical['profiles'][version]['live']['pending']
+            # A matching draft and a publication against the pinned archive must
+            # both identify the one profile carrying the old checklist.
+            for publish, reference in ((False, deepcopy(current)), (True, historical)):
+                with self.subTest(version=version, publish=publish):
+                    with self.assertRaises(ValueError) as error:
+                        ledger.guard(reference, current, require_current=publish)
+                    self.assertEqual(str(error.exception), f'{version} pending obligation drift')
+
     def test_extension_plan_rejects_matching_count_or_order_drift(self):
         observed = audit.observations()
         original = observed[review.VERSION]['extensions']

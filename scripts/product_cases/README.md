@@ -76,6 +76,34 @@ The protocol wildcard covers nested paths. The exporter checks each JS file agai
 
 ## Historical regressions in both profiles
 
+The extension audit accepts the pinned `extensions/frozen.json` for an exact historical replay. Changing the workspace digest, removing a receipt or swapping evidence between profiles invalidates that replay even if both pending lists stay intact. Publication checks both profiles against their current pending lists before comparing execution receipts. Updating only one list in the archive still reports `pending obligation drift` for the other version.
+
+Run the frozen audit, ledger checks and live recount together from the repository root with a staged CLI. Without `RP13L_TEST_CLI`, unittest skips the live recount.
+
+```bash
+RP13L_TEST_CLI=/path/to/rust-paseo python3 -B -m unittest -v \
+  scripts.product_cases.extensions.test_frozen \
+  scripts.product_cases.extensions.test_ledger \
+  scripts.product_cases.extensions.test_pending
+```
+
+The recount checks 23 dual cases and five Node references per profile. It compares the focused report with the corresponding rows in that profile's reviewed pending list, including the case links and all 48 open checks. Of these, 42 are historical replays.
+
+For the full extension Python suite on a host with read-only mirrors, run the following from the repository root. Check the skip reasons in the verbose output.
+
+```bash
+export PRODUCT_CASES_ORACLE=mirror
+export RP13L_TEST_CLI=/path/to/rust-paseo
+export RP13L_ORDER_CLI="$RP13L_TEST_CLI"
+python3 -B -m unittest discover -s scripts/product_cases/extensions -v
+```
+
+Set these optional variables before running the suite to enable additional checks.
+
+- Set `RP13L_CONTROL_DIR` and `RP13L_PLACEMENT_DIR` to a private directory containing `rust-paseo` and `rp13l-registration`.
+- Set `RP13L_STATUS_DIR` to a directory containing `rust-paseo` and the Rust SDK example `status`.
+- For the draft recount, set `RP13L_DRAFT_DIR` to a complete private draft under `target/rp13l/audit-*` for the current revision and `RP13L_DRAFT_SHA256` to the reviewed digest of its `review.json`. If you also set `RP13L_CONTROL_DIR`, use the draft's `products` directory so every binary matches. The historical `frozen.json` cannot supply a current draft.
+
 `catalog/history.json` maps the 39 tracked `docs/prd/bug-*.md` files to a primary domain and a registered CLI command. The versions share source documents and keep separate behavior IDs, case IDs and snapshot pins. New, missing, renamed or edited PRDs require review. Filter `unimplemented` by `source` to see the command in `anchor` and each open scenario's reserved ID in `pending_case_ids`. These 42 obligations per version remain outside executed counts. A historical incident records a product need. It does not establish that Node implements Rust process policies.
 
 Run `--suite agents` with or without `--legacy` and select `journey == "send-prompt-file"`. For bug 20261221-686a41, both real CLIs use `send --prompt-file prompt.txt --no-wait --json` with a temporary home and a private receipt-only WebSocket peer. Eight steps preserve whitespace and multibyte text at 16,383, 16,384, 16,385 and 32,768 bytes. They include retry, steer, a queued receipt, rejection and recovery. The peer reuses the tracked frame helpers in `scripts/cli_outcomes/peer.py`. It records extra fetches, exact text and message digests, client file continuity, disconnect, process output and file changes. Only validated dynamic values in the handshake and identifiers are substituted. The older CLI omits `clientInfo` and advertises fewer capabilities. The actual incident involves daemon delivery to a provider. That separate replay stays open even when every CLI step passes.

@@ -4,7 +4,7 @@ from copy import deepcopy
 import json
 import unittest
 
-from scripts.product_cases.extensions import audit, evidence, ledger
+from scripts.product_cases.extensions import audit, evidence, inventory, ledger
 
 
 def _check(row, expected, fields):
@@ -61,15 +61,34 @@ def _provider_directory(peer):
     return layers
 
 
-def provider_outcomes(version, rows):
+def current_provider_groups():
+    """The isolated PATH contains only the agy marker on the second boot."""
+    def directory(names):
+        expected = {}
+        for boot in (1, 2, 3):
+            for index, name in enumerate(names):
+                expected['advertised-provider', f'{boot}:{name}'] = index
+                for layer in ('wire', 'sdk'):
+                    expected['availability', f'{boot}.{layer}:{name}'] = name == 'antigravity' and boot == 2
+        return expected
+
+    node = directory(('claude', 'codex', 'copilot', 'opencode', 'pi'))
+    rust = directory(('pi', 'claude', 'codex', 'antigravity', 'opencode'))
+    return inventory.freeze(node, rust)
+
+
+def provider_outcomes(version, rows, *, current=False):
     """Verify every advertised position and flag before projecting the two cuts."""
-    groups = audit.observations()[version]['groups']
+    groups = current_provider_groups() if current else audit.observations()[version]['groups']
     positions, flags = defaultdict(dict), defaultdict(dict)
     if len(rows) != 3:
         raise ValueError('incomplete provider controls')
     for boot, row in enumerate(rows, 1):
-        if type(row['boot']) is not int or row['boot'] != boot:
+        if not isinstance(row, dict) or type(row.get('boot')) is not int or row['boot'] != boot:
             raise ValueError('wrong provider boot')
+        key = 'sdk.providers' if boot == 1 else f'sdk.providers.{boot}'
+        if row.get('case_id') != evidence.case_id(version, key):
+            raise ValueError('wrong provider case')
         for side in ('node', 'rust'):
             layers = _provider_directory(row.get(side))
             # The frozen inventory encodes each present scalar as JSON text.
@@ -82,7 +101,8 @@ def provider_outcomes(version, rows):
         pairs = [[(surface, key), values.get('node'), values.get('rust')]
                  for key, values in sorted(entries.items())]
         if ledger.digest(pairs) != groups[surface]['sha256']:
-            raise ValueError('provider drift from frozen directory: ' + surface)
+            source = 'current' if current else 'frozen'
+            raise ValueError(f'provider drift from {source} directory: {surface}')
 
     def project(row, name):
         item = dict(boot=row['boot'], case_id=row['case_id'])
@@ -170,12 +190,20 @@ def changed_outcomes(static):
     yield 'wrong-provider', cut('opencode', availability=cuts['omp']['availability'])
 
 
-def check_provider_controls(test, version, providers):
+def check_provider_controls(test, version, providers, *, current=False):
     """Run the same mutations on the small fixture and on fresh SDK receipts."""
-    outcomes = provider_outcomes(version, providers)
-    for row in outcomes['opencode']:
-        test.assertIs(row['node']['sdk'], False)
-        test.assertIsNone(row['rust']['sdk'])
+    outcomes = provider_outcomes(version, providers, current=current)
+    other = 'frozen' if current else 'current'
+    with (test.subTest(version=version, rejected_directory=other),
+          test.assertRaisesRegex(ValueError, f'{other} directory: advertised-provider')):
+        provider_outcomes(version, providers, current=not current)
+    for layer in ('wire', 'sdk'):
+        for row in outcomes['opencode']:
+            test.assertIs(row['node'][layer], False)
+            test.assertIs(row['rust'][layer], False if current else None)
+        for row in outcomes['omp']:
+            test.assertIsNone(row['node'][layer])
+            test.assertIsNone(row['rust'][layer])
     for change in ('wire-order', 'sdk-order', 'all-reordered', 'extra-layer', 'wire-only',
                    'both-enabled', 'marker-ignored', 'still-enabled'):
         altered = deepcopy(providers)
@@ -199,23 +227,62 @@ def check_provider_controls(test, version, providers):
         else:
             third['availability'] = second['availability']
         with test.subTest(version=version, change=change), test.assertRaisesRegex(ValueError, 'provider'):
-            provider_outcomes(version, altered)
+            provider_outcomes(version, altered, current=current)
 
 
 class ScopeOutcomes(unittest.TestCase):
-    def controls(self, version):
+    def controls(self, version, *, current=False):
         def peer(names, boot):
             return dict(ids=names, availability={
                 layer: [[name, name == 'antigravity' and boot == 2] for name in names]
                 for layer in ('wire', 'sdk')})
         return [dict(boot=n, case_id=evidence.case_id(version, 'sdk.providers' + suffix),
                      node=peer(['claude', 'codex', 'copilot', 'opencode', 'pi'], n),
-                     rust=peer(['pi', 'claude', 'codex', 'antigravity'], n))
+                     rust=peer(['pi', 'claude', 'codex', 'antigravity'] + (['opencode'] if current else []), n))
                 for n, suffix in enumerate(('', '.2', '.3'), 1)]
 
     def test_provider_order_and_availability_across_restarts(self):
         for version in ('0.21.0', '0.18.2'):
-            check_provider_controls(self, version, self.controls(version))
+            frozen = self.controls(version)
+            current = self.controls(version, current=True)
+            check_provider_controls(self, version, frozen)
+            check_provider_controls(self, version, current, current=True)
+            for boot in range(3):
+                # A single foreign receipt keeps its case ID and boot number in either direction.
+                for use_current, expected, foreign in ((False, frozen, current), (True, current, frozen)):
+                    mixed = expected.copy()
+                    mixed[boot] = foreign[boot]
+                    source = 'current' if use_current else 'frozen'
+                    with (self.subTest(version=version, foreign_boot=boot + 1, source=source),
+                          self.assertRaisesRegex(ValueError, f'{source} directory: advertised-provider')):
+                        provider_outcomes(version, mixed, current=use_current)
+                for layer in ('wire', 'sdk'):
+                    for value in (True, 0, None):
+                        altered = deepcopy(current)
+                        altered[boot]['rust']['availability'][layer][-1][1] = value
+                        with (self.subTest(version=version, boot=boot + 1, layer=layer, value=value),
+                              self.assertRaisesRegex(ValueError, 'provider')):
+                            provider_outcomes(version, altered, current=True)
+
+    def test_provider_receipts_require_the_original_version_and_boot(self):
+        for version, other in (('0.21.0', '0.18.2'), ('0.18.2', '0.21.0')):
+            for current in (False, True):
+                rows = self.controls(version, current=current)
+                foreign = self.controls(other, current=current)
+                for index, row in enumerate(rows):
+                    missing = row.copy()
+                    del missing['boot']
+                    for change, replacement, error in (
+                            ('missing', missing, 'boot'),
+                            ('wrong type', dict(row, boot=True if not index else float(row['boot'])), 'boot'),
+                            ('wrong boot number', dict(row, boot=rows[index - 1]['boot']), 'boot'),
+                            ('other version', foreign[index], 'case'),
+                            ('wrong boot case', dict(row, case_id=rows[index - 1]['case_id']), 'case')):
+                        altered = rows.copy()
+                        altered[index] = replacement
+                        with (self.subTest(version=version, current=current, boot=index + 1, change=change),
+                              self.assertRaisesRegex(ValueError, 'wrong provider ' + error)):
+                            provider_outcomes(version, altered, current=current)
 
     def test_unregistered_provider_cannot_hide_in_both_directories(self):
         rows = self.controls('0.21.0')

@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from scripts.product_cases.extensions import cli_peer, evidence, profiles
+from scripts.product_cases.extensions.node_batch import node_batch
 from scripts.product_cases.extensions.test_recount import check_public_doctor, check_public_status
 import extension_doctor
 import extension_lists
@@ -44,8 +45,31 @@ class Greeting(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cli_peer.check_rejection(bad)
 
+    def test_doctor_recount_rejects_templates_without_opencode(self):
+        def receipt(label, normalized, home):
+            low = label == 'json-low'
+            output = extension_doctor.doctor_output(home, 0 if low else 2**31, 2**32, low, 'json',
+                                                    peer=extension_doctor.expectations('protocol'))
+            row = dict(extension_doctor.identity('protocol'), exit_code=1, trace=['hello', 'status'],
+                       observation=label, normalized_sha256=normalized, stdout_sha256=extension_doctor.sha(output),
+                       stderr_sha256=extension_doctor.EMPTY, unchanged=True, deadline_ok=True, assertion_ok=True)
+            return dict(row, evidence_sha256=extension_doctor.digest(row))
+
+        # Exercise both disk states even on a host with ample free space.
+        for label, previous in (
+            ('json-ok', '03839dd16e62df79ff511fd9b439f45bb809470504f98fb35e98990de7bb816d'),
+            ('json-low', 'dcd0e85a165b6861dbf874c4c5c98e23211970e5f897922f3ab50e9e9fd30ae0'),
+        ):
+            with self.subTest(label=label):
+                current = extension_doctor.normalized('protocol', label)
+                check_public_doctor(receipt(label, current, '/public'), [receipt(label, current, '/local')])
+                with self.assertRaisesRegex(ValueError, 'changed doctor protocol receipt'):
+                    check_public_doctor(receipt(label, previous, '/public'), [receipt(label, previous, '/local')])
+
     @unittest.skipUnless(os.environ.get('RP13L_TEST_CLI'), 'requires staged CLI')
     def test_same_exit_does_not_hide_node_parser_rejection(self):
+        # Resolve the launcher before the probe clears PATH for the CLI.
+        self.enterContext(node_batch())
         for version in (profiles.VERSION, profiles.LEGACY_VERSION):
             legacy = version == profiles.LEGACY_VERSION
             folder = profiles.CATALOG / 'legacy' if legacy else profiles.CATALOG
