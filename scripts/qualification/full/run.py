@@ -12,13 +12,14 @@ import host_operator
 import interop
 import line_cases
 import matrices
-from discover import discover, paths
+import provider_evidence
+from discover import SDK_TRACES, discover, paths
 from ledger import Ledger
 from product import register_products
 from runner import register_units
-from runtime import ROOT, bundle, check, checkout, git, pristine
+from runtime import RESTART_TEMP_DIRS, ROOT, bundle, check, checkout, git, pristine
 from rust import fixture_jobs, register_rust
-from scenarios import register_scenarios
+from scenarios import SHELL_DRIVERS, register_scenarios
 
 
 def require_cases(expected, ledger):
@@ -32,21 +33,27 @@ def require_cases(expected, ledger):
             # or dispatch an action whose identity is no longer established.
             ledger.plan[shard] = required
             ledger.jobs.pop(shard, None)
+            ledger.audit_plan.pop(shard, None)
             ledger.audits.pop(shard, None)
 
 
-def check_registration(plan, ledger):
-    # Compute mandatory names without consulting the job queue or test output.
-    expected = dict(plan['units'])
+def scenario_cases(plan):
+    expected = {}
     for path, variants in plan['groups']['scenarios'].items():
         for variant in variants:
             name = variant['id']
             expected[f'scenario:{path}:{name}'] = (plan['interop'][name] if path == interop.ENTRY
                                                    else variant.get('case_ids', [name]))
+    return expected
+
+
+def check_registration(plan, ledger):
+    # Compute mandatory names without consulting the job queue or test output.
+    expected = plan['units'] | scenario_cases(plan)
     require_cases(expected, ledger)
     for shard in ('product:0.21.0', 'product:0.18.2'):
         if ledger.want(shard) and (shard not in ledger.notes or
-                                   shard not in ledger.plan and shard not in ledger.audits):
+                                   shard not in ledger.plan and shard not in ledger.audit_plan):
             ledger.fail(shard, 'missing_catalog_profile')
     for shard in ledger.plan:
         if shard.startswith(('scenario:', 'python:', 'node:')) and shard not in expected:
@@ -72,7 +79,7 @@ def publish(path, report):
 def checkpoint(path, report, ledger, stage, active=None):
     shard = 'infrastructure'
     if stage == 'executing':
-        if active in ledger.plan or active in ledger.audits:
+        if active in ledger.plan or active in ledger.audit_plan:
             shard = active
     else:
         # Before Ledger.execute, only the registered portion of the plan is
@@ -83,7 +90,7 @@ def checkpoint(path, report, ledger, stage, active=None):
     errors = [*ledger.errors, incomplete]
     publish(path, dict(report, ok=False, complete=False, stage=stage, active=active,
                        first_failure=errors[0], errors=errors, notes=ledger.notes,
-                       planned_shards=len(ledger.plan), planned_audits=len(ledger.audits)))
+                       **ledger.planned_counts()))
 
 
 def install(tree, archive, digest, target, report):
@@ -95,10 +102,16 @@ def install(tree, archive, digest, target, report):
     tree.binary.chmod(0o500)
 
 
-def offline_matrix_replay(selector):
-    # These drivers use only local fixtures and system tools.
-    return selector is not None and selector.partition('#')[0] in (
-        f'scenario:{matrices.PEER}:default', f'scenario:{matrices.RECOVERY}:default')
+OFFLINE_DRIVERS = {matrices.PEER, matrices.RECOVERY, *SHELL_DRIVERS}
+
+
+def scenario_replay(plan, selector):
+    if not selector or not selector.startswith('scenario:'):
+        return None
+    shard, sep, name = selector.partition('#')
+    cases = scenario_cases(plan).get(shard)
+    check(cases and (not sep or name in cases), 'unknown_id')
+    return shard.split(':')[1]
 
 
 def prepare(tree, report, selector=None):
@@ -106,29 +119,50 @@ def prepare(tree, report, selector=None):
     report['discovery'] = plan['summary']
     report['exclusions'] = plan['groups']['manual']
     report['ignores'] = plan['owners']
-    if offline_matrix_replay(selector) or (selector and selector.partition('#')[0] == line_cases.QUEUE_SHARD):
-        shard, sep, name = selector.partition('#')
-        path = shard.split(':')[1]
-        check(not sep or name in plan['groups']['scenarios'][path][0]['case_ids'], 'unknown_id')
-        if path == line_cases.QUEUE:
+    driver = scenario_replay(plan, selector)
+    if driver == interop.ENTRY:
+        tree.modules(tools=False, current=False)
+        tree.relocate({'tests/node_compat/harness.mjs', 'scripts/relay_bridge_harness.mjs'})
+        return plan
+    if driver in SDK_TRACES:
+        tree.modules(tools=False, legacy=False)
+        tree.relocate({driver})
+        return plan
+    if driver in OFFLINE_DRIVERS or driver == line_cases.QUEUE:
+        if driver == line_cases.QUEUE:
             # The script uses Node's built-in WebSocket and a checked-in Python peer.
             tree.check_node()
         return plan
     if selector and selector.startswith(('python:', 'node:')):
         shard, sep, name = selector.partition('#')
         check(shard in plan['units'] and (not sep or name in plan['units'][shard]), 'unknown_id')
+        path = shard.split(':', 1)[1]
+        if path in RESTART_TEMP_DIRS:
+            tree.relocate({path, 'scripts/restart_perf/build.py'})
+            return plan
         # These diagnostic modules need no external npm packages. Avoid masking
         # a missing checkout dependency with a separate installation failure.
         if shard in {'python:scripts/tests/test_auto_deploy_preview.py',
                      'python:scripts/tests/test_acceptance_r110.py',
                      'python:scripts/tests/test_workspace_artifacts.py',
                      'python:scripts/metrics_series/test_series.py'}:
-            tree.relocate({shard.split(':', 1)[1]})
+            tree.relocate({path})
             return plan
-    tree.modules()
+    w22 = driver == provider_evidence.W22
+    tree.modules(tools=not w22)
     if selector is None or selector.startswith('scenario:' + str(host_operator.SOURCE) + '/'):
         host_operator.stage(tree, plan['files'])
-    tree.relocate(paths(tree.root, plan['files']) | {p for p in plan['files'] if '/tests/' in p and p.endswith('.rs')})
+    if w22:
+        tree.relocate({provider_evidence.W22})
+    else:
+        tree.relocate(paths(tree.root, plan['files']) |
+                      {p for p in plan['files'] if '/tests/' in p and p.endswith('.rs')})
+    if selector is None or w22:
+        oracle = tree.root / provider_evidence.W22_ORACLE
+        oracle.write_bytes(provider_evidence.codex_requests(oracle.read_bytes()))
+    if selector is None or selector.startswith('scenario:' + provider_evidence.W23 + ':'):
+        oracle = tree.root / provider_evidence.ORACLE
+        oracle.write_bytes(provider_evidence.stage_oracle(oracle.read_bytes()))
     return plan
 
 
@@ -140,7 +174,8 @@ def register(tree, plan, ledger, progress):
         register_products(tree, ledger)
     if kind in (None, 'python', 'node'):
         register_units(ledger, tree, plan['units'])
-    if kind in (None, 'rust', 'sdk', 'scenario', 'python') and not offline_matrix_replay(selected):
+    driver = scenario_replay(plan, selected)
+    if kind in (None, 'rust', 'sdk', 'scenario', 'python') and driver not in OFFLINE_DRIVERS and driver not in SDK_TRACES:
         for name, build in fixture_jobs(tree, ledger):
             progress('fixtures', name)
             try:
@@ -161,7 +196,7 @@ def register(tree, plan, ledger, progress):
     check_registration(plan, ledger)
     if not selected:
         for required in ('python', 'node', 'scenario', 'rust', 'sdk', 'product'):
-            check(any(k.startswith(required + ':') for k in (*ledger.plan, *ledger.audits)) or
+            check(any(k.startswith(required + ':') for k in (*ledger.plan, *ledger.audit_plan)) or
                   any(e['shard'] == required for e in ledger.errors), 'missing_family')
 
 
@@ -195,7 +230,7 @@ def run(args, selector=None):
     except Exception as error:
         ledger.fail('infrastructure', error)
         report.update(first_failure=ledger.errors[0], errors=ledger.errors, ok=False)
-    report['complete'] = True
+    report.update(complete=True, **ledger.planned_counts())
     report['ok'] = bool(report['ok'] and report['total'] == report['passed'] > 0 and
                         not report['failed'] and not report['skipped'] and not report['errors'])
     if selector is not None:

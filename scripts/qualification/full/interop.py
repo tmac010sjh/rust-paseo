@@ -3,11 +3,28 @@ from collections import Counter
 import re
 
 from ledger import Evidence
-from runtime import check, decode
+from runtime import SmokeError, check, decode
 
 ENTRY = 'tests/e2e_node_compat.mjs'
-DIRECTIONS = {'node-client-to-rust-daemon', 'node-cli-to-rust-daemon',
-              'rust-cli-to-node-daemon', 'node-client-protected-relay'}
+ARGUMENTS = {'oracle': ['--oracle'], 'differential': ['--oracle', '--rust-cli', '{cli}'],
+             'daemon': ['--daemon-smoke', '{daemon}'], 'default': []}
+INTEGRATION_SCOPES = {'default': 'offline-provider-full-lifecycle', 'daemon': 'daemon-smoke'}
+PENDING = ['node-client-to-rust-daemon', 'node-cli-to-rust-daemon', 'rust-cli-to-node-daemon']
+DIRECTIONS = [*PENDING, 'node-client-protected-relay']
+VERSION = '0.18.2'
+EXIT_REASONS = {'ASSERTION_FAILED': 'interop_check_failed', 'OPERATION_TIMEOUT': 'interop_operation_timeout',
+                'STATE_TIMEOUT': 'interop_state_timeout', 'MISSING_RUST_BINARY': 'interop_missing_binary',
+                'BASELINE_MISMATCH': 'interop_baseline_mismatch'}
+
+
+def require_modes(variants, checks):
+    # A digest of the matrix alone could approve a missing mode or a command
+    # that updates the golden corpus instead of comparing against it.
+    check(isinstance(variants, list) and len(variants) == len(ARGUMENTS) and checks.keys() == ARGUMENTS.keys()
+          and all(variants.count(dict(id=name, args=args, proof='interop')) == 1
+                  for name, args in ARGUMENTS.items()), 'missing_interop_mode')
+    check(all(isinstance(ids, list) and ids and all(isinstance(key, str) and key for key in ids)
+              and len(ids) == len(set(ids)) for ids in checks.values()), 'unreviewed_interop_checks')
 
 
 def declared(root):
@@ -15,7 +32,7 @@ def declared(root):
     helpers = root / 'tests/node_compat'
     golden = decode((root / 'tests/fixtures/node_compat/cli-golden.json').read_bytes())
     vectors = re.findall(r"^    \['([a-z0-9-]+)', \[", source, re.M)
-    check(golden['baselineVersion'] == '0.18.2' and vectors
+    check(golden['baselineVersion'] == VERSION and vectors
           and vectors == [v['id'] for v in golden['vectors']], 'interop_golden_drift')
 
     def literals(code):
@@ -42,26 +59,76 @@ def declared(root):
             'daemon': reference + literals((helpers / 'daemon.mjs').read_text())}
 
 
-def observed(code, output, variant):
+def valid_event(row):
+    fields = {'id', 'status', 'durationMs'}
+    if not (isinstance(row['id'], str) and type(row['durationMs']) is int and row['durationMs'] >= 0):
+        return False
+    if row['status'] == 'passed':
+        return row.keys() == fields
+    return (row['status'] == 'failed' and isinstance(row['code'], str) and
+            row.keys() <= fields | {'code', 'deadline', 'assertion'})
+
+
+def complete(data, variant):
+    # A non-integration run leaves the three live directions pending by
+    # design. Never allow that receipt to stand in for full integration.
+    fields = {'schemaVersion', 'baselineVersion', 'referenceVersions', 'mode', 'status',
+              'checks', 'summary', 'fullInterop', 'pending', 'metrics'}
+    if data['status'] != 'passed' or data['summary']['failed']:
+        return False
+    if variant == 'default':
+        return (data.keys() == fields | {'scope', 'directions', 'adapters', 'excluded'} and
+                data['fullInterop'] is True and data['pending'] == [] and
+                data['directions'] == dict.fromkeys(DIRECTIONS, 'passed'))
+    if data['fullInterop'] is not False or data['pending'] != PENDING:
+        return False
+    if variant == 'daemon':
+        return (data.keys() == fields | {'scope', 'compatibilityGaps', 'daemonVersion', 'adapters'} and
+                data['compatibilityGaps'] == [])
+    return data.keys() == fields
+
+
+def observed(code, output, variant, expected):
     try:
         data = decode(output)
-        rows = [(row['id'], row['status']) for row in data['checks']]
+        checks = data['checks']
+        if not isinstance(checks, list) or not all(valid_event(row) for row in checks):
+            return Evidence(code, 0, [], 'interop_report_invalid')
+        rows = [(row['id'], row['status']) for row in checks]
         passed, failed = (data['summary'][key] for key in ('passed', 'failed'))
-        valid = (all(type(n) is int and n >= 0 for n in (passed, failed))
-                 and all(isinstance(name, str) and isinstance(state, str) for name, state in rows)
+        valid = (data['summary'].keys() == {'passed', 'failed'}
+                 and all(type(n) is int and n >= 0 for n in (passed, failed))
                  and Counter(state for _, state in rows) == Counter(passed=passed, failed=failed))
         if not valid:
             return Evidence(code, 0, [], 'interop_summary_mismatch')
-        mode = {'default': 'integration', 'daemon': 'integration',
-                'differential': 'differential', 'oracle': 'oracle'}[variant]
-        valid = (data['baselineVersion'] == '0.18.2' and data['mode'] == mode and data['status'] == 'passed'
-                 and not data.get('error') and not data.get('compatibilityGaps') and not data.get('skipped'))
-        if variant == 'default':
-            valid &= (data['fullInterop'] is True and data['pending'] == []
-                      and data['directions'] == dict.fromkeys(DIRECTIONS, 'passed'))
-        elif variant == 'daemon':
-            valid &= data.get('scope') == 'daemon-smoke' and data.get('compatibilityGaps') == []
-        error = 'scenario_exit' if code else '' if valid else 'interop_incomplete'
-        return Evidence(code, passed + failed, rows, error)
-    except (KeyError, TypeError, ValueError):
+        # Both integrations report "integration" and start with the same
+        # reference check. Bind even partial results before preserving passes.
+        if variant in INTEGRATION_SCOPES:
+            # Daemon smoke sets its scope just after loading the reference.
+            early = (variant == 'daemon' and code and 'scope' not in data
+                     and rows == [('reference.packages', 'failed')])
+            matches = data['mode'] == 'integration' and (early or data.get('scope') == INTEGRATION_SCOPES[variant])
+        else:
+            matches = variant in ARGUMENTS and data['mode'] == variant and 'scope' not in data
+        if not matches:
+            return Evidence(code, 0, [], 'interop_mode_mismatch')
+        trusted = (type(data['schemaVersion']) is int and data['schemaVersion'] == 1 and
+                   data['baselineVersion'] == VERSION and
+                   data.get('referenceVersions') == dict.fromkeys(('cli', 'client', 'protocol'), VERSION))
+        if code:
+            # A failed job bypasses complete-set reconciliation. Its events
+            # may include cleanup after a failure, but must belong to this run.
+            seen = {key for key, _ in rows}
+            if data['status'] != 'failed' or len(seen) != len(rows) or not seen.issubset(expected):
+                return Evidence(code, 0, [], 'interop_partial_mismatch')
+            # Preserve earlier successes on a real failure. Never copy error
+            # text, assertion values, or arbitrary third-party codes.
+            failure = next((row['code'] for row in checks if row['status'] == 'failed'), None)
+            error = EXIT_REASONS.get(failure, 'scenario_exit')
+            if trusted or not passed:
+                return Evidence(code, passed + failed, rows, error)
+        if not trusted or not complete(data, variant):
+            return Evidence(code, passed + failed, rows, pass_rejection='interop_incomplete')
+        return Evidence(code, passed + failed, rows)
+    except (KeyError, TypeError, ValueError, RecursionError, SmokeError):
         return Evidence(code, 0, [], 'interop_report_invalid')

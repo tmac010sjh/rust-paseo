@@ -314,6 +314,21 @@ def pristine(root, sha, output=None):
     check(not status, 'dirty_tree')
 
 
+def checkout_commit(source, dest, sha):
+    # A local clone copies every loose object, pack and ref, including
+    # unrelated private history. Fetch just the requested snapshot, even
+    # when the source is already shallow or has a detached HEAD.
+    check(re.fullmatch('[0-9a-f]{40}', sha), 'invalid_commit')
+    check(not os.path.lexists(dest), 'checkout_destination_exists')
+    dest.mkdir(mode=0o700)
+    git(dest, 'init', '-q')
+    git(dest, '-c', 'protocol.allow=never', '-c', 'protocol.file.allow=always',
+        'fetch', '-q', '--depth=1', '--no-tags', '--no-recurse-submodules',
+        '--no-write-fetch-head', str(source.resolve(strict=True)), sha)
+    git(dest, 'checkout', '-q', '--detach', sha)
+    pristine(dest, sha)
+
+
 def tool(name):
     found = shutil.which(name)
     check(found, 'missing_' + name)
@@ -342,9 +357,7 @@ class Tree:
         self.base = base
         self.root = base / 'src'
         self.sha = sha
-        git(ROOT, 'clone', '-q', '--local', '--no-checkout', '--no-hardlinks', str(ROOT), str(self.root))
-        git(self.root, 'checkout', '-q', '--detach', sha)
-        pristine(self.root, sha)
+        checkout_commit(ROOT, self.root, sha)
         self.bin = base / 'tools'
         self.bin.mkdir()
         for name in ('node', 'python3', 'git'):
@@ -440,9 +453,11 @@ class Tree:
         version = locked_node_version(self.root)
         check(self.run(['node', '--version']).stdout.strip() == ('v' + version).encode(), 'node_version')
 
-    def modules(self, *, tools=True):
+    def modules(self, *, tools=True, legacy=True, current=True):
         self.check_node()
-        for modules in [self.current, self.legacy] + ([self.tools] if tools else []):
+        for modules, needed in ((self.current, current), (self.legacy, legacy), (self.tools, tools)):
+            if not needed:
+                continue
             result = self.run([tool('npm'), 'ci', '--ignore-scripts', '--no-audit', '--no-fund',
                                '--fetch-retries=1', '--prefer-offline', '--registry=https://registry.npmjs.org/'],
                               seconds=600, cwd=modules.parent, extra={'npm_config_cache': str(ROOT / 'target/full-npm-cache')})
@@ -464,10 +479,12 @@ class Tree:
             for name in ('@getpaseo', 'ws'):
                 if not (nested / name).exists():
                     (nested / name).symlink_to(modules / name)
-        (self.root / 'node_modules').symlink_to(self.current)
-        latest = self.root / 'target/upstream-ref/latest'
-        latest.mkdir(parents=True, exist_ok=True)
-        (latest / 'node_modules').symlink_to(self.current)
+        (self.root / 'target').mkdir(exist_ok=True)
+        if current:
+            (self.root / 'node_modules').symlink_to(self.current)
+            latest = self.root / 'target/upstream-ref/latest'
+            latest.mkdir(parents=True, exist_ok=True)
+            (latest / 'node_modules').symlink_to(self.current)
         (self.root / 'target/shared-dev').symlink_to(self.target)
         (self.root / 'target/debug').symlink_to(self.debug)
 

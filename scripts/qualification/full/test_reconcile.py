@@ -192,6 +192,44 @@ class OfflineTests(unittest.TestCase):
         with self.assertRaisesRegex(CoverageError, 'process_exit|invalid_count'):
             reconcile({'python': ids}, [empty])
 
+    def test_failed_shard_keeps_event_gaps_by_planned_id(self):
+        from ledger import Evidence, Ledger
+        from run import checkpoint
+
+        path = self.home / 'test_events.py'
+        path.write_text("""import unittest
+class Events(unittest.TestCase):
+    def test_pass(self): pass
+    def test_fail(self): self.fail()
+    def test_twice(self): pass
+    def test_missing(self): pass
+    def test_omitted(self): pass
+def load_tests(loader, tests, pattern):
+    Events.test_PRIVATE_MARKER = Events.test_pass
+    return unittest.TestSuite(Events('test_' + name) for name in
+                              ('pass', 'fail', 'twice', 'twice', 'PRIVATE_MARKER'))
+""")
+        ids, observed = self.python_leaf(path)
+        self.assertEqual((observed.exit_code, observed.executed), (1, len(ids)))
+        ledger = Ledger()
+        ledger.add('python', ids, lambda: Evidence(observed.exit_code, observed.executed, observed.outcomes))
+        ledger.add('next', ['one'], lambda: Evidence(0, 1, [('one', 'passed')]))
+        report = {}
+        output = self.home / 'checkpoint.json'
+        ledger.execute(report, lambda *args: checkpoint(output, report, ledger, *args))
+        partial = json.loads(output.read_bytes())
+        self.assertFalse(partial['complete'])
+        row, = partial['shards']
+        self.assertEqual(row, report['shards'][0])
+        self.assertNotIn('PRIVATE_MARKER', json.dumps([report, partial]))
+        self.assertEqual(report['first_failure'], dict(shard='python', reason='process_exit',
+                                                       case_id='python#' + ids[1]))
+        self.assertEqual((row['exit_code'], row['executed'], row['events'], row['extra_events']), (1, 5, 5, 2))
+        self.assertEqual(row['missing_ids'], ['python#' + key for key in ids[3:]])
+        self.assertEqual(row['duplicate_ids'], {'python#' + ids[2]: 2})
+        self.assertEqual(row['unexpected_events'], 1)
+        self.assertEqual((report['passed'], report['failed'], report['skipped']), (2, 4, 0))
+
     def test_real_child_failure(self):
         path = self.home / 'test_negative.py'
         path.write_text('import unittest\nclass Negative(unittest.TestCase):\n'
@@ -204,6 +242,70 @@ class OfflineTests(unittest.TestCase):
 
 
 class AccountingTests(unittest.TestCase):
+    def test_interop_requires_four_complete_modes(self):
+        import interop
+        from discover import read_inventory
+        from runtime import SmokeError
+
+        inventory = read_inventory(ROOT)
+        variants = inventory['groups']['scenarios'][interop.ENTRY]
+        checks = interop.declared(ROOT)
+        interop.require_modes(variants[::-1], checks)
+        first, *others = variants
+        for invalid in (None, [*others, others[0]], [*variants, first], [*others, {}],
+                        [*others, dict(first, proof='exit')], [*others, dict(first, args=['--record-golden'])]):
+            with self.assertRaisesRegex(SmokeError, '^missing_interop_mode$'):
+                interop.require_modes(invalid, checks)
+        for mode in checks:
+            with self.assertRaisesRegex(SmokeError, '^missing_interop_mode$'):
+                interop.require_modes(variants, {k: v for k, v in checks.items() if k != mode})
+            for ids in ([], [''], ['same', 'same'], [None]):
+                with self.assertRaisesRegex(SmokeError, '^unreviewed_interop_checks$'):
+                    interop.require_modes(variants, {**checks, mode: ids})
+
+    def test_partial_interop_evidence_belongs_to_one_mode(self):
+        import interop
+
+        checks = interop.declared(ROOT)
+        reference = dict(id='reference.packages', status='passed', durationMs=1)
+        failed = dict(id='rust-daemon.start', status='failed', code='ASSERTION_FAILED', durationMs=2)
+        data = dict(schemaVersion=1, baselineVersion='0.18.2', mode='integration', status='failed',
+                    referenceVersions=dict.fromkeys(('cli', 'client', 'protocol'), '0.18.2'),
+                    checks=[reference, failed], summary=dict(passed=1, failed=1))
+        smoke = dict(data, scope='daemon-smoke')
+        correct = interop.observed(1, json.dumps(smoke), 'daemon', checks['daemon'])
+        self.assertEqual(correct.rows, [('reference.packages', 'passed'), ('rust-daemon.start', 'failed')])
+        for variant, report in [('default', smoke), ('daemon', data), ('daemon', dict(smoke, scope=None)),
+                                ('oracle', dict(smoke, mode='oracle')), ('differential', dict(data, mode='oracle'))]:
+            with self.subTest(variant=variant):
+                rejected = interop.observed(1, json.dumps(report), variant, checks[variant])
+                self.assertEqual((rejected.exit_code, rejected.count, rejected.rows, rejected.error),
+                                 (1, 0, [], 'interop_mode_mismatch'))
+        early = dict(data, checks=[dict(failed, id='reference.packages')], summary=dict(passed=0, failed=1))
+        self.assertEqual(interop.observed(1, json.dumps(early), 'daemon', checks['daemon']).rows,
+                         [('reference.packages', 'failed')])
+
+    def test_partial_interop_requires_unique_planned_ids(self):
+        import interop
+
+        reference = dict(id='reference.packages', status='passed', durationMs=1)
+        for mode, ids in interop.declared(ROOT).items():
+            data = dict(schemaVersion=1, baselineVersion=interop.VERSION, mode=mode, status='failed',
+                        referenceVersions=dict.fromkeys(('cli', 'client', 'protocol'), interop.VERSION),
+                        summary=dict(passed=1, failed=1))
+            if mode in interop.INTEGRATION_SCOPES:
+                data.update(mode='integration', scope=interop.INTEGRATION_SCOPES[mode])
+            failure = dict(id=ids[1], status='failed', code='ASSERTION_FAILED', durationMs=1)
+            data['checks'] = [reference, failure]
+            with self.subTest(mode=mode):
+                valid = interop.observed(1, json.dumps(data), mode, ids)
+                self.assertEqual((valid.count, valid.error), (2, 'interop_check_failed'))
+                for change in (dict(status='passed'), dict(checks=[reference, dict(failure, id='unknown')]),
+                               dict(checks=[reference, dict(failure, id=reference['id'])])):
+                    rejected = interop.observed(1, json.dumps(data | change), mode, ids)
+                    self.assertEqual((rejected.exit_code, rejected.count, rejected.rows, rejected.error),
+                                     (1, 0, [], 'interop_partial_mismatch'))
+
     def test_node_version_lock_rejects_manifest_and_lock_drift(self):
         from runtime import locked_node_version
 

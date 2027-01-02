@@ -10,7 +10,23 @@ from runtime import bundle, check
 N = r'[1-9]\d*'
 QUEUE = 'crates/paseo-daemon/tests/queue_reconnect.mjs'
 QUEUE_SHARD = f'scenario:{QUEUE}:default'
+MERGE = 'scripts/git_merge_map/verify.py'
+CATALOG = 'scripts/product_cases/catalog/verify.py'
 CHECKS = {
+    MERGE: {
+        'default': ('PASS RP-6F: 100 explicit branches, repeatable JSON, ancestry/patches/merges, revert/squash, '
+                    'overlaps, uncertain histories, input boundaries and unchanged Git state'),
+    },
+    CATALOG: {
+        'current': re.escape("catalog PASS: {'cli': 137, 'ws': 545, 'api': 843, 'config': 170, 'history': 33}, "
+                             "1305 disjoint cases; mutations rejected"),
+        'legacy': (r'separate 0\.18\.2: 134 CLI paths, 520 WS registrations, 699 APIs, 150 config, '
+                   r'1263 cases, 7 parser probes plus offline, CLI list and SDK actions'),
+        'extensions': r'Rust-only audit: 43 candidate paths, 342 repository wire registrations \(not handler evidence\)',
+        'sdk': r'real Node/Rust SDK: (?:[1-9]|[1-9]\d|1[0-2]\d|13[0-7])/137 matched; all six domains exercised',
+        'transport': (rf'real Node/Rust probes \+ transport \({N} cases, \d+ differences, {N} unimplemented checks\); '
+                      'NOT a full parity pass'),
+    },
     QUEUE: {
         'reconnect': 'Queue reconnect, failed write, retry, cancellation and restart passed',
     },
@@ -115,7 +131,22 @@ def observed(path, variant, code, output):
     rules = WEB_CHECKS[variant] if path == WEB else CHECKS[path]
     rows = []
     error = 'scenario_exit' if code else ''
-    for line in output.decode(errors='replace').splitlines():
+    lines = output.decode(errors='replace').splitlines()
+    if path in (MERGE, CATALOG):
+        # The catalog prints progress before its five fixed closing lines.
+        # Only the full ordered summary is evidence of completed checks.
+        if code:
+            return Evidence(code, 0, [], error)
+        tail = lines[-len(rules):]
+        valid = (len(tail) == len(rules) and (path == CATALOG or len(lines) == 1)
+                 and all(re.fullmatch(pattern, line) for pattern, line in zip(rules.values(), tail))
+                 and not any(re.match(r'(?i)^\s*(skip(?:ped)?|unsupported|not supported|fail(?:ed)?|error)\b', line)
+                             or any(re.fullmatch(pattern, line) for pattern in rules.values())
+                             for line in lines[:-len(rules)]))
+        if not valid:
+            return Evidence(code, 0, [], 'scenario_evidence_missing')
+        return Evidence(code, len(tail), [(name, 'passed') for name in rules])
+    for line in lines:
         if path == 'scripts/shell_context/verify.py':
             failed = re.fullmatch('FAIL shell-context (bash|zsh|fish)', line)
             if failed:

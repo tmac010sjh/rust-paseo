@@ -9,9 +9,13 @@ import host_operator
 import interop
 import line_cases
 import matrices
+import web_evidence
+from ledger import DeclarationMismatch
 from runtime import ROOT, check, decode
 
 FULL = Path('scripts/qualification/full')
+SDK_TRACES = {'scripts/sdk_order/verify.mjs': str(FULL / 'sdk-order.json'),
+              'scripts/sdk_inflight/verify.mjs': 'scripts/sdk_inflight/expected.json'}
 SCRIPT = {'.py', '.pyw', '.js', '.ts', '.cjs', '.mjs', '.mts', '.cts', '.tsx', '.sh', '.bash', '.jsx', '.fish', '.zsh'}
 NON_TEST_FUNCTIONS = {'scripts/coverage95/execute.py': ['test_package'],
                       'scripts/invariant_mutation/batch.py': ['test_file'],
@@ -128,69 +132,167 @@ def signature(values):
     return hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
 
 
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value) is not None
+
+
+def valid_pin(pin):
+    # Validate the JSON shape before indexing.  JSON true and 1.0 compare equal
+    # to integers in Python, so the type check must remain strict.
+    return (isinstance(pin, list) and len(pin) == 2 and
+            type(pin[0]) is int and pin[0] > 0 and valid_digest(pin[1]))
+
+
+def matches_pin(pin, count, digest):
+    return valid_pin(pin) and pin == [count, digest]
+
+
+def check_declarations(file, ids, pin):
+    check(ids and len(ids) == len(set(ids)), 'empty_or_duplicate_declarations')
+    digest = signature(ids)
+    if not matches_pin(pin, len(ids), digest):
+        raise DeclarationMismatch(file, len(ids), digest)
+
+
+def check_case_pins(cases, pins, reason):
+    check(isinstance(cases, dict) and cases and isinstance(pins, dict) and cases.keys() == pins.keys() and
+          all(isinstance(ids, list) and all(isinstance(name, str) and name for name in ids) and
+              len(ids) == len(set(ids)) and matches_pin(pins[key], len(ids), signature(ids))
+              for key, ids in cases.items()), reason)
+
+
+def sdk_traces(root, files, sources, matrix):
+    # Both scenarios use sdk_order/peer. Freeze the expected JSON before
+    # relocating the SDK paths or giving any child access to the fixtures.
+    required = {*SDK_TRACES, *SDK_TRACES.values(), 'scripts/sdk_order/peer.mjs',
+                'scripts/sdk_order/replay.mjs', 'scripts/sdk_inflight/scenario.mjs'}
+    check(required == sources.keys() and required.issubset(files), 'sdk_trace_source_drift')
+    expected = {}
+    for name in required:
+        path = root / name
+        check(not path.is_symlink() and path.is_file(), 'sdk_trace_source_drift')
+        content = path.read_bytes()
+        check(hashlib.sha256(content).hexdigest() == sources[name], 'sdk_trace_source_drift')
+        if name in SDK_TRACES.values():
+            expected[name] = signature(decode(content))
+    actual = {p for p, variants in matrix.items() if any(v['proof'] == 'sdk-trace' for v in variants)}
+    check(actual == SDK_TRACES.keys(), 'sdk_trace_matrix_drift')
+    for path, fixture in SDK_TRACES.items():
+        check(matrix[path] == [dict(id='default', args=[], proof='sdk-trace')], 'sdk_trace_matrix_drift')
+        matrix[path] = [dict(matrix[path][0], trace_sha256=expected[fixture])]
+
+
 def paths(root, files):
     return {file for file in files if Path(file).suffix.lower() in SCRIPT or
             Path(file).name == '_rust-paseo' or (not Path(file).suffix and (root / file).read_bytes().startswith(b'#!'))}
 
 
-def discover(root=ROOT):
-    files = tracked(root)
+def read_inventory(root):
     review = decode((root / FULL / 'inventory.json').read_bytes())
-    groups = dict(review['groups'], scenarios=review['groups']['scenarios'].copy())
-    listed = [key for group in groups.values() for key in group]
-    check(len(listed) == len(set(listed)), 'duplicate_path')
-    check(set(listed) == paths(root, files), 'unreviewed_or_missing_path')
-    check(set(groups) == {'python', 'node', 'scenarios', 'manual', 'helpers', 'aggregate'}, 'unknown_group')
-    for category in ('manual', 'aggregate'):
-        check(all(groups[category].values()), 'missing_owner')
-    diagnostic = review['manual_python']
-    check(diagnostic.keys() <= groups['manual'].keys() and all(diagnostic.values()), 'missing_diagnostic_owner')
+    check(isinstance(review, dict), 'invalid_inventory')
+    return review
+
+
+def discover_units(root, files, groups):
+    """Audit every registered unit without importing or executing its source."""
+    tracked_files = set(files)
     units = {}
     for kind, reader in [('python', python_ids), ('node', node_ids)]:
         for file, pin in groups[kind].items():
-            ids = reader(root / file)
-            check(ids and len(ids) == len(set(ids)), 'empty_or_duplicate_declarations')
-            check(pin == [len(ids), signature(ids)], 'unreviewed_declarations')
+            path = root / file
+            check(file in tracked_files and not path.is_symlink() and path.is_file(), 'unreviewed_or_missing_path')
+            ids = reader(path)
+            check_declarations(file, ids, pin)
             units[kind + ':' + file] = ids
-    for file in set(listed) - set(groups['python']) - set(groups['node']):
-        src = (root / file).read_text()
+    return units
+
+
+def discover_scripts(root, files, review):
+    """Audit tracked scripts and static declarations without executing any scenario code."""
+    groups = review.get('groups')
+    expected = {'python', 'node', 'scenarios', 'manual', 'helpers', 'aggregate'}
+    check(isinstance(groups, dict) and groups.keys() == expected, 'unknown_group')
+    check(isinstance(groups['helpers'], list) and all(isinstance(p, str) for p in groups['helpers']) and
+          all(isinstance(groups[k], dict) for k in expected - {'helpers'}), 'invalid_group')
+    listed = [key for group in groups.values() for key in group]
+    check(len(listed) == len(set(listed)), 'duplicate_path')
+    check(set(listed) == paths(root, files), 'unreviewed_or_missing_path')
+    for category in ('manual', 'aggregate'):
+        check(all(groups[category].values()), 'missing_owner')
+    diagnostic = review.get('manual_python')
+    check(isinstance(diagnostic, dict) and diagnostic.keys() <= groups['manual'].keys() and
+          all(diagnostic.values()), 'missing_diagnostic_owner')
+    units = discover_units(root, files, groups)
+    for file in sorted(set(listed) - set(groups['python']) - set(groups['node'])):
+        path = root / file
+        check(not path.is_symlink() and path.is_file(), 'unreviewed_or_missing_path')
         if file.endswith(('.py', '.pyw')):
-            check(python_ids(root / file) == diagnostic.get(file, NON_TEST_FUNCTIONS.get(file, [])),
+            check(python_ids(path) == diagnostic.get(file, NON_TEST_FUNCTIONS.get(file, [])),
                   'unclassified_python_tests')
         elif file.endswith(('.js', '.mjs', '.ts', '.cjs', '.mts', '.cts', '.tsx', '.jsx')):
-            check('node:test' not in src, 'unclassified_node_tests')
+            check('node:test' not in path.read_text(), 'unclassified_node_tests')
+    check(all(groups.values()), 'empty_category')
+    return groups, units, check_scenario_inventory(root, review)
+
+
+def check_scenario_inventory(root, review):
+    matrix = review['groups']['scenarios']
+    check(all(isinstance(a, list) and a for a in matrix.values()), 'missing_matrix')
+    check(review.get('matrix_sha256') == signature(matrix), 'unreviewed_scenario_matrix')
+    checks = interop.declared(root)
+    interop.require_modes(matrix.get(interop.ENTRY), checks)
+    check_case_pins({k: sorted(v) for k, v in checks.items()}, review.get('interop_checks'),
+                    'unreviewed_interop_checks')
+    # Bind each path to its reviewed count and digest without running drivers.
+    # discover() still checks the ordered IDs from the isolated enumerator.
+    matrix_paths = set()
+    for path, variants in matrix.items():
+        for v in variants:
+            check(isinstance(v, dict) and isinstance(v.get('id'), str) and v['id'] and
+                  isinstance(v.get('proof'), str) and v['proof'] and isinstance(v.get('args'), list) and
+                  all(isinstance(arg, str) for arg in v['args']), 'invalid_scenario')
+            check(not v['proof'].startswith('marker:'), 'unverified_scenario_marker')
+            check('case_ids' not in v, 'embedded_case_override')
+            if v['proof'] == 'matrix':
+                check(len(variants) == 1, 'matrix_cases_invalid')
+                matrix_paths.add(path)
+        check(len({v['id'] for v in variants}) == len(variants), 'duplicate_scenario_id')
+    pins = review.get('matrix_cases')
+    check(matrix_paths and isinstance(pins, dict) and pins.keys() == matrix_paths and
+          all(valid_pin(pin) for pin in pins.values()) and review.get('matrix_cases_sha256') == signature(pins),
+          'unreviewed_matrix_cases')
+    # Focused tests may run after fixture relocation. Leave byte comparison
+    # to matrices.declared(), which runs before relocation.
+    sources = review.get('matrix_sources')
+    check(isinstance(sources, dict) and sources.keys() == set(matrices.SOURCES) and
+          all(valid_digest(digest) for digest in sources.values()), 'matrix_source_drift')
+    return checks
+
+
+def discover(root=ROOT):
+    files = tracked(root)
+    review = read_inventory(root)
+    groups, units, checks = discover_scripts(root, files, review)
+    groups = dict(groups, scenarios=groups['scenarios'].copy())
     decl, ignores = rust_inventory(root, files)
     check(ignores == review['ignored'] and set(ignores) == set(review['owners']), 'unreviewed_ignore')
     check(signature(decl) == review['rust_declarations'], 'unreviewed_rust_sources')
-    check(all(groups[k] for k in groups), 'empty_category')
-    check(all(isinstance(a, list) and a for a in groups['scenarios'].values()), 'missing_matrix')
     matrix = groups['scenarios']
-    check(review['matrix_sha256'] == signature(matrix), 'unreviewed_scenario_matrix')
-    for variants in matrix.values():
-        check(len({v['id'] for v in variants}) == len(variants), 'duplicate_scenario_id')
-        check(all('case_ids' not in v for v in variants), 'embedded_case_override')
     host_operator.declared(root, files, review['host_operator_sources'], matrix)
+    sdk_traces(root, files, review['sdk_trace_sources'], matrix)
+    web_evidence.declared(root, review['web_sources'], matrix)
     line_cases.declared(root, review['line_sources'], matrix)
     expanded = matrices.declared(root, review['matrix_sources'])
-    check({p: [len(ids), signature(ids)] for p, ids in expanded.items()} == review['matrix_cases'],
-          'unreviewed_matrix_cases')
+    check_case_pins(expanded, review.get('matrix_cases'), 'unreviewed_matrix_cases')
     for path, ids in expanded.items():
-        check(len(matrix[path]) == 1 and ids and len(set(ids)) == len(ids), 'matrix_cases_invalid')
-        check(matrix[path][0]['proof'] == 'matrix', 'matrix_proof_required')
         matrix[path] = [dict(matrix[path][0], case_ids=ids)]
-    checks = interop.declared(root)
-    check({k: [len(v), signature(sorted(v))] for k, v in checks.items()} == review['interop_checks'] and
-          all(len(v) == len(set(v)) for v in checks.values()), 'unreviewed_interop_checks')
-    variants = matrix[interop.ENTRY]
-    check({v['id'] for v in variants} == checks.keys() - {'oracle'} and
-          all(v['proof'] == 'interop' for v in variants), 'missing_interop_mode')
     journeys = sum(map(len, matrix.values()))
-    scenarios = journeys + sum(len(checks[v['id']]) - 1 for v in variants)
+    scenarios = journeys + sum(len(ids) - 1 for ids in checks.values())
     scenarios += sum(len(v['case_ids']) - 1 for group in matrix.values() for v in group if 'case_ids' in v)
     owners = dict(review['owners'].values())
     check(len(owners) == len(ignores) and all(k and v for k, v in owners.items()), 'missing_ignore_owner')
     return dict(groups=groups, units=units, owners=owners, files=files, interop=checks,
-                summary=dict(paths=len(listed), rust_sources=len(decl), ignored=len(ignores),
+                summary=dict(paths=sum(map(len, groups.values())), rust_sources=len(decl), ignored=len(ignores),
                              groups={k: len(v) for k, v in groups.items()},
                              unit_cases=sum(map(len, units.values())), scenario_cases=scenarios,
                              scenario_journeys=journeys,

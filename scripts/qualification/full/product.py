@@ -4,7 +4,7 @@ from functools import partial
 import re
 import sys
 
-from discover import FULL, signature
+from discover import FULL, matches_pin, read_inventory, signature
 from ledger import Evidence, reason
 from runtime import PY, CAT, ROOT, SmokeError, bundle, check, decode
 
@@ -21,14 +21,14 @@ HISTORY_SOURCE = re.compile(r'(bug-[0-9]{8}-[a-f0-9]{6})(?:-[a-z-]+)?\.md')
 
 
 def extension_ids(tree):
-    review = decode((tree.root / FULL / 'inventory.json').read_bytes())['product_extensions']
+    pin = read_inventory(tree.root).get('product_extensions')
     result = tree.run([*PY, FULL / 'extension_plan.py'])
     check(result.returncode == 0, 'extension_discovery_failed')
     ids = decode(result.stdout)
     check(isinstance(ids, list) and ids and
           all(isinstance(key, str) and re.fullmatch(r'rp13b\.extensions\.[A-Za-z0-9._-]+', key) for key in ids)
           and len(ids) == len(set(ids)), 'bad_extension_plan')
-    check([len(ids), signature(sorted(ids))] == review, 'unreviewed_extensions')
+    check(matches_pin(pin, len(ids), signature(sorted(ids))), 'unreviewed_extensions')
     return ids
 
 

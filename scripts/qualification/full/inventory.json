@@ -6,6 +6,7 @@
       "scripts/bug_f17465_acceptance.py": "provider_startup integration and workspace tests. Exclude lint and release build.",
       "scripts/integration_gate.py": "workspace tests and Python modules. No nested build gates.",
       "scripts/product_cases/catalog/export_plan.py": "product discovery for both versions",
+      "scripts/product_cases/catalog/verify_abort_permission.py": "Focused abort/permission SDK journey; covered by both complete product profiles and the integration SDK gate.",
       "scripts/product_cases/catalog/verify_report.py": "product post-run integrity for both versions",
       "scripts/product_cases/extensions/__main__.py": "Public extension product entry point. Covered by the product extension plan.",
       "scripts/product_cases/extensions/audit.py": "Reverse audit collector and draft publisher. Registration, controls and mutations run as unit modules.",
@@ -160,6 +161,7 @@
       "scripts/io_recovery/oracle.py",
       "scripts/io_recovery/probe.py",
       "scripts/latency_budget/analyze.py",
+      "scripts/live_fixture.mjs",
       "scripts/log_rotation/collect.py",
       "scripts/log_rotation/ledger.py",
       "scripts/log_rotation/writer.py",
@@ -344,14 +346,17 @@
       "scripts/qualification/full/line_cases.py",
       "scripts/qualification/full/matrices.py",
       "scripts/qualification/full/product.py",
+      "scripts/qualification/full/provider_evidence.py",
       "scripts/qualification/full/python_leaf.py",
       "scripts/qualification/full/reconcile.py",
+      "scripts/qualification/full/recover.py",
       "scripts/qualification/full/reporter.mjs",
       "scripts/qualification/full/runner.py",
       "scripts/qualification/full/runtime.py",
       "scripts/qualification/full/rust.py",
       "scripts/qualification/full/scenarios.py",
       "scripts/qualification/full/sdk_daemon.py",
+      "scripts/qualification/full/web_evidence.py",
       "scripts/qualification/gate/evidence.py",
       "scripts/qualification/gate/failure.py",
       "scripts/qualification/gate/full_plan.py",
@@ -547,12 +552,14 @@
       "scripts/qualification/full/replay.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/full/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
-      "scripts/qualification/load/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
-      "scripts/qualification/load/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
+      "scripts/qualification/load/run.py": "Release load driver; separate from functional full. Its offline tests are registered.",
+      "scripts/qualification/load/verify.py": "Native archive load qualification and controls; must not recurse from functional full.",
       "scripts/qualification/smoke/run.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/qualification/smoke/verify.py": "Release or qualification orchestrator. Only its offline unit tests are eligible.",
       "scripts/relay_bridge_bench.mjs": "Performance driver or benchmark evidence, separate from functional regression",
+      "scripts/release/cross_build.py": "Release dual-architecture build driver. Offline unit tests are registered separately.",
       "scripts/release/deploy.py": "Release management, packaging or deployment. Unit tests are separate.",
+      "scripts/release/install.sh": "Privileged host installation and systemd setup; not a functional test.",
       "scripts/release/pipeline.py": "Release management, packaging or deployment. Unit tests are separate.",
       "scripts/reproduce_closed_session_gc.py": "External agent-swarm GC module, outside the published product.",
       "scripts/restart_perf/observe.py": "Host load and quiet-window observer for the restart performance driver",
@@ -561,7 +568,9 @@
       "scripts/restart_perf/verify.py": "Formal paired restart benchmark, historical release build and host quiet-window checks",
       "scripts/rp-3h-perf.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "scripts/rss_evidence/workload.py": "Long-running chaos/load campaign. Short verifier below.",
+      "scripts/run_parallel_web.py": "Host-specific long-lived ONE console launcher; not a functional test.",
       "scripts/tests/test_release_deploy_live.py": "Private host control or privileged deployment",
+      "scripts/verify_rp_4d_evidence.py": "Offline auditor of separately authorized historical live-browser evidence, not a replay of functional cases.",
       "tests/cutover_official_page.mjs": "Production cutover, hosted site, live evidence or credentialed provider",
       "tests/node_compat/benchmark.mjs": "Performance driver or benchmark evidence, separate from functional regression",
       "tests/rp-3g-hosted-browser.mjs": "Production cutover, hosted site, live evidence or credentialed provider"
@@ -982,8 +991,12 @@
         "0d15be30c063a0362a517f760f48641e3a3b43377261a170eef02e5b4acb1412"
       ],
       "scripts/qualification/full/test_reconcile.py": [
-        14,
-        "b7c06c15ecee7a63a617426048744478d64b71e9a3518f0653b7f1f0a49bbd4f"
+        18,
+        "d7bfa7c8685da92c06d61e67aa42a0a8723fa73ec0968473507fec25e7b83269"
+      ],
+      "scripts/qualification/full/test_recover.py": [
+        39,
+        "1d0989ca3279a6d8e477263c22fe246b0e733539d890026f8c4ef437c1c70851"
       ],
       "scripts/qualification/gate/test_assets.py": [
         17,
@@ -1471,7 +1484,7 @@
             "{output}"
           ],
           "id": "default",
-          "proof": "marker:Oracle matched all turns"
+          "proof": "matrix"
         }
       ],
       "crates/paseo-providers/validation/w23_run.py": [
@@ -1483,7 +1496,7 @@
             "{output}"
           ],
           "id": "default",
-          "proof": "marker:completed synthetic turns"
+          "proof": "matrix"
         }
       ],
       "scripts/abort_drain/verify.py": [
@@ -1643,7 +1656,7 @@
             "{playwright}"
           ],
           "id": "default",
-          "proof": "marker:Official Web client passed"
+          "proof": "web-result"
         }
       ],
       "scripts/completions/verify.py": [
@@ -1727,7 +1740,7 @@
         {
           "args": [],
           "id": "default",
-          "proof": "marker:PASS RP-6F:"
+          "proof": "named-lines"
         }
       ],
       "scripts/io_recovery/verify.py": [
@@ -1826,7 +1839,7 @@
             "{cli}"
           ],
           "id": "default",
-          "proof": "marker:catalog PASS:"
+          "proof": "named-lines"
         }
       ],
       "scripts/product_cases/host_operator/delivery.mjs": [
@@ -3078,6 +3091,13 @@
       ],
       "tests/e2e_node_compat.mjs": [
         {
+          "args": [
+            "--oracle"
+          ],
+          "id": "oracle",
+          "proof": "interop"
+        },
+        {
           "args": [],
           "id": "default",
           "proof": "interop"
@@ -3148,7 +3168,7 @@
             "{daemon}"
           ],
           "id": "default",
-          "proof": "marker:PASS "
+          "proof": "web-result"
         }
       ]
     }
@@ -3219,6 +3239,8 @@
     "crates/paseo-daemon/tests/queue_reconnect.mjs": "29bfa38b5d9f387592c93a0b87116a8145b4ed05e3a27c7b0afe0818ce1e39b0",
     "scripts/cli_manual/verify.py": "0636696c688a0ff177495d6ef3640a56edd498f16d130f2af3069bd14eef8a06",
     "scripts/completions/verify.py": "d732172feb247d76df206cf1ab2e29bbfd113f303b9cacb6aee91ca4ec7b0082",
+    "scripts/git_merge_map/verify.py": "7db8b74479c62e49b5b40ab04a42f500e27c6c2cc29cbd9906acfaf8330f342e",
+    "scripts/product_cases/catalog/verify.py": "cd5c3c64d904df4a5265d7f5a4bb3260ab207815de227237481bf32b118ec70b",
     "scripts/promote_delta/verify.py": "8a2a5d0f61e5164c3b989d22d525fca992e3a29de615e05d765a1dc60a30c4d9",
     "scripts/release_notices/verify.py": "f19e9ecd338c1938b9783930b197ef2169b7b90aabf9d21399a91c6acdace3a5",
     "scripts/release_sbom/verify.py": "77fe65aef7df2f1511a52f22e9efb866f4b0e21e71f8f9c8a3cb092c0379da25",
@@ -3240,6 +3262,14 @@
     ]
   },
   "matrix_cases": {
+    "crates/paseo-providers/validation/run_w22.py": [
+      12,
+      "e819c469a37266e063b02a5aed03f11503a0952d3b4e971609af6196fe5140a6"
+    ],
+    "crates/paseo-providers/validation/w23_run.py": [
+      12,
+      "44893c2be2c47b3972ea71980036fa8f32a0d4d60be9bb300ec6d98b4da61db7"
+    ],
     "scripts/async_lifetime/verify.py": [
       13,
       "b41ad79a20981d6f6cf1a19538228763312bc5eb685288600a0c807c2db5b69f"
@@ -3257,8 +3287,17 @@
       "dd4bf55b3aa28293eae49a6b582c533a495fa2ef2bf9de71eaedafd084a8957b"
     ]
   },
-  "matrix_sha256": "97f35fabd18570093ae27f780fb55e8454b5b1b2884b8aaf63211fd127ddbc24",
+  "matrix_cases_sha256": "5ca3571ef0227f32f9aa2b2a621721d943e8a485f1f8fe7464702b344a2f5088",
+  "matrix_sha256": "38431add2aedbcb2ec4aa0e1aeea3ef9c69ebb140407400ea68176ef52f4e13e",
   "matrix_sources": {
+    "crates/paseo-providers/examples/w22_probe.rs": "9bff775143c8cc590fa1b5d42ba006c9ab9185532d166f2f655da825845ddcc8",
+    "crates/paseo-providers/tests/fixtures/fake_agy.py": "41f89e1f5fa387fb8e18b643b83209c87e66ec09183627a41c54c0834cd26d56",
+    "crates/paseo-providers/tests/support/mock_peer.py": "8329bf634ff19cbee5c10611bad12d4b6ab5e51d349974e8ace2fa249a6ad7e0",
+    "crates/paseo-providers/validation/node_oracle.mjs": "468e7b90b9ded95f632328fb301d57e4568e5593c5d93d2637c5963bd9095a0c",
+    "crates/paseo-providers/validation/run_w22.py": "5558cca54e34f2b027feae727a882ae0085647bf1ed2f5d7cc5150816c11a98e",
+    "crates/paseo-providers/validation/w23_oracle.mjs": "b7cfa8882863c5795ab4d908fc416fbfe5aab9f79e7f4530abf6c915cea6bbbe",
+    "crates/paseo-providers/validation/w23_run.py": "b90c53ef6a5b4ef215a30004de4a5ec7d2ae7c607b41411f15d5490770da859d",
+    "crates/paseo-providers/validation/w23_verify.py": "18d4f5dfd71385d42916e8a8ac49e1dd5ba07d941bb07f5d8c8663b15586fb00",
     "scripts/async_lifetime/verify.py": "ef031cbeaebecc527d84ddcfefda59d719e9a379b5fa0a1018fb48f8542b2e6b",
     "scripts/io_recovery/archive.py": "047b4421c177b6e8ec712c561b3da661bcd0e18284d4c63603a2f1d48d583a2d",
     "scripts/io_recovery/matrix.py": "f2470ae2177fd7124080d89dcdb363f4a8273f986c1e5a40fd45c299ae107a94",
@@ -3375,5 +3414,18 @@
     768,
     "6ed7ff7ed0ee6b534f2257b48b61a58a18a4bbe00864f45ef634657e41e6f216"
   ],
-  "rust_declarations": "0d4a1f51bb1237613d611f646f47a25b0456b08283c35476fa92c98fecf4f118"
+  "rust_declarations": "0d4a1f51bb1237613d611f646f47a25b0456b08283c35476fa92c98fecf4f118",
+  "sdk_trace_sources": {
+    "scripts/qualification/full/sdk-order.json": "4e80f39ace9571562bdc81f1ac9549385db9ae4f791e80b92aa6502f297efc71",
+    "scripts/sdk_inflight/expected.json": "c6c8204b886b5dc2fbfe85cd176fff547940d457b1dd00b312aec97ddecff252",
+    "scripts/sdk_inflight/scenario.mjs": "8f80b5724adb4a09899d160a99ca47db579e5b0b62cafdf98ea04a05e360f4a6",
+    "scripts/sdk_inflight/verify.mjs": "78e62c1c9b1e252910b54b94a5203212ebbf521f96591e63af9b563ab7fee6d7",
+    "scripts/sdk_order/peer.mjs": "0bbe7fc7f5553334bc3b5eb58daceb7f6a4dfe558065449510617e72c86e7fdc",
+    "scripts/sdk_order/replay.mjs": "879bf24995d85cace1d8b106124f78dae90e02698bf4002f1174e580999c47be",
+    "scripts/sdk_order/verify.mjs": "0a44fca85d1db652d11c58c9ddfa5a8f50784b403b8e70b2f4deb36a1bd2533d"
+  },
+  "web_sources": {
+    "scripts/codex-questions-e2e.mjs": "036f624aeb55449fa81200d40185b168924dbfae24f3fd5b1c5928e62e74960f",
+    "tests/web-workspace-sessions.mjs": "216433f97fb01c8405b894349c792421b0c7ae35d80135326838b6dcf6583756"
+  }
 }

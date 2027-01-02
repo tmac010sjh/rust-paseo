@@ -7,6 +7,14 @@ from reconcile import CoverageError, Observation, reconcile
 from runtime import CargoFailure, SmokeError, check
 
 
+class DeclarationMismatch(SmokeError):
+    def __init__(self, source, count, digest):
+        super().__init__('unreviewed_declarations')
+        self.source = source
+        self.count = count
+        self.digest = digest
+
+
 def reason(error):
     if isinstance(error, (CoverageError, SmokeError)) and re.fullmatch('[a-z0-9_]+', str(error)):
         return str(error)
@@ -15,6 +23,11 @@ def reason(error):
 
 def error_fields(error):
     fields = dict(reason=reason(error))
+    if isinstance(error, DeclarationMismatch):
+        # Only report a tracked unit path and computed facts, never the pin or test names.
+        if re.fullmatch(r'(?:scripts|tests)/(?:[\w-]+/)*[\w.-]+\.(?:py|mjs)', error.source, re.ASCII):
+            fields['source'] = error.source
+        fields.update(declared_count=error.count, declared_sha256=error.digest)
     if isinstance(error, CargoFailure):
         fields.update(exit_code=error.exit_code, diagnostic=error.diagnostic)
         if error.location:
@@ -33,6 +46,7 @@ class Evidence:
     pass_rejection: str = ''
     # Named output blocks can invalidate individual passes after reconciliation.
     rejected_cases: dict[str, str] = field(default_factory=dict)
+    audit_exit: int | None = None
 
     def with_process(self, result):
         return replace(self, process_errors=self.process_errors + result.errors)
@@ -42,6 +56,8 @@ class Evidence:
         # the report, including fields used in arithmetic or dictionary keys.
         if type(self.exit_code) is not int:
             return replace(self, exit_code=None, count=0, rows=[], error='invalid_exit_code')
+        if self.audit_exit is not None and type(self.audit_exit) is not int:
+            return replace(self, audit_exit=None, count=0, rows=[], error='invalid_audit_exit')
         if type(self.count) is not int or self.count < 0:
             return replace(self, count=0, rows=[], error='invalid_count')
         if not isinstance(self.rows, (list, tuple)) or not all(
@@ -57,6 +73,7 @@ class Ledger:
         self.jobs = {}
         self.errors = []
         self.notes = {}
+        self.audit_plan = {}
         self.audits = {}
         self.selector = selector
 
@@ -70,7 +87,7 @@ class Ledger:
     def add(self, shard, names, job):
         if not self.want(shard):
             return
-        check(shard not in self.plan and shard not in self.audits, 'duplicate_shard')
+        check(shard not in self.plan and shard not in self.audit_plan, 'duplicate_shard')
         keys = tuple(shard + '#' + name for name in names if name.strip())
         check(len(keys) == len(names) == len(set(keys)), 'duplicate_plan_id')
         check(keys, 'empty_shard')
@@ -79,15 +96,22 @@ class Ledger:
 
     def audit(self, shard, job):
         if self.want(shard):
-            check(shard not in self.audits and shard not in self.plan, 'duplicate_audit')
+            check(shard not in self.audit_plan and shard not in self.plan, 'duplicate_audit')
+            self.audit_plan[shard] = None
             self.audits[shard] = job
 
+    def planned_counts(self):
+        return dict(planned_shards=len(self.plan), planned_audits=len(self.audit_plan))
+
     def execute(self, report, checkpoint=None):
+        report.update(self.planned_counts())
         if self.jobs.keys() - self.plan.keys():
             self.fail('discovery', 'unexpected_shard')
-        if not self.plan and not (self.selector and self.audits):
+        if self.audits.keys() - self.audit_plan.keys():
+            self.fail('discovery', 'unexpected_audit')
+        if not self.plan and not (self.selector and self.audit_plan):
             self.fail('discovery', 'empty_plan')
-        if self.selector and self.selector not in self.plan and self.selector not in self.audits and not any(
+        if self.selector and self.selector not in self.plan and self.selector not in self.audit_plan and not any(
                 self.selector in keys for keys in self.plan.values()):
             self.fail('discovery', 'unknown_id')
             self.jobs.clear()
@@ -111,11 +135,12 @@ class Ledger:
                               failed=planned - totals['passed'] - totals['skipped'])
                 checkpoint('executing', shard)
 
-        for shard, job in self.audits.items():
+        for shard in self.audit_plan:
             progress(shard)
             evidence = Evidence(None, 0, [])
             try:
-                evidence = job().checked()
+                check(shard in self.audits, 'missing_audit')
+                evidence = self.audits[shard]().checked()
                 process_errors(shard, evidence, deadline=True)
                 check(not evidence.error, evidence.error)
                 check(evidence.exit_code == 0 and evidence.count == 0 and not evidence.rows, 'invalid_audit')
@@ -153,9 +178,15 @@ class Ledger:
             counts = Counter(k for k, _ in evidence.rows)
             statuses = dict(evidence.rows)
             cases = {}
+            missing, duplicates = [], {}
             for key in keys:
                 raw = key[len(shard)+1:]
-                state = statuses.get(raw) if counts[raw] == 1 else None
+                occurrences = counts.pop(raw, 0)
+                if not occurrences:
+                    missing.append(key)
+                elif occurrences > 1:
+                    duplicates[key] = occurrences
+                state = statuses.get(raw) if occurrences == 1 else None
                 if state == 'passed' and raw in evidence.rejected_cases:
                     self.fail(shard, evidence.rejected_cases[raw], key)
                     state = 'failed'
@@ -164,10 +195,19 @@ class Ledger:
                 state = state if state in ('passed', 'skipped') else 'failed'
                 cases[key] = state
                 totals[state] += 1
-            extras = len(evidence.rows) - sum(key[len(shard)+1:] in counts for key in keys)
+            # Only unplanned, potentially sensitive names remain. Count their
+            # events without publishing the names or conflating them with repeats.
+            unexpected = sum(counts.values())
+            extras = unexpected + sum(n - 1 for n in duplicates.values())
             executed += evidence.count
             shards.append(dict(shard=shard, exit_code=evidence.exit_code, expected=len(keys),
-                               executed=evidence.count, events=len(evidence.rows), extra_events=extras, cases=cases))
+                               executed=evidence.count, events=len(evidence.rows), extra_events=extras,
+                               missing_ids=missing, duplicate_ids=duplicates, unexpected_events=unexpected,
+                               cases=cases))
+            if evidence.audit_exit is not None:
+                shards[-1]['audit_exit'] = evidence.audit_exit
+                if evidence.audit_exit and not (evidence.pass_rejection or evidence.error):
+                    self.fail(shard, 'audit_exit')
         if not self.errors and self.plan:
             try:
                 reconcile(self.plan, runs)

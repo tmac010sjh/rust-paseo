@@ -8,14 +8,17 @@ import host_operator
 import interop
 import line_cases
 import matrices
-from discover import FULL
+import provider_evidence
+import web_evidence
+from discover import FULL, signature
 from ledger import Evidence
 from runner import unsupported_output
-from runtime import PY, bundle, check, decode
+from runtime import PY, SmokeError, bundle, check, decode
 
 
 ADAPTED = {'async_lifetime', 'io_recovery', 'peer_turns', 'tui', 'tui_resize', 'metrics_contract',
            'completions', 'shell_context'}
+SHELL_DRIVERS = {'scripts/completions/verify.py', 'scripts/shell_context/verify.py'}
 
 
 def positive(value):
@@ -78,12 +81,6 @@ def proof(output, expected):
     text = output.decode().strip()
     if not text or re.search(r"(?im)^[ ]*(?:skip(?:ped)?|unsupported|not supported)(?:$|[ :])", text):
         return False
-    if expected.startswith('marker:'):
-        # An earlier success marker cannot override an explicit final failure.
-        last = text.splitlines()[-1].strip()
-        if last.startswith('{') and not completed(decode(last)):
-            return False
-        return expected[7:] in text
     data = summary(text)
     if not completed(data):
         return False
@@ -96,8 +93,6 @@ def proof(output, expected):
         return data.get('compatible') is True and data.get('comparisons') == 7
     if expected == 'sdk-workspace':
         return data.get('identityVerified') is True and data['openProject']['compatible'] is True
-    if expected == 'sdk-trace':
-        return data.get('sdk') == '0.21.0' and len(data['events']) > 1
     if expected == 'history':
         return (data.get('passed') is True or data.get('ok') is True or
                 data.get('differential_equal') is True and bool(data.get('results')))
@@ -121,10 +116,14 @@ def execute(tree, path, spec):
     evidence = driver_evidence(tree, path, spec, run)
     for result in processes:
         evidence = evidence.with_process(result)
+        if not evidence.rows and evidence.error not in ('scenario_evidence_missing', 'web_result_invalid'):
+            # A rejected receipt has no successes to revoke. A second parse
+            # of malformed output must not discard the original exit code.
+            continue
         if unsupported_output(result.stdout) or unsupported_output(result.stderr):
             if any(state == 'passed' for _, state in evidence.rows):
                 evidence.pass_rejection = 'scenario_unsupported'
-            elif evidence.error == 'scenario_evidence_missing':
+            elif evidence.error in ('scenario_evidence_missing', 'web_result_invalid'):
                 evidence.error = 'scenario_unsupported'
     return evidence
 
@@ -141,7 +140,7 @@ def driver_evidence(tree, path, spec, run):
             values['digest'] = bundle.sha256(tree.binary)
         args = [arg.format(**values) for arg in spec['args']]
         extra = {}
-        shells = path in ('scripts/completions/verify.py', 'scripts/shell_context/verify.py')
+        shells = path in SHELL_DRIVERS
         if shells:
             extra['PATH'] = f"{tree.shells}:{tree.env['PATH']}"
         if path == 'scripts/cutover_live.py':
@@ -174,6 +173,10 @@ def driver_evidence(tree, path, spec, run):
         digest = None
         if path == matrices.IO:
             digest = bundle.sha256(tree.base / 'tests/rust:paseo-storage:lib:paseo_storage')
+        if path in provider_evidence.TURNS:
+            return provider_evidence.execute(tree, path, [*command, *args], output, run)
+        if spec['proof'] == 'web-result':
+            return web_evidence.execute(tree, path, [*command, *args], extra, run)
         result = run([*command, *args], extra=extra, seconds=1800)
         if spec['proof'] == 'named-lines':
             evidence = line_cases.observed(path, name, result.returncode, result.stdout)
@@ -185,11 +188,19 @@ def driver_evidence(tree, path, spec, run):
         if spec['proof'] == 'matrix':
             return matrices.observed(path, result.returncode, result.stdout, tree.sha, digest)
         if path == interop.ENTRY:
-            return interop.observed(result.returncode, result.stdout, name)
-        if path.endswith('/w23_run.py') and result.returncode == 0:
-            audit = run([*PY, source.with_name('w23_verify.py'), '--input', output])
-            if audit.returncode or audit.errors or not proof(audit.stdout, 'oracle_equal=true'):
-                return Evidence(audit.returncode, 1, [(name, 'failed')], 'w23_audit_failed')
+            return interop.observed(result.returncode, result.stdout, name, spec['case_ids'])
+        if spec['proof'] == 'sdk-trace':
+            if result.returncode:
+                return Evidence(result.returncode, 0, [], 'scenario_exit')
+            # Require one JSON object. In particular, no fallback to the last
+            # line, and no Python equality between booleans and integers.
+            try:
+                matches = signature(decode(result.stdout)) == spec['trace_sha256']
+            except (ValueError, RecursionError, SmokeError):
+                matches = False
+            if not matches:
+                return Evidence(0, 0, [], 'sdk_trace_mismatch')
+            return Evidence(0, 1, [(name, 'passed')])
         try:
             if spec['proof'] == 'host-operator':
                 passed = result.returncode == 0 and host_operator.proof(name, result.stdout)
@@ -215,7 +226,9 @@ def register_scenarios(tree, ledger, scenarios):
             name = spec['id']
             check(re.fullmatch('[a-z0-9_-]+', name) and spec['proof'], 'bad_scenario')
             shard = 'scenario:' + path + ':' + name
-            ids = checks[name] if checks else spec.get('case_ids', [name])
+            if checks:
+                spec = dict(spec, case_ids=checks[name])
+            ids = spec.get('case_ids', [name])
             if ledger.want(shard) and '{playwright}' in spec['args'] and tree.browser_env is None:
                 try:
                     tree.prepare_browser()

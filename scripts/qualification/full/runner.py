@@ -7,7 +7,7 @@ import tempfile
 
 from discover import FULL, node_declarations
 from ledger import Evidence
-from runtime import PY, bundle, decode, git, pristine
+from runtime import PY, bundle, checkout_commit, decode
 
 
 def unsupported_output(output):
@@ -59,9 +59,7 @@ def python_leaf(tree, path):
             # Relocation edits Rust fixture sources. Both negative build
             # tests must see the unmodified commit before checking the queue.
             cwd = Path(work) / 'src'
-            git(tree.root, 'clone', '-q', '--local', '--no-checkout', '--no-hardlinks', str(tree.root), str(cwd))
-            git(cwd, 'checkout', '-q', '--detach', tree.sha)
-            pristine(cwd, tree.sha)
+            checkout_commit(tree.root, cwd, tree.sha)
             if str(path) == 'scripts/tests/test_parity_matrix.py':
                 source = 'scripts/parity/matrix.py'
                 (cwd / source).write_bytes((tree.root / source).read_bytes())

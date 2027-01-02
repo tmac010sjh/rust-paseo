@@ -7,6 +7,7 @@ from functools import partial
 from pathlib import Path
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
@@ -17,20 +18,23 @@ import host_operator
 import interop
 import line_cases
 import matrices
-from discover import FULL, discover, node_declarations, node_ids, python_ids, rust_inventory
+import provider_evidence
+import web_evidence
+from discover import (FULL, SDK_TRACES, check_scenario_inventory, discover, node_declarations, node_ids,
+                      python_ids, rust_inventory, signature)
 from ledger import Evidence, Ledger, error_fields
 from product import extension_ids, register_products, review_history
 from python_leaf import public_fixture
-from run import check_registration, install, prepare, require_cases
+from run import check_registration, install, prepare, register, require_cases, scenario_replay
 from runner import node_leaf, python_leaf, register_units
 from runtime import (CAT, CLI_CRASH, FOLDER_COPY, FOLDER_IMPORTERS, FOLDER_TREE, PY, RESTART_TEMP_DIRS, ROOT,
-                     SmokeError, bundle, cargo_diagnostic, cargo_location, check, checkout, decode,
+                     SmokeError, bundle, cargo_diagnostic, cargo_location, check, checkout, checkout_commit, decode,
                      folder_import, git, lifecycle_owners, pristine, restart_tempdirs, sdk_interrupt, tool)
-from rust import (DOC_EVENT, FORMAT, LOAD_CASE, LOAD_GUARD, LOAD_SHARD, PROGRESS_SHARD, auth_profile,
+from rust import (DOC_EVENT, FORMAT, LOAD_CASE, LOAD_GUARD, LOAD_SHARD, PI_INTEGRATION, PROGRESS_SHARD, auth_profile,
                   binaries, cargo_lists, check_lists, check_load_lists, check_sources, doc_command,
                   doc_id, fixture_jobs, list_artifacts, listed, native_evidence, observed, pin,
                   probe_libraries, publish_libraries, register_docs, register_target, register_targets,
-                  require_registered, scope_args, sdk_example, take_pinned)
+                  require_registered, scope_args, sdk_example, take_pinned, w22_example)
 from scenarios import failure_reason, proof, register_scenarios
 
 
@@ -44,6 +48,28 @@ def reject(code, action):
     raise SmokeError('negative_control_accepted')
 
 
+def local_replay_controls(tree, plan):
+    def unexpected_build(*_):
+        raise SmokeError('unexpected_replay_build')
+
+    for path, name in [('scripts/completions/verify.py', 'fish-sets'), ('scripts/shell_context/verify.py', 'zsh')]:
+        shard = f'scenario:{path}:default'
+        key = shard + '#' + name
+        selected = prepare(tree, {}, key)
+        ledger = Ledger(key)
+        register(tree, selected, ledger, unexpected_build)
+        expected = tuple(shard + '#' + case for case in line_cases.CHECKS[path])
+        check(key in expected and ledger.plan == {shard: expected} and not ledger.errors, 'wrong_shell_replay')
+        reject('unknown_id', lambda: scenario_replay(plan, shard + '#unknown'))
+    # An ID that exists in one protocol mode must not select another.
+    prefix = f'scenario:{interop.ENTRY}:'
+    case = 'node-sdk-to-rust.archive'
+    check(scenario_replay(plan, prefix + 'default#' + case) == interop.ENTRY, 'missing_interop_id')
+    for suffix in ('daemon#' + case, 'default#', 'unknown'):
+        reject('unknown_id', lambda: scenario_replay(plan, prefix + suffix))
+    check(not any(p.exists() for p in (tree.current, tree.legacy, tree.tools)), 'local_replay_installed_modules')
+
+
 def drift_controls(tree):
     root = tree.root
     # This diagnostic needs the Node runtime but no installed packages.
@@ -54,7 +80,12 @@ def drift_controls(tree):
     register_scenarios(tree, ledger, queue['groups']['scenarios'])
     check_registration(queue, ledger)
     check(not ledger.errors and ledger.plan == {line_cases.QUEUE_SHARD: (key,)}, 'wrong_queue_registration')
+    local_replay_controls(tree, queue)
     reject('unknown_id', lambda: prepare(tree, {}, line_cases.QUEUE_SHARD + '#unknown'))
+    reject('unknown_id', lambda: prepare(tree, {}, provider_evidence.W22_SHARD + '#4/claude/rust'))
+    for path in SDK_TRACES:
+        reject('unknown_id', lambda: prepare(tree, {}, f'scenario:{path}:default#unknown'))
+    check(not any(p.exists() for p in (tree.current, tree.legacy, tree.tools)), 'unknown_trace_installed_modules')
     for path, (_, methods) in CLI_CRASH.items():
         original = (root / path).read_bytes()
         adapted = lifecycle_owners(path, original)
@@ -75,6 +106,41 @@ def drift_controls(tree):
             reject('folder_import_drift', lambda: folder_import(invalid))
     # Change only the source declarations. No npm install or driver launch
     # should be necessary to detect even a same-count substitution.
+    recovery = root / FULL / 'test_recover.py'
+    original = recovery.read_text()
+    before = python_ids(recovery)
+    try:
+        recovery.write_text(original.replace('def test_post_waits_', 'def test_renamed_', 1))
+        after = python_ids(recovery)
+        check(len(before) == len(after) and before != after, 'recovery_fixture_drift')
+        reject('unreviewed_declarations', lambda: discover(root))
+    finally:
+        recovery.write_text(original)
+    inventory = root / FULL / 'inventory.json'
+    original = inventory.read_bytes()
+    try:
+        for group in ('interop_checks', 'matrix_cases'):
+            review = decode(original)
+            pin = next(iter(review[group].values()))
+            pin[0] = float(pin[0])
+            inventory.write_text(json.dumps(review))
+            reject('unreviewed_' + group, lambda: discover(root))
+        # Pass static review deliberately so only the real enumerator can catch the drift.
+        review = decode(original)
+        review['matrix_cases'][matrices.IO][1] = '0' * 64
+        review['matrix_cases_sha256'] = signature(review['matrix_cases'])
+        check_scenario_inventory(root, review)
+        inventory.write_text(json.dumps(review))
+        reject('unreviewed_matrix_cases', lambda: discover(root))
+        review = decode(original)
+        count, digest = review.pop('product_extensions')
+        inventory.write_text(json.dumps(review))
+        reject('unreviewed_extensions', lambda: extension_ids(tree))
+        review['product_extensions'] = [float(count), digest]
+        inventory.write_text(json.dumps(review))
+        reject('unreviewed_extensions', lambda: extension_ids(tree))
+    finally:
+        inventory.write_bytes(original)
     for sdk, old, new, failure in [
         ('merge_base', "'side-drift']", "'side-drift', 'extra']", 'unreviewed_declarations'),
         ('rename', "'early-exit',", "'extra',", 'unreviewed_declarations'),
@@ -116,9 +182,20 @@ def drift_controls(tree):
          'unclassified_node_tests'),
         ('tests/node_compat/relay.mjs', b"\ncheck(report, 'new-check', () => {});\n", 'unreviewed_interop_checks'),
         (host_operator.PROBE, b'\n// new mode\n', 'host_operator_source_drift'),
+        (web_evidence.QUESTIONS, b'\n// extra step\n', 'web_source_drift'),
+        (web_evidence.SESSIONS, b'\n// extra step\n', 'web_source_drift'),
+        ('scripts/sdk_order/peer.mjs', b'\n// changed peer\n', 'sdk_trace_source_drift'),
+        ('scripts/sdk_inflight/expected.json', b'\n', 'sdk_trace_source_drift'),
+        (str(FULL / 'sdk-order.json'), b'\n', 'sdk_trace_source_drift'),
         (line_cases.QUEUE, b'\n// changed journey\n', 'line_source_drift'),
         ('scripts/ws_fragments/verify.py', b'\nprint(\"PASS new\")\n', 'line_source_drift'),
         ('scripts/io_recovery/matrix.py', b'\nraise RuntimeError("must not import")\n', 'matrix_source_drift'),
+        (provider_evidence.W22, b'\n# changed turns', 'matrix_source_drift'),
+        (provider_evidence.W22_ORACLE, b'\n// changed reviewer', 'matrix_source_drift'),
+        (provider_evidence.W22_PROBE, b'\n// changed projection', 'matrix_source_drift'),
+        (provider_evidence.ORACLE, b'\n// changed arguments', 'matrix_source_drift'),
+        (line_cases.CATALOG, b'\n# changed scope', 'line_source_drift'),
+        (line_cases.MERGE, b'\n# changed checks', 'line_source_drift'),
         (matrices.PEER, b'\nCASES.clear()\n', 'matrix_source_drift'),
         (matrices.RECOVERY, b'\nBASELINES.clear()\n', 'matrix_source_drift'),
         ('scripts/metrics_series/test_series.py', b'\ndef test_new(): pass\n', 'unreviewed_declarations'),
@@ -194,8 +271,7 @@ def negative_processes(tree):
     for fields in (dict(total=3, executed=2), dict(executed=True), dict(failed=1), dict(executed=-1),
                    dict(cases='0'), dict(status='UNSUPPORTED'), dict(verification_complete=False)):
         sample_output = b'PASS journey\n' + json.dumps(dict(ok=True, **fields)).encode()
-        for key in ('ok=true', 'marker:PASS journey'):
-            check(not proof(sample_output, key), 'invalid_scenario_evidence')
+        check(not proof(sample_output, 'ok=true'), 'invalid_scenario_evidence')
 
     # Exercise the bounded drain with real children, including an unrelated
     # non-zero exit and a child that is still alive after the grace period.
@@ -242,6 +318,8 @@ def check_missing_fixture(data, shard, ids, reason):
     row, = data['shards']
     check(not data['ok'] and data['errors'] == [dict(shard=shard, case_id=first, reason=reason)]
           and row['cases'] == cases and row['exit_code'] == 2 and data['skipped'] == 0
+          and row['missing_ids'] == [key for key, value in cases.items() if value == 'failed']
+          and not row['duplicate_ids'] and row['unexpected_events'] == 0
           and row['events'] == data['executed'] == data['passed'] == expected
           and data['failed'] == len(ids) - expected, 'missing_fixture_accepted')
 
@@ -573,6 +651,43 @@ def registration_controls(tree, plan):
           'lost_node_registration_hidden')
 
 
+def audit_controls(tree, plan):
+    # An empty Rust target must still run, even when all counted cases pass.
+    source = tree.base / 'empty_audit.rs'
+    binary = tree.base / 'empty_audit'
+    source.write_text('')
+    built = tree.run(['rustc', '--test', source, '-o', binary], extra=tree.rust_env())
+    check(not built.returncode, 'audit_build_failed')
+    wrapper = tree.base / 'failed-audit'
+    wrapper.write_text('#!/bin/sh\n"$(dirname "$0")/empty_audit" "$@" || exit $?\n'
+                       'if [ "$1" != --list ]; then exit 23; fi\n')
+    wrapper.chmod(0o700)
+    sibling = 'node:scripts/sdk_trees/compare.test.mjs'
+    names = plan['units'][sibling]
+    shard = 'rust:probe:lib:empty'
+    marker = tree.base / 'UNPLANNED_AUDIT'
+    for reason, code in [('', 0), ('missing_audit', None), ('unexpected_audit', 0), ('invalid_audit', 23)]:
+        ledger = Ledger()
+        register_units(ledger, tree, {sibling: names})
+        register_target(tree, ledger, {}, shard, wrapper if code == 23 else binary, tree.root,
+                        'lib', False, [])
+        require_registered(ledger, {shard})
+        if reason == 'missing_audit':
+            ledger.audits.clear()
+        if reason == 'unexpected_audit':
+            ledger.audits[marker.name] = marker.touch
+        data = {}
+        ledger.execute(data)
+        check(data['planned_audits'] == data['planned_shards'] == 1 and
+              data['passed'] == data['executed'] == data['total'] == len(names) > 0 and
+              data['audits'] == [dict(shard=shard, executed=0, exit_code=code)] and
+              data['ok'] == (not reason) and not marker.exists() and marker.name not in json.dumps(data),
+              'audit_accounting_mismatch')
+        if reason:
+            owner = 'discovery' if reason == 'unexpected_audit' else shard
+            check(data['errors'] == [dict(shard=owner, reason=reason, case_id=None)], 'wrong_audit_failure')
+
+
 def folder_fixture_controls(tree):
     digest = bundle.sha256(tree.root / FOLDER_TREE)
     for path in ('snapshot.json', 'legacy/snapshot.json'):
@@ -582,17 +697,27 @@ def folder_fixture_controls(tree):
         data = (tree.root / path).read_bytes()
         check(data.count(f"from '../../{FOLDER_COPY}';".encode()) == 1 and b'./tree.mjs' not in data,
               'folder_import_drift')
+    # A queued Node launcher can spend the entire import budget waiting for
+    # admission. Keep the supervisor's normal wall limit and time the actual
+    # module work inside Node, including evaluation of tree.mjs itself.
     script = """
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
-import {manifest, loadOracle} from './target/fixtures/sdk_folder/tree.mjs';
+const budget = 30000;
+const start = performance.now();
+const timer = setTimeout(() => process.exit(124), budget);
+const {manifest, loadOracle} = await import('./target/fixtures/sdk_folder/tree.mjs');
 for (const pkg of ['client', 'protocol', 'server']) {
   assert.equal(manifest(pkg), join(process.env.PASEO_QUALIFICATION_NODE_MODULES, '@getpaseo', pkg, 'package.json'));
 }
 assert.equal(typeof await loadOracle(), 'function');
+clearTimeout(timer);
+if (performance.now() - start >= budget) process.exit(124);
+console.log('folder-loader-ok');
 """
-    result = tree.run(['node', '--input-type=module', '-e', script], seconds=30)
-    check(result.returncode == 0, 'folder_loader_failed')
+    result = tree.run(['node', '--input-type=module', '-e', script])
+    check(result.returncode != 124, 'folder_loader_deadline')
+    check(result.returncode == 0 and result.stdout == b'folder-loader-ok\n', 'folder_loader_failed')
 
 
 def node_package_controls(tree, plan, digest):
@@ -730,6 +855,135 @@ def scenario_output_controls(tree, plan):
     check(not probe('ws_fragments', normal, count=4), 'scenario_output_false_positive')
 
 
+def sdk_trace_controls(tree, plan):
+    traces = {path: decode((tree.root / fixture).read_bytes()) for path, fixture in SDK_TRACES.items()}
+    marker = 'UNTRUSTED_TRACE_MARKER'
+    for path, trace in traces.items():
+        source = tree.root / path
+        original = source.read_bytes()
+        shard = f'scenario:{path}:default'
+        key = shard + '#default'
+        events = trace['events']
+        wrong = next(other for name, other in traces.items() if name != path)
+        invalid = [dict(trace, events=events[:2]), dict(trace, events=[events[1], events[0], *events[2:]]),
+                   dict(trace, events=events[:-1] + [events[-2]]), wrong,
+                   dict(trace, events=['unsupported', 'unsupported']), dict(trace, events='unsupported'),
+                   dict(trace, events=[[True, 'connected'], *events[1:]]), dict(trace, source=marker)]
+        if 'calls' in trace:
+            invalid.append(dict(trace, calls=dict(trace['calls'], A=dict(sent=1, resent=0, settled=2))))
+        outputs = [json.dumps(item) for item in invalid]
+        outputs.extend(['{"sdk":"0.21.0",' + json.dumps(trace)[1:], '{}\n' + json.dumps(trace)])
+        try:
+            for text, code in [*((text, 0) for text in outputs), (json.dumps(trace), 23)]:
+                ledger = Ledger(key)
+                register_scenarios(tree, ledger, {path: plan['groups']['scenarios'][path]})
+                source.write_text(f'console.log({json.dumps(text)}); process.exitCode = {code};\n')
+                data = {}
+                ledger.execute(data)
+                row, = data['shards']
+                reason = 'scenario_exit' if code else 'sdk_trace_mismatch'
+                check(not data['ok'] and data['failed'] == 1 and not data['executed'] and
+                      row['exit_code'] == code and not row['events'] and row['cases'] == {key: 'failed'} and
+                      data['errors'] == [dict(shard=shard, case_id=key, reason=reason)] and
+                      marker not in json.dumps(data), 'invalid_sdk_trace_accepted')
+        finally:
+            source.write_bytes(original)
+
+
+def historical_output_controls(tree, plan):
+    # Use actual subprocess exits and the normal plan, including all process IDs.
+    marker = 'UNTRUSTED_HISTORICAL_MARKER'
+    banners = {line_cases.MERGE: 'PASS RP-6F:', line_cases.CATALOG: 'catalog PASS:',
+               provider_evidence.W22: 'Oracle matched all turns', provider_evidence.W23: 'completed synthetic turns'}
+    for path, banner in banners.items():
+        src = tree.root / path
+        original = src.read_bytes()
+        shard = f'scenario:{path}:default'
+        ids = plan['groups']['scenarios'][path][0]['case_ids']
+        try:
+            for code in (0, 23):
+                src.write_text(f"print('0 checks, no {banner} {marker}')\nraise SystemExit({code})\n")
+                ledger = Ledger()
+                register_scenarios(tree, ledger, {path: plan['groups']['scenarios'][path]})
+                data = {}
+                ledger.execute(data)
+                row, = data['shards']
+                reason = 'invalid_provider_report' if path in provider_evidence.TURNS else 'scenario_evidence_missing'
+                check(not data['ok'] and data['total'] == data['failed'] == len(ids)
+                      and row['exit_code'] == code and row['executed'] == row['events'] == 0
+                      and data['errors'] == [dict(shard=shard, case_id=shard + '#' + ids[0],
+                                                   reason='scenario_exit' if code else reason)]
+                      and marker not in json.dumps(data), 'historical_banner_accepted')
+        finally:
+            src.write_bytes(original)
+
+    # If a verifier fails, retain both subprocess exits. Never publish its
+    # arbitrary diagnostic text or credit the unaudited records.
+    driver = tree.run([*PY, '-c', 'pass'])
+    audit = tree.run([*PY, '-c', f'print("{marker}"); raise SystemExit(17)'], capture=True)
+    path = provider_evidence.W23
+    ids = plan['groups']['scenarios'][path][0]['case_ids']
+    ledger = Ledger()
+    ledger.add('probe', ids, partial(provider_evidence.audit_result, driver, audit,
+                                     [(key, 'passed') for key in ids]))
+    data = {}
+    ledger.execute(data)
+    row, = data['shards']
+    check(not data['ok'] and data['failed'] == data['executed'] == len(ids) == 12
+          and data['first_failure']['reason'] == 'w23_audit_failed' and marker not in json.dumps(data)
+          and row['exit_code'] == 0 and row['audit_exit'] == 17, 'provider_audit_exit_lost')
+
+    w22_fixture_controls(tree)
+    # Exercise the real Node launcher and require the checked-in peer to
+    # accept precisely the same argv as the Rust implementation.
+    oracle = tree.root / provider_evidence.ORACLE
+    reject('w23_launcher_drift', lambda: provider_evidence.stage_oracle(oracle.read_bytes()))
+    peer = tree.root / 'crates/paseo-providers/tests/fixtures/fake_agy.py'
+    with tempfile.TemporaryDirectory(dir=tree.base, prefix='w23-') as tmp:
+        work = Path(tmp)
+        copy = work / 'fake-agy'
+        copy.write_bytes(peer.read_bytes())
+        copy.chmod(0o700)
+        for shape in ('stream', 'done_only'):
+            home = work / shape
+            home.mkdir()
+            result = tree.run(['node', oracle, copy, home, '2', shape], seconds=45)
+            check(not result.returncode and decode(home.joinpath('argv.json').read_bytes())[0] == '--print='
+                  and len(decode(result.stdout)['summaries']) == 2, 'w23_oracle_failed')
+
+
+def w22_fixture_controls(tree):
+    # Reapplying a patch must fail, including when a build fails mid-stage.
+    probe = tree.root / provider_evidence.W22_PROBE
+    original = probe.read_bytes()
+
+    def interrupted():
+        with provider_evidence.staged_probe(tree.root):
+            reject('w22_probe_drift', lambda: provider_evidence.claude_events(probe.read_bytes()))
+            raise SmokeError('interrupted_probe')
+
+    reject('interrupted_probe', interrupted)
+    check(probe.read_bytes() == original, 'w22_source_not_restored')
+    oracle = tree.root / provider_evidence.W22_ORACLE
+    reject('w22_request_drift', lambda: provider_evidence.codex_requests(oracle.read_bytes()))
+    # Inspect the strict peer's own record of the requests from the real
+    # locked Node transport. The driver strips this file on normal exit.
+    with tempfile.TemporaryDirectory(dir=tree.base, prefix='w22-') as tmp:
+        home = Path(tmp)
+        peer = home / 'mock-provider'
+        peer.write_bytes((tree.root / 'crates/paseo-providers/tests/support/mock_peer.py').read_bytes())
+        peer.chmod(0o700)
+        result = tree.run(['node', oracle, 'codex', peer, home, '2'], cwd=home, seconds=45,
+                          extra=dict(HOME=tmp, CODEX_HOME=tmp, TMPDIR=tmp, MOCK_PROVIDER='codex',
+                                     MOCK_SCENARIO='mixed_context', PASEO_NODE_MODULES=str(tree.legacy)))
+        check(not result.returncode and len(decode(result.stdout)['summaries']) == 2, 'w22_oracle_failed')
+        wire = [decode(line) for line in (home / 'wire.jsonl').read_bytes().splitlines()]
+        requests = [(row['method'], row['params'].get('approvalsReviewer')) for row in wire
+                    if row.get('method') in ('thread/start', 'turn/start')]
+        check(requests == [('thread/start', 'user'), ('turn/start', 'user'), ('turn/start', 'user')],
+              'w22_reviewer_missing')
+
+
 def matrix_controls(tree, plan):
     # Parser counterexamples only. The release gate still requires both actual
     # drivers with live libtest harnesses and independently validated exits.
@@ -838,15 +1092,62 @@ def peer_controls(tree, plan):
           1, 0, 'scenario_exit', names[0], rc=1)
 
 
+def interop_replay_controls(tree):
+    prefix = f'scenario:{interop.ENTRY}:'
+    shard = prefix + 'oracle'
+    key = shard + '#node-client.hello'
+    plan = prepare(tree, {}, key)
+    variants = plan['groups']['scenarios'][interop.ENTRY]
+    checks = plan['interop']
+    for mode, ids in checks.items():
+        kept = [v for v in variants if v['id'] != mode]
+        reject('missing_interop_mode', lambda: interop.require_modes(kept, checks))
+        changed = kept + [dict(id=mode, proof='interop', args=['--oracle', '--record-golden'])]
+        reject('missing_interop_mode', lambda: interop.require_modes(changed, checks))
+        jobs = dict(fixture_jobs(tree, Ledger(prefix + mode + '#' + ids[-1])))
+        if mode in ('oracle', 'differential'):
+            check(not jobs, 'unneeded_interop_build')
+        else:
+            check(list(jobs) == ['fixtures:workspace'] and
+                  jobs['fixtures:workspace'].args[2] == {'paseo-daemon': tree.daemon}, 'wrong_interop_build')
+    check(not tree.current.exists() and not tree.tools.exists() and
+          (tree.legacy / '@getpaseo/client/package.json').is_file(), 'wrong_interop_install')
+    # The relay is imported only in the last direction. Check its dependency
+    # even if an earlier product assertion aborts the full integration.
+    relay = tree.run(['node', '--input-type=module', '-e',
+                      "import { packages } from './scripts/relay_bridge_harness.mjs'; console.log(packages)"])
+    check(not relay.returncode and relay.stdout.strip() == os.fsencode(tree.legacy / '@getpaseo'),
+          'wrong_interop_relay')
+
+    def unexpected_build(*_):
+        raise SmokeError('unexpected_replay_build')
+
+    ledger = Ledger(key)
+    register(tree, plan, ledger, unexpected_build)
+    report = {}
+    ledger.execute(report)
+    expected = {shard + '#' + name: 'passed' for name in checks['oracle']}
+    row, = report['shards']
+    check(not report['ok'] and not report['errors'] and row['cases'] == expected and
+          row['exit_code'] == 0 and report['executed'] == len(expected) > 0, 'wrong_interop_replay')
+    omitted = Ledger(shard)
+    register_scenarios(tree, omitted, {interop.ENTRY: [v for v in variants if v['id'] != 'oracle']})
+    check_registration(plan, omitted)
+    omitted.execute(report)
+    check(report['first_failure']['reason'] == 'missing_registration' and
+          report['total'] == report['failed'] == len(expected) and not report['executed'],
+          'missing_oracle_accepted')
+
+
 def interop_controls(tree, plan):
     # No candidate involved here. This independent CLI baseline exercises the
     # same parser and golden used for the Rust differential and full journey.
     result = tree.run(['node', interop.ENTRY, '--oracle'], seconds=600)
     ids = plan['interop']['oracle']
 
-    def observe(output, variant='oracle'):
+    def observe(output, variant='oracle', code=result.returncode):
         ledger = Ledger()
-        ledger.add('oracle', ids, partial(interop.observed, result.returncode, output, variant))
+        ledger.add('oracle', ids, partial(interop.observed, code, output, variant, plan['interop'][variant]))
         report = {}
         ledger.execute(report)
         return report
@@ -855,11 +1156,61 @@ def interop_controls(tree, plan):
     check(original['ok'] and original['executed'] == len(ids) > 0, 'interop_baseline_failed')
     check(not observe(result.stdout, 'differential')['ok'], 'wrong_interop_mode_accepted')
     data = decode(result.stdout)
+    first, *others = data['checks']
+    marker = 'UNTRUSTED_INTEROP_MARKER'
+    for change in [dict(schemaVersion=True), dict(schemaVersion=99), dict(referenceVersions={}),
+                   dict(referenceVersions=dict(data['referenceVersions'], client='0.21.0')),
+                   dict(unsupported=True), dict(fullInterop=True), dict(pending=[]),
+                   dict(summary=dict(data['summary'], skipped=5)), dict(error=marker),
+                   dict(checks=[dict(first, skipped=True), *others]),
+                   dict(checks=[dict(first, durationMs=False), *others]),
+                   dict(checks=[dict(first, unsupported=marker), *others])]:
+        report = observe(json.dumps(dict(data, **change)))
+        check(not report['ok'] and report['passed'] == 0 and report['failed'] == len(ids)
+              and marker not in json.dumps(report), 'invalid_interop_credited')
+    for child, reason in [('ASSERTION_FAILED', 'interop_check_failed'), ('OPERATION_TIMEOUT', 'interop_operation_timeout'),
+                          (marker, 'scenario_exit')]:
+        failed = dict(others[0], status='failed', code=child, assertion=dict(actualType=marker))
+        partial_report = dict(data, status='failed', error=dict(code=marker),
+                              checks=[first, failed], summary=dict(passed=1, failed=1))
+        report = observe(json.dumps(partial_report), code=1)
+        check(not report['ok'] and report['executed'] == 2 and report['passed'] == 1
+              and report['first_failure'] == dict(shard='oracle', reason=reason, case_id='oracle#' + failed['id'])
+              and report['shards'][0]['exit_code'] == 1 and marker not in json.dumps(report),
+              'interop_first_failure_lost')
     for code, rows in [('missing_id', data['checks'][:-1]),
                        ('duplicate_id', data['checks'][:-1] + data['checks'][:1]), ('invalid_count', [])]:
         output = json.dumps(dict(data, checks=rows, summary=dict(passed=len(rows), failed=0)))
         report = observe(output)
         check(not report['ok'] and report['first_failure']['reason'] == code, 'incorrect_interop_count')
+    # The unmodified Node integration driver checks both executables before
+    # any live request. A missing target must leave exactly that failing ID.
+    absent = tree.base / 'absent-interop-target'
+    check(not absent.exists(), 'unexpected_interop_target')
+    result = tree.run(['node', interop.ENTRY], seconds=90, extra={'CARGO_TARGET_DIR': str(absent)})
+    ledger = Ledger()
+    ledger.add('integration', plan['interop']['default'],
+               partial(interop.observed, result.returncode, result.stdout, 'default', plan['interop']['default']))
+    report = {}
+    ledger.execute(report)
+    check(result.returncode == 1 and not report['ok'] and report['passed'] == 1 and report['executed'] == 2
+          and report['first_failure'] == dict(shard='integration', reason='interop_missing_binary',
+                                             case_id='integration#rust-binaries.available'),
+          'missing_interop_binary_accepted')
+    smoke = tree.run(['node', interop.ENTRY, '--daemon-smoke', absent], seconds=90)
+    own = interop.observed(smoke.returncode, smoke.stdout, 'daemon', plan['interop']['daemon'])
+    check(smoke.returncode == 1 and own.error == 'interop_check_failed' and
+          ('reference.packages', 'passed') in own.rows and ('rust-daemon.start', 'failed') in own.rows,
+          'daemon_failure_lost')
+    for source, variant in ((result, 'daemon'), (smoke, 'default')):
+        expected = plan['interop'][variant]
+        wrong = interop.observed(source.returncode, source.stdout, variant, expected)
+        check(wrong.exit_code == 1 and wrong.error == 'interop_mode_mismatch' and not wrong.count and not wrong.rows,
+              'foreign_interop_failure_credited')
+        relabeled = dict(decode(source.stdout), scope=interop.INTEGRATION_SCOPES[variant])
+        mixed = interop.observed(source.returncode, json.dumps(relabeled), variant, expected)
+        check(mixed.exit_code == 1 and mixed.error == 'interop_partial_mismatch' and not mixed.count and not mixed.rows,
+              'foreign_interop_id_credited')
     return original['passed']
 
 
@@ -898,15 +1249,152 @@ const { chromium } = require('playwright');
     return 'locked'
 
 
+def web_result_controls(tree, plan):
+    # Replace the drivers only after discovery in the disposable checkout.
+    # Neither a matching substring nor a successful process proves a journey.
+    marker = 'UNTRUSTED_WEB_MARKER'
+    for path, banner in [(web_evidence.QUESTIONS, 'Official Web client passed 0 checks'),
+                         (web_evidence.SESSIONS, 'BYPASS no session')]:
+        src = tree.root / path
+        original = src.read_bytes()
+        receipt = web_evidence.destination(tree, path)
+        shard = f'scenario:{path}:default'
+        cases = [('web_result_invalid', '', 0), ('scenario_exit', 'process.exitCode = 23', 23),
+                 ('scenario_unsupported', 'console.error("unsupported")', 0)]
+        try:
+            for reason, extra, code in cases:
+                src.write_text(f'console.log("{banner}"); console.error("{marker}"); {extra}\n')
+                ledger = Ledger(shard + '#default')
+                register_scenarios(tree, ledger, {path: plan['groups']['scenarios'][path]})
+                check_registration(plan, ledger)
+                data = {}
+                ledger.execute(data)
+                row, = data['shards']
+                check(data['errors'] == [dict(shard=shard, case_id=shard + '#default', reason=reason)]
+                      and data['total'] == data['failed'] == 1 and not data['ok']
+                      and row['exit_code'] == code and row['executed'] == row['events'] == 0
+                      and marker not in json.dumps(data), 'invalid_web_result_accepted')
+            receipt.parent.mkdir()
+            try:
+                receipt.symlink_to(src)
+                reject('stale_web_result', lambda: web_evidence.destination(tree, path))
+                check(not web_evidence.valid(receipt, path, b'', '', browser.VERSION),
+                      'web_receipt_link_accepted')
+            finally:
+                receipt.unlink(missing_ok=True)
+                receipt.parent.rmdir()
+        finally:
+            src.write_bytes(original)
+
+
+def checkout_controls(tree):
+    # Distinct parent, selected commit, branch tip and dirty source. Verify
+    # isolation of the object store as well as the checked-out files.
+    with tempfile.TemporaryDirectory(dir=tree.base) as tmp:
+        base = Path(tmp)
+        source, dest = base / 'source', base / 'snapshot'
+        source.mkdir()
+        git(source, 'init', '-q', '-b', 'fixture')
+        item = source / 'item'
+        for content in ('parent', 'selected', 'other'):
+            if content == 'other':
+                git(source, 'checkout', '-qb', 'other')
+            item.write_text(content)
+            git(source, 'add', 'item')
+            git(source, '-c', 'user.name=Verifier', '-c', 'user.email=offline@example.invalid',
+                'commit', '--no-gpg-sign', '-qm', content)
+            if content == 'selected':
+                sha = git(source, 'rev-parse', 'HEAD')
+        item.write_text('dirty')
+        checkout_commit(source, dest, sha)
+        reject('checkout_destination_exists', lambda: checkout_commit(source, dest, sha))
+        reject('invalid_commit', lambda: checkout_commit(source, base / 'bad', 'HEAD'))
+        try:
+            checkout_commit(source, base / 'absent', '0' * 40)
+        except subprocess.CalledProcessError:
+            pass
+        else:
+            raise SmokeError('missing_commit_accepted')
+        source.rename(base / 'unavailable')
+        nested = base / 'nested'
+        checkout_commit(dest, nested, sha)
+        for root in (dest, nested):
+            pristine(root, sha)
+            objects = git(root, 'cat-file', '--batch-all-objects', '--batch-check=%(objecttype)')
+            check((root / 'item').read_text() == 'selected'
+                  and sorted(objects.splitlines()) == ['blob', 'commit', 'tree']
+                  and not git(root, 'remote')
+                  and not (root / '.git/objects/info/alternates').exists(), 'checkout_not_isolated')
+        (nested / 'item').write_text('changed')
+        reject('dirty_tree', lambda: pristine(nested, sha))
+        pristine(dest, sha)
+
+
 def control_root(tree):
     # The fixture checkout is modified by relocate(). Use a second checkout
     # pinned to its pristine commit, including for each nested CLI invocation.
     root = tree.base / 'controls'
     if not root.exists():
-        git(tree.root, 'clone', '-q', '--local', '--no-checkout', '--no-hardlinks', str(tree.root), str(root))
-        git(root, 'checkout', '-q', '--detach', tree.sha)
+        checkout_commit(tree.root, root, tree.sha)
     pristine(root, tree.sha)
     return root
+
+
+def run_directory_controls(tree):
+    root = control_root(tree)
+    parent = root / 'target/check'
+    old = parent / 'interrupted'
+    (old / 'launch').mkdir(parents=True)
+    for name in ('final', 'anchors', 'shells', 'zsh-bootstrap'):
+        (old / name).mkdir()
+    scripts = {'sha': tree.sha + '\n', 'driver.sh': 'exit 9\n', 'review.py': 'raise SystemExit(9)\n',
+               'launch/zsh': '#!/bin/sh\nexit 9\n'}
+    records = {'verify.exit': '1', 'package.log': 'interrupted', 'verify.pid': '1',
+               'final/full.json': '{}', 'anchors/archive.sha256': 'old',
+               'shells/zsh': 'binary', 'zsh-bootstrap/.zshenv': 'setup'}
+    for name, contents in (scripts | records).items():
+        (old / name).write_text(contents)
+    (old / 'launch/zsh').chmod(0o700)
+    command = [*PY, FULL / 'recover.py', old.relative_to(root)]
+    seen = {old}
+    for _ in range(2):
+        result = tree.run(command, cwd=root)
+        new = root / os.fsdecode(result.stdout.strip())
+        check(result.returncode == 0 and new.parent == parent and new not in seen
+              and new.stat().st_mode & 0o777 == 0o700, 'run_directory_reused')
+        seen.add(new)
+        check({str(p.relative_to(new)) for p in new.rglob('*')} == set(scripts) | {'launch', 'anchors', 'final'}
+              and all((new / name).read_text() == text and not (new / name).samefile(old / name)
+                      for name, text in scripts.items())
+              and os.access(new / 'launch/zsh', os.X_OK), 'stale_run_inputs')
+    check(all((old / name).read_text() == value for name, value in (scripts | records).items()),
+          'interrupted_run_changed')
+
+    def rejected(reason):
+        result = tree.run(command, cwd=root, capture_stderr=True)
+        check(result.returncode == 1 and not result.stdout and result.stderr.strip() == reason.encode()
+              and set(parent.iterdir()) == seen, 'invalid_recovery_accepted')
+
+    (old / 'package.pid').write_text(f'{os.getpid()}\n')
+    (old / 'package.exit').write_text('0\n')
+    query = tree.run([*command, '--status'], cwd=root)
+    status = decode(query.stdout)
+    check(query.returncode == 0 and status['sha'] == tree.sha and status['scope'] == 'diagnostic'
+          and status['release_evidence'] is False and status['active'] == ['package.driver']
+          and status['exits'] == {'package.exit': 0, 'verify.exit': 1}
+          and 'final/full.exit' in status['missing_exits'] and set(parent.iterdir()) == seen,
+          'invalid_run_status')
+    rejected('run_active')
+    (old / 'final/full.exit').write_text('1\n')
+    rejected('run_active')
+    (old / 'package.driver.exit').write_text('1\n0\n')
+    rejected('invalid_exit_code')
+    (old / 'package.driver.exit').write_text('1\n')
+    (old / 'launch/link').symlink_to(old / 'package.log')
+    rejected('invalid_launcher')
+    (old / 'launch/link').unlink()
+    (old / 'sha').write_text('0' * 40)
+    rejected('sha_mismatch')
 
 
 def archive_controls(tree, archive, triple):
@@ -949,7 +1437,8 @@ def replay_controls(tree, archive, triple, plan):
               and data['reproduced_pass'] == (expected_exit == 0), 'replay_mismatch')
         return data
 
-    checks = [('python:scripts/metrics_series/test_series.py', '')]
+    checks = [('python:scripts/metrics_series/test_series.py', ''),
+              ('python:scripts/restart_perf/test_recovery.py', '')]
     checks.extend((shard, reason) for shard, (fixture, reason) in PYTHON_FIXTURES.items()
                   if fixture not in plan['files'])
     outcomes = {}
@@ -1060,6 +1549,8 @@ def check_catalog_rejection(data, shard, expected):
         row, = (row for row in data['shards'] if row['shard'] == shard)
         check(row['expected'] == len(row['cases']) == note['extensions'] > 0
               and row['exit_code'] == 2 and row['executed'] == row['events'] == 0
+              and sorted(row['missing_ids']) == sorted(row['cases'])
+              and not row['duplicate_ids'] and not row['unexpected_events']
               and set(row['cases'].values()) == {'failed'}, 'lost_extension_cases')
     else:
         check(dict(shard=shard, exit_code=2, executed=0) in data['audits'], 'lost_legacy_audit')
@@ -1385,7 +1876,8 @@ def pin_controls(tree, binary, names):
     cache.mkdir()
     stage.mkdir()
     source = cache / binary.name
-    source.hardlink_to(binary)
+    source.write_bytes(binary.read_bytes())
+    source.chmod(0o700)
     runner = [*PY, ROOT / FULL / 'rust.py', cache, stage]
     check(tree.run([*runner, binary, '--list']).returncode != 0 and
           tree.run([*runner, source, '--ignored']).returncode != 0 and not any(stage.iterdir()),
@@ -1394,19 +1886,34 @@ def pin_controls(tree, binary, names):
     check(not listed_once.returncode and listed(listed_once.stdout.decode()) == names,
           'pinned_list_failed')
     check(tree.run([*runner, source, '--list']).returncode != 0, 'duplicate_pin_accepted')
+    saved = stage / source.name
+    check(not saved.samefile(source), 'cache_inode_retained')
+    # Truncation through a second name must not change the test after listing.
+    alias = cache / 'alias'
+    alias.hardlink_to(source)
+    alias.write_text('#!/bin/sh\nexit 23\n')
+    check(tree.run([source]).returncode == 23 and bundle.sha256(saved) == bundle.sha256(binary),
+          'in_place_overwrite_reached_pin')
     source.unlink()
     source.write_text('#!/bin/sh\nexit 23\n')
     source.chmod(0o700)
     dest = tree.base / 'saved-control'
     reject('listing_source_mismatch', lambda: take_pinned(stage, str(binary), dest))
+    inode = saved.stat()
     take_pinned(stage, str(source), dest)
-    check(not any(stage.iterdir()) and dest.samefile(binary) and not dest.samefile(source),
+    check(not any(stage.iterdir()) and os.path.samestat(inode, dest.stat()) and not dest.samefile(source),
           'wrong_pin_retained')
     source.unlink()
     repeat = tree.run([dest, '--list'])
     check(not repeat.returncode and listed(repeat.stdout.decode()) == names, 'pinned_relist_failed')
     reject('listing_source_mismatch', lambda: take_pinned(stage, str(source), dest))
     dest.unlink()
+    library = cache / 'libprobe.rlib'
+    library.write_bytes(b'library')
+    pin(library, dest, cache, library=True)
+    library.write_bytes(b'changed')
+    reject('ambiguous_artifact', lambda: pin(library, dest, cache, library=True))
+    check(dest.read_bytes() == b'library' and not dest.samefile(library), 'library_pin_changed')
 
 
 def source_controls(root):
@@ -1478,10 +1985,15 @@ def list_controls(tree):
     source.write_text('#[test] fn first() {}\n#[test] fn second() { std::process::exit(23); }\n')
     built = tree.run(['rustc', '--test', source, '-o', binary], extra=tree.rust_env())
     check(not built.returncode, 'partial_control_build_failed')
-    result = tree.run([binary, '--test-threads=1', '--format=pretty'])
-    evidence = observed(result.returncode, result.stdout.decode())
+    result = tree.run([binary, '--test-threads=1', '--format=pretty', '--show-output'])
+    text = result.stdout.decode()
+    evidence = native_evidence(result.returncode, text, [])
     check(evidence.exit_code == 23 and evidence.error == 'rust_summary_missing' and
           evidence.count == 0 and evidence.rows == [('first', 'passed')], 'partial_rust_events_lost')
+    check(text.endswith('test second ... ') and
+          all(native_evidence(23, text + tail, []).rows == evidence.rows
+              for tail in ('ok', 'FAILED', 'running 1 test\ntest second ... ok\n')),
+          'unfinished_rust_event_accepted')
     ledger = Ledger()
     ledger.add('partial', ['first', 'second'], lambda: evidence)
     data = {}
@@ -1535,6 +2047,41 @@ print(async_replay(json.loads(sys.argv[3]), Path(sys.argv[2]), dict()))
     check(failed.returncode == 1 and not failed.stdout and
           b'CalledProcessError' in failed.stderr and b'UNTRUSTED_OUTPUT' not in failed.stderr,
           'async_selection_failed_child_accepted')
+
+
+def provider_reaping_controls(tree):
+    source, binary = tree.base / 'adopt.rs', tree.base / 'adopt'
+    source.write_text(r'''
+use std::{os::unix::process::ExitStatusExt, process::{Command, ExitStatus}};
+extern "C" { fn waitpid(pid: i32, status: *mut i32, options: i32) -> i32; }
+#[test]
+fn child() {
+    let helper = Command::new("python3").args(["-IB", "-c",
+        "import os, signal; pid = os.fork(); print(pid) if pid else os.kill(os.getpid(), signal.SIGKILL)"
+    ]).output().unwrap();
+    assert!(helper.status.success());
+    let pid: i32 = std::str::from_utf8(&helper.stdout).unwrap().trim().parse().unwrap();
+    assert!(pid > 0);
+    if !std::path::Path::new("leave-child").exists() {
+        let mut status = 0;
+        assert_eq!(unsafe { waitpid(pid, &mut status, 0) }, pid);
+        assert_eq!(ExitStatus::from_raw(status).signal(), Some(9));
+    }
+}
+''')
+    built = tree.run(['rustc', '--test', source, '-o', binary], extra=tree.rust_env())
+    check(not built.returncode, 'provider_control_build_failed')
+    for leak in (False, True):
+        if leak:
+            (tree.base / 'leave-child').touch()
+        ledger = Ledger()
+        register_target(tree, ledger, {}, PI_INTEGRATION, binary, tree.base, 'test', False, ['child'])
+        data = {}
+        ledger.execute(data)
+        row, = data['shards']
+        errors = [dict(shard=PI_INTEGRATION, case_id=None, reason='orphaned_descendant')] if leak else []
+        check(data['ok'] == (not leak) and data['errors'] == errors and row['exit_code'] == 0
+              and row['executed'] == row['events'] == data['passed'] == 1, 'provider_reaping_mismatch')
 
 
 def rust_serial_controls(tree):
@@ -1642,7 +2189,8 @@ sys.exit(23)
 
     result = tree.run([*PY, '-c', script, src, saved], on_line=receive, seconds=10)
     check(lines == [b'x' * 131072, b'ready', b'done'] and result.returncode == 23 and
-          result.stdout == b'\n'.join(lines) + b'\n' and saved.samefile(source) and
+          result.stdout == b'\n'.join(lines) + b'\n' and not saved.samefile(source) and
+          bundle.sha256(saved) == bundle.sha256(source) and
           not saved.samefile(src), 'stream_artifact_lost')
     lines.clear()
     result = tree.run([*PY, '-c', 'import time; print("partial", end="", flush=True); time.sleep(20)'],
@@ -1749,6 +2297,11 @@ def fixture_controls(tree):
         jobs = dict(fixture_jobs(tree, Ledger(prefix + file + '#case')))
         check(list(jobs) == ([job] if job else []), 'wrong_extension_fixture')
     check('fixtures:registration' in dict(fixture_jobs(tree, Ledger())), 'registration_missing')
+
+
+    jobs = dict(fixture_jobs(tree, Ledger(provider_evidence.W22_SHARD + '#1/claude/rust')))
+    check(list(jobs) == ['fixtures:workspace'] and jobs['fixtures:workspace'].func is w22_example,
+          'wrong_w22_fixtures')
     for selector, probe, sdk in [(None, True, True), (PROGRESS_SHARD + '#default', True, False),
                                  ('sdk:paseo-client:test:daemon', False, True),
                                  ('rust:paseo-relay:lib:paseo_relay', False, False)]:
@@ -1818,18 +2371,22 @@ def compile_checks(tree, owners, ledger):
         check(not part.errors and not (set(part.plan) & set(ledger.plan)), 'native_plan_collision')
         ledger.plan.update(part.plan)
         ledger.jobs.update(part.jobs)
+        ledger.audit_plan.update(part.audit_plan)
         ledger.audits.update(part.audits)
         ledger.notes.update(part.notes)
         if details is not None:
             register_docs(tree, ledger, *details, prepared=(jobs[label + 'list'].result(), jobs[label + 'run'].result()))
 
 
-def run_checks():
-    sha = git(ROOT, 'rev-parse', 'HEAD')
+def run_checks(sha=None):
+    if sha is None:
+        sha = git(ROOT, 'rev-parse', 'HEAD')
     pristine(ROOT, sha)
     triple = bundle.native()
     with checkout(sha) as tree:
         print(f'Checking infrastructure at {sha}: inventory and isolated process failures', flush=True)
+        checkout_controls(tree)
+        run_directory_controls(tree)
         drift_controls(tree)
         extension_drift_controls(tree)
         history_change_controls(tree)
@@ -1845,15 +2402,19 @@ def run_checks():
         supervisor_controls(tree)
         interrupted_control(tree)
         registration_controls(tree, plan)
+        audit_controls(tree, plan)
         matrix_controls(tree, plan)
         peer_controls(tree, plan)
         recovery_controls(tree, plan)
         line_controls(tree, plan)
         scenario_output_controls(tree, plan)
+        sdk_trace_controls(tree, plan)
+        historical_output_controls(tree, plan)
         for sample in (b'[]', b'{"unsupported":true}', b'[{"operation":"durable-restart"}]'):
             check(not host_operator.proof('routed-restart', sample), 'host_operator_missing_proof')
         list_controls(tree)
         async_selection_controls(tree)
+        provider_reaping_controls(tree)
         rust_serial_controls(tree)
         rust_output_controls(tree)
         stream_controls(tree)
@@ -1864,6 +2425,8 @@ def run_checks():
         doc_failure_control(tree)
         doc_runtool_controls(tree)
         print('Checking independent Node CLI and SDK baseline', flush=True)
+        with checkout(sha) as replay_tree:
+            interop_replay_controls(replay_tree)
         oracle_checks = interop_controls(tree, plan)
         print('Checking the isolated headless browser and damaged cache rejection', flush=True)
         browser_source = browser_controls(tree)
@@ -1871,6 +2434,7 @@ def run_checks():
         ledger = Ledger()
         compile_checks(tree, plan['owners'], ledger)
         queue_controls(tree, plan)
+        web_result_controls(tree, plan)
         archive = tree.base / 'native.tar.gz'
         original = bundle.sha256(tree.binary)
         bundle.package(tree.binary, archive, sha, triple)
@@ -1890,9 +2454,11 @@ def run_checks():
         for shard in ('python:scripts/metrics_series/test_series.py',
                       'python:scripts/restart_perf/test_recovery.py',
                       'python:scripts/coverage95/test_build_timeout.py',
+                      'python:scripts/qualification/full/test_recover.py',
                       'python:scripts/qualification/full/test_reconcile.py'):
             register_units(ledger, tree, {shard: plan['units'][shard]})
-        for name in (host_operator.DELIVERY, 'scripts/rp-3h-child-events-oracle.mjs', 'scripts/rp-3h-task-progress-repro.py',
+        for name in (*SDK_TRACES, host_operator.DELIVERY, provider_evidence.W22,
+                     'scripts/rp-3h-child-events-oracle.mjs', 'scripts/rp-3h-task-progress-repro.py',
                      'scripts/metrics_contract/verify.py',
                      'scripts/test_logs_timeline_readonly.mjs',
                      'scripts/verify_preflight/verify.py'):
@@ -1918,9 +2484,21 @@ def run_checks():
                     replay=replay, oracle_checks=oracle_checks, browser=browser_source, restart=restart)
 
 
+def failure_report(sha, error):
+    # The call site identifies the failed check at this exact revision.
+    # Do not serialize filenames, frame locals or child process arguments.
+    trace = error.__traceback__
+    while trace and trace.tb_frame.f_code is not run_checks.__code__:
+        trace = trace.tb_next
+    return dict(verification='failed', sha=sha, scope='infrastructure', release_evidence=False,
+                check_line=trace.tb_lineno if trace else None, **error_fields(error))
+
+
 if __name__ == '__main__':
+    sha = None
     try:
-        print(json.dumps(run_checks(), sort_keys=True))
+        sha = git(ROOT, 'rev-parse', 'HEAD')
+        print(json.dumps(run_checks(sha), sort_keys=True))
     except Exception as error:
-        print(json.dumps(dict(verification='failed', **error_fields(error))))
+        print(json.dumps(failure_report(sha, error)))
         sys.exit(1)

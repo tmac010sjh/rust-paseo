@@ -1,17 +1,19 @@
 """Enumerate reviewed matrices without running their test cases."""
 from collections import Counter
 import re
+import stat
 import subprocess
 import tempfile
 
+import provider_evidence
 from ledger import Evidence
-from runtime import PY, bundle, check, decode
+from runtime import PY, SmokeError, bundle, check, decode
 
 IO = 'scripts/io_recovery/verify.py'
 ASYNC = 'scripts/async_lifetime/verify.py'
 PEER = 'scripts/peer_turns/verify.py'
 RECOVERY = 'scripts/upgrade_recovery/verify.py'
-SOURCES = [ASYNC, PEER, RECOVERY, 'scripts/upgrade_recovery/fixtures.py', 'scripts/upgrade_recovery/interrupt.py',
+SOURCES = [*provider_evidence.SOURCES, ASYNC, PEER, RECOVERY, 'scripts/upgrade_recovery/fixtures.py', 'scripts/upgrade_recovery/interrupt.py',
            *('scripts/io_recovery/' + name + '.py' for name in ('archive', 'matrix', 'oracle', 'probe'))]
 ENUMERATE = '''
 import json, runpy, sys
@@ -32,15 +34,30 @@ print(json.dumps([faults, schedules, [f'{phase}/{finish}' for phase, finish in p
 '''
 
 
+def source_digest(root, path):
+    source = root / path
+    try:
+        info = source.lstat()
+    except OSError as error:
+        raise SmokeError('matrix_source_drift') from error
+    check(stat.S_ISREG(info.st_mode), 'matrix_source_drift')
+    try:
+        return bundle.sha256(source)
+    except OSError as error:
+        raise SmokeError('matrix_source_drift') from error
+
+
 def declared(root, sources):
-    check({p: bundle.sha256(root / p) for p in SOURCES} == sources, 'matrix_source_drift')
+    actual = {path: source_digest(root, path) for path in SOURCES}
+    check(actual == sources, 'matrix_source_drift')
     with tempfile.TemporaryDirectory(dir=root / 'scripts/qualification/full') as tmp:
         result = subprocess.run([*PY, '-I', '-S', '-c', ENUMERATE, root], cwd=tmp, timeout=15,
                                 env=dict(HOME=tmp, PASEO_HOME=tmp + '/home', TMPDIR=tmp, PATH='/usr/bin:/bin'),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     check(not result.returncode, 'matrix_discovery_failed')
     faults, schedules, peers, points = decode(result.stdout)
-    return {IO: faults, ASYNC: schedules, PEER: peers, RECOVERY: points}
+    return {IO: faults, ASYNC: schedules, PEER: peers, RECOVERY: points,
+            **{path: provider_evidence.ids(path) for path in provider_evidence.TURNS}}
 
 
 def peer_evidence(code, text):

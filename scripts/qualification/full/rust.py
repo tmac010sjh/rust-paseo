@@ -13,7 +13,9 @@ import tempfile
 import tomllib
 
 import host_operator
+import interop
 import line_cases
+import provider_evidence
 from discover import FULL, rust_inventory, tracked
 from ledger import Evidence
 from runner import unsupported_output
@@ -106,11 +108,21 @@ def pin(src, dest, cache, *, library=False):
     check(src.resolve().is_relative_to(cache.resolve()) and not src.is_symlink() and
           src.is_file() and (library or os.access(src, os.X_OK)), 'cargo_artifact_path')
     dest.parent.mkdir(exist_ok=True, parents=True)
-    check(not dest.exists(), 'ambiguous_artifact')
-    try:
-        os.link(src, dest)
-    except OSError:
-        shutil.copy2(src, dest)
+    check(not os.path.lexists(dest), 'ambiguous_artifact')
+    # A linker can truncate a shared output in place. A hard link into the
+    # cache would then change the program after Cargo had already listed it.
+    with tempfile.TemporaryDirectory(dir=dest.parent) as work:
+        private = Path(work) / 'artifact'
+        with open(src, 'rb', opener=lambda path, flags: os.open(path, flags | os.O_NOFOLLOW)) as reader:
+            before = os.fstat(reader.fileno())
+            with private.open('xb') as writer:
+                shutil.copyfileobj(reader, writer, 1024 * 1024)
+            after = os.fstat(reader.fileno())
+            check(before.st_size == after.st_size == private.stat().st_size > 0 and
+                  before.st_mtime_ns == after.st_mtime_ns and before.st_ctime_ns == after.st_ctime_ns
+                  and os.path.samestat(after, src.lstat()), 'cargo_artifact_changed')
+        private.chmod(0o400 if library else 0o500)
+        os.link(private, dest)
 
 
 def list_pinned(cache, stage, source, *args):
@@ -131,7 +143,12 @@ def take_pinned(stage, executable, dest):
     check(receipt.is_file() and not receipt.is_symlink() and receipt.read_text() == executable,
           'listing_source_mismatch')
     if dest is not None:
-        pin(src, dest, stage)
+        # Both names are private to this run. Move the listed inode without
+        # copying the workspace a second time or replacing an existing file.
+        check(src.is_file() and not src.is_symlink() and os.access(src, os.X_OK), 'cargo_artifact_path')
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        check(not os.path.lexists(dest), 'ambiguous_artifact')
+        os.link(src, dest)
     src.unlink()
     receipt.unlink()
 
@@ -233,6 +250,8 @@ def binaries(tree, *, local=False, probe=True):
     args = ['-p', 'paseo-daemon', '--bin', 'paseo-daemon']
     if local:
         args += ['-p', 'paseo-cli', '--bin', 'rust-paseo']
+        args += ['-p', 'paseo-providers', '--example', 'w22_probe']
+        names['w22_probe'] = tree.debug / 'examples/w22_probe'
     else:
         args = ['--workspace', '--bins', '--examples']
         for name in ('cli_contract', 'structured_contract', 'lifecycle_oracle', 'paseo_tui',
@@ -241,7 +260,8 @@ def binaries(tree, *, local=False, probe=True):
                      'claude_rewind_probe', 'cutover_probe'):
             names[name] = tree.debug / 'examples' / name
     try:
-        build(tree, args + auth_profile(), names, probe=probe)
+        with provider_evidence.staged_probe(tree.root):
+            build(tree, args + auth_profile(), names, probe=probe)
     finally:
         # Rehearsal uses the pinned daemon even if the probe could not link.
         if not local and tree.daemon.is_file():
@@ -266,6 +286,12 @@ def extension_fixtures(tree, selector):
         yield 'fixtures:registration', partial(build, tree, args, {helper: tree.debug / helper})
 
 
+def w22_example(tree):
+    with provider_evidence.staged_probe(tree.root):
+        build(tree, ['-p', 'paseo-providers', '--example', 'w22_probe'],
+              {'w22_probe': tree.debug / 'examples/w22_probe'})
+
+
 def fixture_jobs(tree, ledger):
     if ledger.selector is None or ledger.selector.startswith('python:'):
         yield from extension_fixtures(tree, ledger.selector)
@@ -273,7 +299,14 @@ def fixture_jobs(tree, ledger):
             return
     # A failed historical probe must not prevent building the independent SDK
     # example. A targeted replay should not prepare unrelated probe libraries.
+    if ledger.selector and ledger.want(provider_evidence.W22_SHARD):
+        yield 'fixtures:workspace', partial(w22_example, tree)
+        return
+    protocol = 'scenario:' + interop.ENTRY + ':'
+    if ledger.selector and any(ledger.want(protocol + name) for name in ('oracle', 'differential')):
+        return
     if ledger.selector and (ledger.want(line_cases.QUEUE_SHARD) or
+                            any(ledger.want(protocol + name) for name in ('default', 'daemon')) or
                             ledger.selector.startswith('scenario:' + host_operator.PROBE + ':')):
         args = ['-p', 'paseo-daemon', '--bin', 'paseo-daemon', *auth_profile()]
         yield 'fixtures:workspace', partial(build, tree, args, {'paseo-daemon': tree.daemon})
@@ -553,12 +586,13 @@ def require_registered(ledger, targets):
         if shard == LOAD_SHARD:
             arm = os.uname().machine == 'aarch64'
             expected = (shard + '#' + LOAD_GUARD,) if arm else None
-            check(ledger.notes.get(shard, {}).get('manual') == [LOAD_CASE] and shard not in ledger.audits
+            check(ledger.notes.get(shard, {}).get('manual') == [LOAD_CASE] and shard not in ledger.audit_plan
                   and ledger.plan.get(shard) == expected and (shard in ledger.jobs) == arm,
                   'unsafe_load_registration')
         else:
-            check(shard in ledger.audits or shard in ledger.plan and shard in ledger.jobs,
-                  'missing_native_registration')
+            audited = shard in ledger.audit_plan and shard in ledger.audits
+            tested = shard in ledger.plan and shard in ledger.jobs
+            check(audited or tested, 'missing_native_registration')
 
 
 def scope_args(sdk, package=None):
