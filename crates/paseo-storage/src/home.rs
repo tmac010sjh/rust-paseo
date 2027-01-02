@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fs,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -8,6 +9,7 @@ use base64::{
     Engine,
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
+use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -136,12 +138,11 @@ impl HomeStorage {
         let path = self.path.join("server-id");
         blocking(move || {
             let _guard = guard;
-            if let Some(id) = read_text(&path)? {
-                return Ok(id);
-            }
-            let id = format!("srv_{}", random_token::<9>()?);
-            write_file_atomic(&path, format!("{id}\n").as_bytes())?;
-            Ok(id)
+            get_or_create_identity(&path, read_text, || {
+                let id = format!("srv_{}", random_token::<9>()?);
+                write_file_atomic(&path, format!("{id}\n").as_bytes())?;
+                Ok(id)
+            })
         })
         .await
     }
@@ -214,18 +215,51 @@ impl HomeStorage {
         let path = self.path.join("daemon-keypair.json");
         blocking(move || {
             let _guard = guard;
-            let pair = if let Some(bytes) = read_optional(&path)? {
-                serde_json::from_slice::<DaemonKeyPair>(&bytes)?
-            } else {
+            let read = |path: &Path| {
+                let Some(bytes) = read_optional(path)? else {
+                    return Ok(None);
+                };
+                let pair: DaemonKeyPair = serde_json::from_slice(&bytes)?;
+                pair.validate()?;
+                Ok(Some(pair))
+            };
+            get_or_create_identity(&path, read, || {
                 let pair = generate()?;
                 pair.validate()?;
                 write_json_atomic(&path, &pair)?;
-                pair
-            };
-            pair.validate()?;
-            Ok(pair)
+                Ok(pair)
+            })
         })
         .await
+    }
+}
+
+fn get_or_create_identity<T>(
+    path: &Path,
+    read: impl Fn(&Path) -> Result<Option<T>>,
+    create: impl FnOnce() -> Result<T>,
+) -> Result<T> {
+    if let Some(value) = read(path)? {
+        return Ok(value);
+    }
+
+    // Atomic publication replaces the data inode. Keep a stable lock file so
+    // independent opens (including waiters) always lock the same inode.
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let mut options = fs::File::options();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let lock = options.open(path.with_extension("lock"))?;
+    FileExt::lock_exclusive(&lock)?;
+    match read(path)? {
+        Some(value) => Ok(value),
+        None => create(),
     }
 }
 
