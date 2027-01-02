@@ -5,7 +5,7 @@ use crate::{session_context::SessionContext, transport::SessionOutput};
 async fn agent_history_sdk_empty_search_bad_cursor_and_retry_share_a_session() {
     let home = tempfile::tempdir().unwrap();
     let d = SessionDispatcher::open(home.path()).await.unwrap();
-    let (out, _rx) = SessionOutput::channel(4);
+    let (out, mut rx) = SessionOutput::channel(4);
     let ctx = SessionContext::new(out, false);
     // The SDK switches from a normal page to history on the same connection.
     // Only the normal page has a count, and neither call opens a subscription.
@@ -16,6 +16,11 @@ async fn agent_history_sdk_empty_search_bad_cursor_and_retry_share_a_session() {
         json!({"type":"fetch_agents_response","payload":{"requestId":"agents-max",
             "entries":[],"pageInfo":{"nextCursor":null,"prevCursor":null,"hasMore":false,"totalCount":0}}})
     );
+
+    assert!(matches!(
+        rx.try_recv(),
+        Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+    ));
 
     let search = json!({"type":"fetch_agent_history_request","search":"笔记 二",
         "sort":[{"key":"created_at","direction":"desc"}],"page":{"limit":200}});
@@ -41,6 +46,10 @@ async fn agent_history_sdk_empty_search_bad_cursor_and_retry_share_a_session() {
                 "entries":[],"pageInfo":{"nextCursor":null,"prevCursor":null,"hasMore":false}}})
         };
         assert_eq!(response, expected, "{id}");
+        assert!(matches!(
+            rx.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ));
     }
     assert_eq!(
         d.initial_state()["payload"]["features"]["agentHistorySearch"],

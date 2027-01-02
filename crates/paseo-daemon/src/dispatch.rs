@@ -3220,8 +3220,6 @@ impl SessionDispatcher {
             } else {
                 json!([])
             };
-        } else {
-            payload["subscriptionId"] = Value::Null;
         }
         Ok(reply(
             if workspaces {

@@ -68,6 +68,7 @@
       "crates/paseo-daemon/tests/frame_codecs.mjs",
       "crates/paseo-daemon/tests/workspace_script_tunnels/peer.py",
       "crates/paseo-daemon/tests/workspace_script_tunnels/sdk.mjs",
+      "crates/paseo-providers/tests/coexistence_faults/gate.py",
       "crates/paseo-providers/tests/fixtures/agy_discovery.py",
       "crates/paseo-providers/tests/fixtures/catalog_stop.py",
       "crates/paseo-providers/tests/fixtures/codex_compact.py",
@@ -483,6 +484,10 @@
       "scripts/ws_metrics/client.py",
       "scripts/ws_metrics/ledger.py",
       "scripts/ws_rejoin/oracle.py",
+      "target/reverify-rp-audit-lowmodel-core/round-1/prepare_layout.py",
+      "target/reverify-rp-audit-lowmodel-core/round-1/retain_checkpoint.py",
+      "target/reverify-rp-audit-lowmodel-core/round-1/retain_rss.py",
+      "target/reverify-rp-audit-lowmodel-core/round-1/run_command.py",
       "tests/cutover_live.mjs",
       "tests/cutover_node_oracle.mjs",
       "tests/node_compat/controlled-provider.py",
@@ -3419,7 +3424,7 @@
     768,
     "6ed7ff7ed0ee6b534f2257b48b61a58a18a4bbe00864f45ef634657e41e6f216"
   ],
-  "rust_declarations": "c8045511dde31ebc2abfe54d177adaf34622c7823be8d4d89dfb3d2c28f9464e",
+  "rust_declarations": "af506fa5ba45ee577f80f62b953e1d1e51e7e226618bce6044c718d44f8b6445",
   "sdk_trace_sources": {
     "scripts/qualification/full/sdk-order.json": "4e80f39ace9571562bdc81f1ac9549385db9ae4f791e80b92aa6502f297efc71",
     "scripts/sdk_inflight/expected.json": "c6c8204b886b5dc2fbfe85cd176fff547940d457b1dd00b312aec97ddecff252",
