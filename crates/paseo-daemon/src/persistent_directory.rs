@@ -448,16 +448,21 @@ impl PersistentDirectory {
         if ws["labels"].as_array().is_none_or(Vec::is_empty) {
             fields.remove("labels");
         }
-        let owned = ws["isPaseoOwnedWorktree"] == true && ws["mainRepoRoot"].is_string();
+        let is_git = ws["kind"] != "directory";
+        let owned = is_git && ws["isPaseoOwnedWorktree"] == true && ws["mainRepoRoot"].is_string();
         if owned {
             descriptor["worktreeSlug"] = json!(display_name(text(ws, "worktreeRoot")?));
         }
         descriptor["project"] = json!({
             "projectKey": ws["projectId"], "projectName": descriptor["projectDisplayName"],
             "workspaceName": descriptor["name"],
-            "checkout": {"cwd": ws["cwd"], "isGit": ws["kind"] != "directory",
-                "currentBranch": ws["branch"], "remoteUrl": null, "worktreeRoot": ws["worktreeRoot"],
-                "isPaseoOwnedWorktree": owned, "mainRepoRoot": ws["mainRepoRoot"]}
+            "checkout": {"cwd": ws["cwd"], "isGit": is_git,
+                // A directory's top-level branch can still be searchable metadata.
+                "currentBranch": if is_git { ws["branch"].clone() } else { Value::Null },
+                "remoteUrl": null,
+                "worktreeRoot": if is_git { ws["worktreeRoot"].clone() } else { Value::Null },
+                "isPaseoOwnedWorktree": owned,
+                "mainRepoRoot": if is_git { ws["mainRepoRoot"].clone() } else { Value::Null }}
         });
         Ok(descriptor)
     }

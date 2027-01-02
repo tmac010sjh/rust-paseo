@@ -97,6 +97,15 @@ async fn public_workspace_filters_match_released_node_and_keep_unimplemented_fea
             "{case}: {response}"
         );
         assert_eq!(response["pageInfo"]["totalCount"], expected, "{case}");
+        if expected == 1 {
+            assert_eq!(response["entries"][0]["branch"], "feature/search");
+            assert_eq!(
+                response["entries"][0]["project"]["checkout"],
+                json!({"cwd":"/tmp/fixture/one","isGit":false,"currentBranch":null,
+                    "remoteUrl":null,"worktreeRoot":null,"isPaseoOwnedWorktree":false,"mainRepoRoot":null}),
+                "{case}"
+            );
+        }
     }
     let features = dispatcher.initial_state();
     assert_ne!(features["payload"]["features"]["discoveryQuery"], true);
